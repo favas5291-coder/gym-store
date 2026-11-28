@@ -340,14 +340,55 @@ function ScrollToTop() {
   const backToHome = Boolean(homeKey) && navigation === "POP";
 
   useLayoutEffect(() => {
-    const returningHome = backToHome && homePosition.current?.key === homeKey;
-    window.scrollTo({ top: returningHome ? homePosition.current.top : 0, behavior: "instant" });
-    if (homeKey) {
-      const remember = () => { homePosition.current = { key: homeKey, top: window.scrollY }; };
-      remember();
-      window.addEventListener("scroll", remember, { passive: true });
-      return () => window.removeEventListener("scroll", remember);
+    const previous = homePosition.current;
+    const saved = previous?.key === homeKey ? previous.top : window.history.state?.gymdrobeHomeY;
+    const top = backToHome && Number.isFinite(saved) ? saved : 0;
+    window.scrollTo({ top, behavior: "instant" });
+    if (!homeKey) return;
+
+    const remember = () => { homePosition.current = { key: homeKey, top: window.scrollY }; };
+    const saveEntry = () => {
+      const state = window.history.state;
+      if (state?.gymdrobeHomeY !== window.scrollY) {
+        window.history.replaceState({ ...state, gymdrobeHomeY: window.scrollY }, "");
+      }
+    };
+    const saveBeforeLink = event => {
+      if (event.target.closest?.("a[href]")) saveEntry();
+    };
+    const saveWhenHidden = () => { if (document.hidden) saveEntry(); };
+    const events = new AbortController();
+    const { signal } = events;
+    remember();
+    window.addEventListener("scroll", remember, { passive: true, signal });
+    document.addEventListener("click", saveBeforeLink, { capture: true, signal });
+    document.addEventListener("visibilitychange", saveWhenHidden, { signal });
+
+    // A fresh document can initially contain only the boot shell and the
+    // catalogue placeholder. Restore against the real page once it is laid out.
+    let observer;
+    let frame;
+    if (top > 0) {
+      const stop = () => { observer?.disconnect(); cancelAnimationFrame(frame); };
+      const restore = () => {
+        if (document.documentElement.hasAttribute("data-home-boot") ||
+            document.querySelector(".home-catalog-loading, .opening-placeholders")) return;
+        observer?.disconnect();
+        frame = requestAnimationFrame(() => window.scrollTo({ top, behavior: "instant" }));
+      };
+      observer = new MutationObserver(restore);
+      observer.observe(document.getElementById("app"), { childList: true, subtree: true });
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-home-boot"] });
+      restore();
+      for (const type of ["pointerdown", "wheel", "keydown"]) {
+        window.addEventListener(type, stop, { once: true, passive: true, signal });
+      }
     }
+    return () => {
+      events.abort();
+      observer?.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, [pathname, homeKey, backToHome]);
 
   return null;

@@ -64,13 +64,12 @@ try {
       const fallback = page.locator("#home-boot-shell");
       const reload = fallback.getByRole("link", { name: "Reload storefront" });
       await reload.waitFor({ state: "visible" });
-      await page.locator("#gymdrobe-opening").waitFor({ state: "detached" });
-      assert.equal(await fallback.getByRole("link", { name: "Women’s", exact: true }).getAttribute("href"), "/shop?gender=Women");
+      assert.equal(await fallback.getByRole("link", { name: "Shop Women", exact: true }).getAttribute("href"), "/shop?gender=Women");
       await c.unroute(entry);
       await reload.click();
       await page.locator("#app .department-tile").first().waitFor();
       await fallback.waitFor({ state: "detached" });
-      assert.equal(await page.locator("#gymdrobe-opening").count(), 0);
+      await page.getByRole("button", { name: "Open your wardrobe" }).waitFor();
     } finally {
       await c.close();
     }
@@ -201,33 +200,26 @@ try {
     await standalone.c.close();
   });
 
-  await check("downloaded campaign waits for decoding before the first tap", async () => {
-    const home = await context({ serviceWorkers: "block" });
+  await check("opening the wardrobe before the bundle arrives survives the handoff", async () => {
+    const { c, page } = await context({ serviceWorkers: "block" });
+    let start;
+    const bundle = new Promise(resolve => { start = resolve; });
     try {
-      await home.page.addInitScript(() => {
-        const decode = HTMLImageElement.prototype.decode;
-        const held = new Promise(resolve => { window.releaseCampaignDecode = resolve; });
-        HTMLImageElement.prototype.decode = function () {
-          const decoded = decode.call(this);
-          return this.matches("#app .department-tile:first-child img")
-            ? decoded.then(() => held)
-            : decoded;
-        };
-      });
-      await home.page.goto(origin, { waitUntil: "domcontentloaded" });
-      const tile = home.page.locator('#app .department-tile[href="/shop?gender=Women"]');
-      await home.page.waitForFunction(() => {
-        const mark = performance.getEntriesByName("gymdrobe-logo-visible")[0];
-        const image = document.querySelector("#app .department-tile img");
-        return mark && performance.now() - mark.startTime >= 3100 && image?.complete && image.naturalWidth > 0;
-      });
-      assert.ok(await home.page.locator("#gymdrobe-opening").isVisible());
-      await home.page.evaluate(() => window.releaseCampaignDecode());
-      await home.page.locator("#gymdrobe-opening").waitFor({ state: "detached", timeout: 1500 });
-      await tile.tap();
-      await home.page.waitForURL("**/shop?gender=Women");
+      await c.route("**/assets/index-*.js", async route => { await bundle; await route.continue(); });
+      await page.goto(origin, { waitUntil: "commit" });
+      const shell = page.locator("#home-boot-shell");
+      await shell.getByRole("button", { name: "Open your wardrobe" }).tap();
+      assert.equal(await page.evaluate(() => sessionStorage.getItem("gymdrobe.wardrobe.opened.v1")), "1");
+      assert.ok(await shell.getByRole("heading", { name: "Shop collections" }).evaluate(el => el === document.activeElement));
+      start();
+      await shell.waitFor({ state: "detached" });
+      assert.equal(await page.getByRole("button", { name: "Open your wardrobe" }).count(), 0);
+      assert.ok(await page.locator("#department-heading").evaluate(el => el === document.activeElement));
+      await page.getByRole("link", { name: "Shop Women", exact: true }).tap();
+      await page.waitForURL("**/shop?gender=Women");
     } finally {
-      await home.c.close();
+      start();
+      await c.close();
     }
   });
 
@@ -236,7 +228,7 @@ try {
     let start;
     const bundle = new Promise(resolve => { start = resolve; });
     try {
-      await page.addInitScript(() => localStorage.setItem("gymdrobe.web-opening.seen.v1", "1"));
+      await page.addInitScript(() => sessionStorage.setItem("gymdrobe.wardrobe.opened.v1", "1"));
       await c.route("**/assets/index-*.js", async route => { await bundle; await route.continue(); });
       await page.goto(origin, { waitUntil: "commit" });
       const shellInput = page.locator("[data-boot-search] input");

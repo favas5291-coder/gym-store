@@ -43,21 +43,23 @@ function publicCatalogueStartup(env, mode) {
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), {
-    name: "web-opening-wordmark",
+    name: "wardrobe-first-paint",
     transformIndexHtml: {
       order: "post",
       handler(html) {
+        const readSource = path => readFileSync(new URL(path, import.meta.url), "utf8");
+        html = html
+          .replace("<!-- wardrobe-first-paint-door -->", () => readSource("./src/components/wardrobe-door.html"))
+          .replace("/* wardrobe-first-paint-css */", () => readSource("./src/styles/wardrobe.css"));
         if (["ios", "android"].includes(mode)) return html;
-        const logo = readFileSync(new URL("./public/brand/gymdrobe-wordmark-cream.png", import.meta.url));
-        // Parse the static entrance before WebKit encounters module startup resources.
+        // Parse the working homepage shell before starting the application.
         const resources = [];
         html = html.replace(/<script type="module"[^>]* src="[^"]+"[^>]*><\/script>|<link rel="modulepreload"[^>]+>/g, tag => {
           resources.push(tag);
           return "";
         }).replace("</body>", resources.join("\n") + "\n</body>");
-        return html.replace('src="/brand/gymdrobe-wordmark-cream.png"', 'src="data:image/png;base64,' + logo.toString("base64") + '"')
-          .replace(/<link rel="stylesheet" crossorigin href="([^"]+)">/g, (tag, href) => {
-            // On the homepage the inline opening and shell can paint while the main CSS downloads.
+        return html.replace(/<link rel="stylesheet" crossorigin href="([^"]+)">/g, (tag, href) => {
+            // On the homepage the wardrobe and collection links can paint while the main CSS downloads.
             return `<script>
               if (document.documentElement.hasAttribute("data-home-boot")) {
                 const root = document.documentElement;

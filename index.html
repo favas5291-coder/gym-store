@@ -15,35 +15,17 @@
         if (location.pathname !== "/" || location.hash || ["android", "ios"].includes("%MODE%") ||
             window.Capacitor?.isNativePlatform?.()) return;
         document.documentElement.dataset.homeBoot = String(performance.now());
-        try {
-          const seen = "gymdrobe.web-opening.seen.v1";
-          if (!localStorage.getItem(seen)) {
-            localStorage.setItem(seen, "1");
-            document.documentElement.dataset.openingActive = "";
-          }
-        } catch {}
       })();
     </script>
     <style>
-      #gymdrobe-opening, #home-boot-shell { display: none; }
+      #home-boot-shell { display: none; }
       html[data-home-boot] body { margin: 0; }
       html[data-home-boot] #app { visibility: hidden; }
-      html[data-opening-active], html[data-opening-active] body {
-        background: #0f3d3a; overflow: hidden; overscroll-behavior: none;
-      }
-      html[data-opening-active] #gymdrobe-opening {
-        position: fixed; inset: 0; z-index: 2147483647; display: block; background: #0f3d3a;
-      }
-      #gymdrobe-opening > div {
-        height: 100%; height: 100svh; box-sizing: border-box; display: grid; place-items: center;
-        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-      }
-      #gymdrobe-opening img { display: block; width: min(216px, 62vw); height: auto; }
       html[data-home-boot] #home-boot-shell {
         position: fixed; inset: 0; z-index: 2147483646; display: block;
         overflow-y: auto; background: #0f3d3a; font: 600 16px/1.4 system-ui, sans-serif;
       }
-      #home-boot-shell header { display: grid; place-items: center; position: relative; grid-template-rows: 56px 48px; padding: env(safe-area-inset-top) 0 8px; background: white; color: #0f3d3a; }
+      #home-boot-shell header { display: grid; place-items: center; position: relative; grid-template-rows: 56px 48px; padding: env(safe-area-inset-top) 0 8px; border-bottom: 1px solid #e9ebe4; background: white; color: #0f3d3a; }
       #home-boot-shell header img { width: clamp(112px, 12vw, 154px); height: auto; }
       #home-boot-shell [data-boot-search] {
         box-sizing: border-box; justify-self: stretch; position: relative; margin: 0 max(13px, env(safe-area-inset-right)) 0 max(13px, env(safe-area-inset-left));
@@ -61,18 +43,14 @@
       #home-boot-shell [data-boot-search] input::placeholder { color: #526057; opacity: 1; }
       #home-boot-shell [data-boot-reload] { position: absolute; top: calc(6px + env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); color: inherit; font-size: 13px; padding: 12px 2px; }
       #home-boot-shell [hidden] { display: none; }
-      #home-boot-shell nav { display: grid; gap: 8px; padding: 8px 13px; margin: auto; max-width: 1440px; }
-      #home-boot-shell nav a { display: grid; position: relative; aspect-ratio: 1; place-items: center; overflow: hidden; background: #174944; color: #171717; text-decoration: none; }
-      #home-boot-shell nav img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
-      #home-boot-shell nav a:last-child img { object-position: center 44%; }
-      #home-boot-shell nav span { position: relative; display: grid; place-items: center; box-sizing: border-box; min-height: 48px; padding: 10px 24px; background: white; }
+      #home-boot-shell *, #home-boot-shell *::before, #home-boot-shell *::after { box-sizing: border-box; }
+      #home-boot-shell .boot-collection-heading { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
       @media (max-width: 700px) { #home-boot-shell header img { width: 120px; } }
       @media (min-width: 1024px) {
         #home-boot-shell header { grid-template-rows: 64px; padding-bottom: 0; }
         #home-boot-shell [data-boot-search] { position: absolute; right: max(124px, calc((100% - 1600px) / 2 + 124px)); width: min(340px, calc(50% - 200px)); margin: 0; }
         #home-boot-shell [data-boot-reload] { right: auto; left: 12px; }
       }
-      @media (min-width: 701px) { #home-boot-shell nav { grid-template-columns: repeat(2,minmax(0,1fr)); } }
     </style>
     <meta
       name="description"
@@ -244,9 +222,9 @@
   </head>
 
   <body>
-    <div id="gymdrobe-opening" aria-hidden="true"><div><img src="/brand/gymdrobe-wordmark-cream.png" alt="" width="720" height="134" /></div></div>
     <template id="home-boot-template">
       <div id="home-boot-shell">
+        <style>/* wardrobe-first-paint-css */</style>
         <header>
           <img src="/brand/gymdrobe-wordmark-green.png" alt="GymDrobe" width="720" height="134" />
           <form data-boot-search role="search" action="/shop" method="get">
@@ -255,138 +233,116 @@
           </form>
           <a href="" data-boot-reload hidden>Reload storefront</a>
         </header>
-        <nav aria-label="Shop by department">
-          <a href="/shop?gender=Women"><img alt="" width="736" height="736" fetchpriority="high" src="/media/campaign/women-hoodie-736.webp?v=3" srcset="/media/campaign/women-hoodie-432.webp?v=3 432w, /media/campaign/women-hoodie-736.webp?v=3 736w" sizes="(max-width: 700px) calc(100vw - 26px), (max-width: 1466px) calc((100vw - 34px) / 2), 716px" /><span>Women’s</span></a>
-          <a href="/shop?gender=Men"><img alt="" width="736" height="736" fetchpriority="auto" src="/media/campaign/men-hoodie-736.webp?v=3" srcset="/media/campaign/men-hoodie-432.webp?v=3 432w, /media/campaign/men-hoodie-736.webp?v=3 736w" sizes="(max-width: 700px) calc(100vw - 26px), (max-width: 1466px) calc((100vw - 34px) / 2), 716px" /><span>Men’s</span></a>
-        </nav>
+        <section class="wardrobe-experience" aria-label="Shop collections" data-wardrobe-state="closed">
+          <template data-boot-door><div class="wardrobe-slot"><!-- wardrobe-first-paint-door --></div></template>
+          <div class="wardrobe-collections">
+            <h1 class="boot-collection-heading" tabindex="-1">Shop collections</h1>
+            <a class="wardrobe-collection" href="/shop?gender=Women"><img alt="" width="736" height="736" fetchpriority="high" src="/media/campaign/women-hoodie-736.webp?v=3" srcset="/media/campaign/women-hoodie-432.webp?v=3 432w, /media/campaign/women-hoodie-736.webp?v=3 736w" sizes="100vw" /><span>Shop Women</span></a>
+            <a class="wardrobe-collection" href="/shop?gender=Men"><img alt="" width="736" height="736" loading="lazy" src="/media/campaign/men-hoodie-736.webp?v=3" srcset="/media/campaign/men-hoodie-432.webp?v=3 432w, /media/campaign/men-hoodie-736.webp?v=3 736w" sizes="100vw" /><span>Shop Men</span></a>
+          </div>
+        </section>
       </div>
     </template>
     <div id="app"></div>
     <script>
       (() => {
         const root = document.documentElement;
-        const screen = document.getElementById("gymdrobe-opening");
         const template = document.getElementById("home-boot-template");
         if (!root.hasAttribute("data-home-boot")) {
-          screen.remove();
           template.remove();
           return;
         }
-
         template.replaceWith(template.content);
         const shell = document.getElementById("home-boot-shell");
         const app = document.getElementById("app");
-        const logo = screen.querySelector("img");
-        let opening = root.hasAttribute("data-opening-active");
-        let minimumMet = !opening;
-        let expired = false;
-        let minimumTimer;
-        let visibleSince;
-        let minimumLeft = 3000;
-        let marked = false;
-        let frame;
-        app.inert = true;
-        shell.inert = opening;
-        if (!opening) screen.remove();
-
-        function uncover() {
-          if (!opening) return;
-          opening = false;
-          screen.remove();
-          delete root.dataset.openingActive;
-          shell.inert = false;
-          performance.mark("gymdrobe-opening-dismissed");
+        const experience = shell.querySelector(".wardrobe-experience");
+        const doorTemplate = shell.querySelector("[data-boot-door]");
+        const heading = shell.querySelector(".boot-collection-heading");
+        const sessionKey = "gymdrobe.wardrobe.opened.v1";
+        let seen = false;
+        try { seen = sessionStorage.getItem(sessionKey) === "1"; } catch {}
+        if (seen) {
+          experience.dataset.wardrobeState = "open";
+          doorTemplate.remove();
+        } else {
+          doorTemplate.replaceWith(doorTemplate.content);
         }
+        app.inert = true;
+
+        // Keep interactions made before React starts. Only an intentional
+        // door opening holds the handoff while its animation is visible.
+        let finishTimer;
+        function finishOpening(scrollToCollections = false) {
+          clearTimeout(finishTimer);
+          const slot = experience.querySelector(".wardrobe-slot");
+          const focusHeading = slot?.contains(document.activeElement) || document.activeElement === document.body;
+          slot?.remove();
+          experience.dataset.wardrobeState = "open";
+          if (focusHeading) heading.focus({ preventScroll: true });
+          if (scrollToCollections) heading.parentElement.scrollIntoView({ block: "start", behavior: "instant" });
+          check();
+        }
+        shell.addEventListener("click", event => {
+          const action = event.target.closest("[data-wardrobe-open], [data-wardrobe-skip]");
+          if (!action || experience.dataset.wardrobeState !== "closed") return;
+          const skip = action.hasAttribute("data-wardrobe-skip");
+          if (skip && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) return;
+          event.preventDefault();
+          window.gymdrobeWardrobeOpened = true;
+          try { sessionStorage.setItem(sessionKey, "1"); } catch {}
+          window.dispatchEvent(new Event("gymdrobe:wardrobe-opened"));
+          if (skip || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            finishOpening(skip);
+          } else {
+            experience.dataset.wardrobeState = "opening";
+            experience.querySelector(".wardrobe-slot").inert = true;
+            finishTimer = setTimeout(finishOpening, 860);
+          }
+        });
+        shell.addEventListener("animationend", event => {
+          if (event.animationName === "wardrobe-turn" && experience.dataset.wardrobeState === "opening") finishOpening();
+        });
 
         function handoff() {
           const scrollTop = shell.scrollTop;
           const search = shell.querySelector('input[name="search"]');
-          const focused = document.activeElement === search;
-          uncover();
+          const focused = document.activeElement;
+          const atHome = location.pathname === "/" && !location.hash;
           observer.disconnect();
-          clearTimeout(minimumTimer);
-          clearTimeout(deadlineTimer);
-          cancelAnimationFrame(frame);
-          window.removeEventListener("pagehide", leave);
+          clearTimeout(finishTimer);
+          clearTimeout(recoveryTimer);
           window.removeEventListener("popstate", check);
-          document.removeEventListener("visibilitychange", visible);
           delete root.dataset.homeBoot;
           app.inert = false;
-          if ((focused || search.value) && location.pathname === "/") {
+          if (atHome && (focused === search || search.value)) {
             window.dispatchEvent(new CustomEvent("gymdrobe:resume-search", { detail: {
-              query: search.value, focused, selectionStart: search.selectionStart, selectionEnd: search.selectionEnd
+              query: search.value, focused: focused === search, selectionStart: search.selectionStart, selectionEnd: search.selectionEnd
             } }));
           }
+          const nextFocus = focused === heading ? "#department-heading" :
+            focused?.matches("[data-wardrobe-open]") ? "[data-wardrobe-open]" :
+            focused?.matches("[data-wardrobe-skip]") ? "[data-wardrobe-skip]" : null;
           shell.remove();
-          if (scrollTop && location.pathname === "/") window.scrollTo({ top: scrollTop, behavior: "instant" });
+          if (atHome && nextFocus) app.querySelector(nextFocus)?.focus({ preventScroll: true });
+          if (atHome && scrollTop) window.scrollTo({ top: scrollTop, behavior: "instant" });
         }
 
         function check() {
           if (location.pathname !== "/" || location.hash) return handoff();
-          if ((!minimumMet && !expired) || root.hasAttribute("data-style-pending") ||
-              root.hasAttribute("data-home-style-error")) return;
-          const tile = app.querySelector('a[data-home-lead][href="/shop?gender=Women"]');
-          if (tile && tile.textContent.trim() && tile.getBoundingClientRect().width &&
-              (!opening || tile.dataset.homePhoto === "ready")) {
-            handoff();
-          } else if (app.querySelector(".page-error")) {
-            handoff();
-          }
+          if (root.hasAttribute("data-style-pending") || root.hasAttribute("data-home-style-error")) return;
+          if (app.querySelector(".page-error")) return handoff();
+          const live = app.querySelector(".wardrobe-experience");
+          if (experience.dataset.wardrobeState !== "opening" &&
+              live?.dataset.wardrobeState === experience.dataset.wardrobeState &&
+              live.querySelector("[data-home-lead]")?.getBoundingClientRect().width) handoff();
         }
-
-        function leave() {
-          // A restored history entry should resume shopping, even if the intro was interrupted.
-          minimumMet = true;
-          uncover();
-          check();
-        }
-
-        function visible() {
-          cancelAnimationFrame(frame);
-          if (!opening || minimumMet) return;
-          if (document.hidden) {
-            if (visibleSince !== undefined) {
-              minimumLeft = Math.max(0, minimumLeft - (performance.now() - visibleSince));
-              visibleSince = undefined;
-              clearTimeout(minimumTimer);
-            }
-            return;
-          }
-          if (visibleSince !== undefined) return;
-          // The second frame follows a paint opportunity for the decoded inline wordmark.
-          frame = requestAnimationFrame(() => {
-            frame = requestAnimationFrame(() => {
-              if (document.hidden || !opening) return;
-              visibleSince = performance.now();
-              if (!marked) {
-                marked = true;
-                performance.mark("gymdrobe-logo-visible");
-              }
-              minimumTimer = setTimeout(() => { minimumMet = true; check(); }, minimumLeft);
-            });
-          });
-        }
-
         const observer = new MutationObserver(check);
-        observer.observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-home-photo"] });
+        observer.observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-wardrobe-state"] });
         observer.observe(root, { attributes: true, attributeFilter: ["data-style-pending", "data-home-style-error"] });
-        window.addEventListener("pagehide", leave);
         window.addEventListener("popstate", check);
-        // Keep this independent of logo decode, paint scheduling, and the React bundle.
-        const deadlineTimer = setTimeout(() => {
-          expired = true;
-          uncover();
+        const recoveryTimer = setTimeout(() => {
           shell.querySelector("[data-boot-reload]").hidden = false;
-          check();
-        }, Math.max(0, 6000 - (performance.now() - Number(root.dataset.homeBoot))));
-
-        if (opening) logo.decode().then(() => {
-          if (!opening) return;
-          document.addEventListener("visibilitychange", visible);
-          visible();
-        }).catch(() => {
-          // The independent deadline still exposes the working shop links.
-        });
+        }, 6000);
         check();
       })();
     </script>
