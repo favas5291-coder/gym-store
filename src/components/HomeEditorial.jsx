@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { prefetchRoute } from "../utils/routePrefetch.js";
 import doorMarkup from "./wardrobe-door.html?raw";
 import "../styles/wardrobe.css";
 
@@ -57,6 +58,7 @@ export default function HomeEditorial() {
     const skip = control.hasAttribute("data-wardrobe-skip");
     if (skip && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
     event.preventDefault();
+    prefetchRoute("/shop");
     window.gymdrobeWardrobeOpened = true;
     try { sessionStorage.setItem(sessionKey, "1"); } catch { /* In-memory choice lasts for this app instance. */ }
     focusAfterOpening.current = true;
