@@ -33,7 +33,7 @@ try{
   const view = await context(390, {catalogProducts: products, browser: {reducedMotion: 'no-preference'}});
   const page = view.p;
   try {
-   await view.c.addInitScript(() => localStorage.setItem('gymdrobe.web-opening.seen.v1','1'));
+   await view.c.addInitScript(() => sessionStorage.setItem('gymdrobe.wardrobe.opened.v1','1'));
    await page.clock.install();
    await visit(page, '/');
    const term = page.locator('.gs-terms strong');
@@ -447,13 +447,13 @@ try{
  await check('Returning athletic homepage shows the first department action in the mobile viewport and opens real shopping routes', async () => {
   const view = await context(390, { browser: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } });
   try {
-   await view.p.addInitScript(() => localStorage.setItem('gymdrobe.web-opening.seen.v1', '1'));
+   await view.p.addInitScript(() => sessionStorage.setItem('gymdrobe.wardrobe.opened.v1', '1'));
    await visit(view.p, '/');
-   const heading = view.p.getByRole('heading', { name: /gear for every workout/i });
+   const heading = view.p.locator('#department-heading');
    assert.ok(await heading.isVisible());
    assert.equal(await view.p.locator('.gs-idle-hint').getAttribute('aria-hidden'), 'true');
    const tiles = view.p.locator('.department-tile');
-   assert.deepEqual(await tiles.allTextContents(), ['Women’s','Men’s']);
+   assert.deepEqual(await tiles.allTextContents(), ['Shop Women','Shop Men']);
    const firstAction = await tiles.first().locator('span').boundingBox();
    const navigation = await view.p.getByRole('navigation', { name: 'Shopping navigation' }).boundingBox();
    assert.ok(firstAction.y + firstAction.height <= navigation.y);
@@ -461,7 +461,7 @@ try{
    await tiles.last().scrollIntoViewIfNeeded();
    await view.p.screenshot({path:path.join(output,'campaign-390-men.png')});
    for (const gender of ['Women','Men']) {
-    const tile = view.p.getByRole('link', {name:gender+'’s',exact:true});
+    const tile = view.p.getByRole('link', {name:'Shop '+gender,exact:true});
     await tile.locator('img').evaluate(image => image.decode());
     await tile.focus();
     await tile.press('Enter');
@@ -476,6 +476,25 @@ try{
   } finally {
    await view.c.close();
   }
+ });
+ await check('Home restores the featured product position after the product page is reloaded', async () => {
+  const view = await context(390, {browser: {viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true}});
+  try {
+   await view.c.addInitScript(() => sessionStorage.setItem('gymdrobe.wardrobe.opened.v1', '1'));
+   await visit(view.p, '/');
+   const item = view.p.locator('#featured .gm-product-info-link').first();
+   await item.evaluate(link => link.scrollIntoView({block: 'center', behavior: 'instant'}));
+   await view.p.waitForFunction(() => scrollY > 200);
+   const offset = await view.p.evaluate(() => scrollY);
+   const href = await item.getAttribute('href');
+   await item.click();
+   await view.p.waitForURL('**' + href);
+   await view.p.reload();
+   await view.p.locator('main h1').first().waitFor();
+   await view.p.goBack();
+   await item.waitFor();
+   await view.p.waitForFunction(y => Math.abs(scrollY - y) <= 3, offset);
+  } finally {await view.c.close();}
  });
  for (const width of [390, 1440]) {
   const view = await context(width, { browser: { reducedMotion: 'no-preference' } });
