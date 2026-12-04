@@ -173,7 +173,11 @@ def main():
         try:
             report["checks"][name] = {"passed": True, "evidence": action()}
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
-            message = getattr(exc, "stderr", None) or str(exc)
+            # TimeoutExpired can carry bytes even when run(text=True) was used.
+            detail = getattr(exc, "stderr", None)
+            if isinstance(detail, bytes):
+                detail = detail.decode("utf-8", errors="replace")
+            message = str(exc) + (" — " + detail.strip() if detail else "")
             report["checks"][name] = {"passed": False, "detail": message.strip()[:1200]}
             if name in HOSTS:
                 report["checks"][name]["peerCertificate"] = "Verified certificate details unavailable"

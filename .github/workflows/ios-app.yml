@@ -65,7 +65,6 @@ jobs:
         run: python3 scripts/test-ios-ui.py
       - name: Capture live HTTPS and Safari evidence on this Mac and iPhone
         if: "!cancelled() && steps.simulator_ready.outcome == 'success' && steps.live_safari.outputs.run == 'true'"
-        continue-on-error: true
         timeout-minutes: 5
         run: python3 scripts/verify-live-safari.py
       - name: Package simulator build (requires a Mac; not installable on a physical iPhone)
