@@ -135,7 +135,7 @@ export default function StorefrontSearch({
   value, onChange, onSubmit, onRemember, recent, onClearHistory, onRemoveRecent,
   onOpen, onDismiss, routeKey, placeholder,
 }) {
-  const { products, homeProducts, ensureProducts, loading, error, refreshing, refreshProducts } = useCatalog();
+  const { products, homeProducts, ensureProducts, loaded, fullCatalogError, fullCatalogLoading, refreshProducts } = useCatalog();
   const navigate = useNavigate();
   const root = useRef(null);
   const input = useRef(null);
@@ -154,8 +154,8 @@ export default function StorefrontSearch({
   const categories = useMemo(() => categorySuggestions(hintProducts), [hintProducts]);
   const [interacted, setInteracted] = useState(false);
   const showHint = !open && !value && categories.length > 0;
-  const waiting = !products.length && (loading || refreshing);
-  const unavailable = !products.length && error && !waiting;
+  const waiting = !loaded && fullCatalogLoading;
+  const unavailable = fullCatalogError && !waiting;
   const entries = query ? suggestions(query, result) : recent.length
     ? [...recent.map(label => ({ type: "recent", label, query: label, href: searchPath(label) })),
       ...categories.slice(0, Math.max(0, Math.min(2, Math.floor(((space || 0) - 48) / 52) - recent.length)))] : categories;
