@@ -221,6 +221,8 @@ function hooks(search = "") {
 const publicRoute = { lookup() {}, readError() {}, load() {}, direct: false };
 const common = {
   useCatalog: () => ({ publicRoute }),
+  productGridSizes,
+  featuredProductSizes,
   ...images,
   ...cart,
   ...purchase,

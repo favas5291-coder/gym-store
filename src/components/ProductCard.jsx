@@ -41,6 +41,7 @@ export default function ProductCard({
   product,
   priority = false,
   featured = false,
+  photoSizes = featured ? featuredProductSizes : productGridSizes,
   loadPhoto = true,
   ...legacy
 }) {
@@ -121,7 +122,6 @@ export default function ProductCard({
     count,
   } = useProductReviews(item);
 
-  const photoSizes = featured ? featuredProductSizes : productGridSizes;
   const previewProduct = { ...item, selectedColor: initialQuickColor };
   const hasColourPhoto = item.colorImages?.some(row => row.color === initialQuickColor && row.images?.length);
   const colourDescription = hasColourPhoto || item.colors?.length === 1
@@ -159,7 +159,6 @@ export default function ProductCard({
           {loadPhoto && alternateImage && previewAlternate && (
             <ProductImage
               className="alternate-photo"
-
               sizes={photoSizes}
               product={{
                 ...item,

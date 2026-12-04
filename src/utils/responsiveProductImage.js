@@ -70,21 +70,32 @@ function photoService(source) {
   return null;
 }
 
-export function productZoomSource(source) {
+// Some legacy supplement records stored the same public JPEG link twice
+// without a separator. Keep signed, nested and distinct URLs untouched.
+function catalogueSource(source) {
+  if (typeof source !== "string" || !/^https:\/\/img\d+\.hkrtcdn\.com\//.test(source)) return source;
+  const repeatedAt = source.indexOf("https://", 8);
+  if (repeatedAt < 0) return source;
+  const first = source.slice(0, repeatedAt);
+  return source.slice(repeatedAt) === first && /_o\.jpg$/i.test(first) ? first : source;
+}
+
+export function productZoomSource(value) {
+  const source = catalogueSource(value);
   return photoService(source)?.zoom || source;
 }
 
 // The same attributes drive parser preloads, the carousel warmup and the img.
 // Only opt-in zoom uses the larger original. Opaque and signed URLs stay intact.
-export function productPhotoAttributes(source, sizes = productGridSizes) {
+export function productPhotoAttributes(value, sizes = productGridSizes) {
+  const source = catalogueSource(value);
   const preview = previews[source];
   const service = photoService(source);
   const candidates = new Map();
 
   if (preview) {
-    const [name, originalWidth, , localWidths, format = "webp"] = preview;
+    const [name, , , localWidths, format = "webp"] = preview;
     for (const width of localWidths) candidates.set(width, `/media/catalogue/${name}-${width}.${format}`);
-    if (!service && originalWidth > localWidths.at(-1)) candidates.set(originalWidth, source);
   }
 
   if (service) {

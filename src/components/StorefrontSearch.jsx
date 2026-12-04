@@ -390,7 +390,7 @@ export default function StorefrontSearch({
                 if (option.query) onRemember(option.query);
               }}>
               {option.product ? <span className="gs-thumbnail">
-                <ProductImage product={option.product} homeGear decorative eager sizes="48px" />
+                <ProductImage product={option.product} decorative eager sizes="48px" />
               </span> : option.type === "recent" ? <Clock3 size={17} /> :
                 option.type === "category" || option.type === "brand" ? <Tag size={17} /> : <Search size={17} />}
               <span className="gs-copy">
