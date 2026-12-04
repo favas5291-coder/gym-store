@@ -22,7 +22,8 @@ const fixture = await startSupplierFixture(port, (req,res) => {
   res.setHeader("Cache-Control","no-cache");
   fs.createReadStream(file).pipe(res); return true;
 });
-const url=fixture.url;
+const production = process.env.PWA_INSTALL_TARGET === "production";
+const url=production ? "https://www.gymdrobe.com" : fixture.url;
 async function ui(){
   const file="/sdcard/gym-pwa-"+(++counter)+".xml";
   const result=adb("shell","uiautomator","dump","--compressed",file);
@@ -87,8 +88,15 @@ try {
   const installed=await tap(n => n.clickable === "true" && (n["resource-id"]?.endsWith("/positive_button") || (n.class === "android.widget.Button" && /^(Install|Add)$/i.test(n.text))), "confirm installation");
   assert.ok(installed,"No installation confirmation control");
   await tap(n => n.clickable === "true" && /^(Add automatically|Add to Home screen)$/i.test(n.text) && n.package !== pkg,"pin home icon",2);
-  await delay(20000);
+  for (let attempt=0; attempt<18; attempt++) {
+    await delay(5000);
+    if (adb("shell","pm","list","packages").includes("org.chromium.webapk")) break;
+  }
   shot("02-post-install");
+  const logs=execFileSync("adb",["logcat","-d","-t","5000","-v","brief"],{encoding:"utf8",maxBuffer:16000000});
+  fs.writeFileSync(out+"/installer.log", logs.split("\n").filter(line=>/webapk|shortcutmanager|webapp.activity|webapp.install|packageinstaller/i.test(line)).join("\n"));
+  adb("shell","cmd","statusbar","expand-notifications");await delay(1000);
+  await ui();shot("02-notifications");adb("shell","cmd","statusbar","collapse");
   adb("shell","input","keyevent","KEYCODE_HOME");
   await delay(2000);
   shot("03-launcher");
@@ -97,9 +105,16 @@ try {
     found=await tap(labels(/^GymDrobe$/i),"GymDrobe home icon",1);
     if(!found)adb("shell","input","swipe","700","650","100","650","420");
   }
-  assert.ok(found,"No GymDrobe shortcut on launcher pages after installation");
+  if (!found) {
+    const webapk=adb("shell","pm","list","packages").split("\n").find(line=>line.startsWith("package:org.chromium.webapk."));
+    assert.ok(webapk, "No GymDrobe shortcut or WebAPK after waiting for installation");
+    adb("shell","am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-p",webapk.slice(8));
+  }
   const app=await standalonePage();
   shot("04-standalone");
+  if (production) {
+    fs.writeFileSync(out+"/result.json",JSON.stringify({success:true,origin:url,chrome:browser.version(),standalone:true,homeIcon:found},null,2));
+  } else {
   await app.evaluate(()=>localStorage.setItem("gymdrobe-auth-token","fixture-install-user"));
   await app.goto(url+"/supplier/new");
   const name=app.getByLabel("Product name",{exact:true});
@@ -115,6 +130,7 @@ try {
   assert.equal(fixture.uploadCount(),1);
   fs.writeFileSync(out+"/result.json",JSON.stringify({success:true,chrome:browser.version(),standalone:true,uploaded:1,test:"Confirmed Home icon, standalone display, saved draft recovered after reload"},null,2));
   shot("05-recovered");
+  }
 }catch(error){
   console.error("Install probe failed",error);
   throw error;

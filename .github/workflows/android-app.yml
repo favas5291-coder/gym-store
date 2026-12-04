@@ -13,6 +13,12 @@ jobs:
   installed-pwa:
     if: github.event_name == 'workflow_dispatch' || github.head_ref == 'stability-recovery-nov25'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [candidate, production]
+    env:
+      PWA_INSTALL_TARGET: ${{ matrix.target }}
     timeout-minutes: 17
     steps:
       - uses: actions/checkout@v4
@@ -48,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Android-installed-PWA
+          name: Android-installed-PWA-${{ matrix.target }}
           path: test-results/installed-android/
           retention-days: 14
