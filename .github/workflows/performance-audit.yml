@@ -33,6 +33,9 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          # Checkout uses a temporary HOME for its own Git commands. This job
+          # container also needs to read the runner-owned mounted checkout.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           if [ -z "$BASE_SHA" ]; then BASE_SHA="$(git rev-parse origin/main)"; fi
           git worktree add --detach /tmp/gymdrobe-before "$BASE_SHA"
           cp tests/performance-audit.mjs tests/storefront-fixture.mjs /tmp/gymdrobe-before/tests/
