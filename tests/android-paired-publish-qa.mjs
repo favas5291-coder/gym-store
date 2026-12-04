@@ -141,9 +141,14 @@ try {
   assert.ok(submitted);
   assert.deepEqual(await snapshot("submittedAfterLostConfirmationAndRetry"), {listings: 1, media: 1, catalogueProducts: 0, activeProducts: 0});
   event("The supplier retried after the real server accepted the first write and its acknowledgement was lost");
-  await page.goto(fixture.url + "/robots.txt");
-  await page.evaluate(t => localStorage.setItem("gymdrobe-auth-token", t), fixture.token(fixture.admin));
-  await page.goto(fixture.url + "/admin/marketplace/reviews/" + submitted.id);
+  await page.getByText("submitted", {exact: true}).last().waitFor();
+  // A separate top-level load rechecks the new account's session. Unrelated
+  // media can still be loading on a phone, so wait for the review form itself.
+  await page.evaluate(({token, path}) => {
+    localStorage.setItem("gymdrobe-auth-token", token);
+    location.assign(path);
+  }, {token: fixture.token(fixture.admin), path: "/admin/marketplace/reviews/" + submitted.id});
+  await page.waitForURL("**/admin/marketplace/reviews/" + submitted.id, {waitUntil: "commit", timeout: 60000});
   await label("Customer selling price ₹ (tax inclusive)").fill("550");
   await label("Declared included tax rate % (enter 0 only if confirmed)").fill("0");
   await label("Required feedback / price-change reason").fill("Synthetic Android recovery fixture review; selling price and declared tax verified.");
