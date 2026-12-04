@@ -5,11 +5,14 @@ import http from 'node:http';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { driveViewer } from './product-photo-viewer-android.mjs';
 const repo=process.cwd();
 const {chromium}=await import(pathToFileURL(path.join(repo,'node_modules/playwright/index.mjs')));
 const {mockStorefront}=await import(pathToFileURL(path.join(repo,'tests/storefront-fixture.mjs')));
 const android=process.argv.includes('--android');
-const data=JSON.parse(await fs.readFile(new URL('./catalogue.json',import.meta.url)));
+const fixtureFile=process.env.QA_CATALOGUE_SNAPSHOT || new URL('../fixtures/shoppable/catalogue.json',import.meta.url);
+const fixed=JSON.parse(await fs.readFile(fixtureFile));
+const data={success:true,products:fixed.products,count:fixed.products.length};
 const item=data.products.find(p=>p.id==='6ad2351ed8f991271e3d1a8b');assert.ok(item);
 const dist=path.resolve(process.env.TEST_APP_DIST||'dist');
 const origin='http://127.0.0.1:4197';
@@ -54,6 +57,12 @@ try {
   record.chrome=browser.version();
   record.userAgent=await page.evaluate(()=>navigator.userAgent);
   const api=await mockStorefront(context,data.products);
+  if (process.env.QA_FROZEN_API) {
+    const local = new URL(process.env.QA_FROZEN_API);
+    assert.equal(local.hostname, '127.0.0.1');
+    await context.route(url => url.origin === local.origin && /^\/api\/products(?:\/[a-f0-9]{24})?$/.test(url.pathname),
+      route => route.request().method() === 'GET' ? route.continue() : route.abort());
+  }
   // Fixture APIs intercept all services, including checkout writes. Photos retain
   // the real URLs selected by the app and use HTTPS on the public image hosts.
   await context.route(/^https:\/\/(?:coitonic\.com|assets\.adidas\.com|cdn\.shopify\.com)\//,r=>r.request().method()==='GET'?r.continue():r.abort());
@@ -96,7 +105,13 @@ try {
   await page.screenshot({path:path.join(out,'checkout.png')});
   say('Filtered the Men collection, opened the ₹699 product, restored filters on Back, quick-added size M, reviewed the bag and reached guest checkout');
   assert.equal(api.requests.filter(r=>/razorpay\/(order|verify)/.test(r.path)).length,0);
-  if(recorder){await recorder.stop();await recorder.start('unsaved-admin-product');}
+  if(recorder){
+    await recorder.stop(); await recorder.start('gallery-gestures');
+    await page.bringToFront();
+    await driveViewer(page,origin,path.join(out,'viewer'));
+    say('Android touch verified fullscreen photo, pinch, pan, swipe, Close and Back');
+    await recorder.stop();await recorder.start('unsaved-admin-product');
+  }
   await page.evaluate(()=>localStorage.setItem('gymdrobe-auth-token','gymdrobe-disposable-test-token'));
   await page.goto(origin+'/admin/products');
   await page.getByRole('button',{name:'+ Add product'}).click();

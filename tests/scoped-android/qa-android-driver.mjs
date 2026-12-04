@@ -62,7 +62,10 @@ async function prepare() {
   adb("shell","svc","power","stayon","true");
   adb("shell","settings","put","system","screen_off_timeout","3600000");
   adb("shell","am","set-debug-app","--persistent",chrome);
-  adb("shell","echo 'chrome --no-first-run --disable-fre --disable-default-browser-promo' > /data/local/tmp/chrome-command-line");
+  const pin=process.env.GYMDROBE_TEST_CERT_PIN;
+  if(pin)assert.match(pin,/^[a-zA-Z0-9+/=]+$/);
+  const certFlag=pin ? " --ignore-certificate-errors-spki-list="+pin : "";
+  adb("shell","echo 'chrome --no-first-run --disable-fre --disable-default-browser-promo"+certFlag+"' > /data/local/tmp/chrome-command-line");
   adb("reverse","tcp:4197","tcp:4197");
   adb("forward","tcp:9244","localabstract:chrome_devtools_remote");
   await event("emulator ready",{model:adb("shell","getprop","ro.product.model"),sdk:adb("shell","getprop","ro.build.version.sdk"),chromeVersion:adb("shell","dumpsys","package",chrome).match(/versionName=([^\s]+)/)?.[1]});

@@ -11,7 +11,7 @@ permissions:
 jobs:
   scoped-shopping:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,16 +33,13 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - name: Build the exact application and install test tooling
-        working-directory: app
-        env:
-          VITE_SITE_URL: https://www.gymdrobe.com
-          VITE_API_URL: https://gym-drobe-backend.onrender.com/api
-        run: |
-          npm ci
-          npm run build
-          npm install --no-save --package-lock=false --ignore-scripts playwright@1.62.1
-          ln -s "$PWD/node_modules" ../harness/tests/scoped-android/node_modules
+      - uses: actions/checkout@v4
+        with:
+          ref: 6e93a5643feb745c673936cb16e5937b9f8761db
+          path: baseline
+          persist-credentials: false
+      - name: Build cold and warm comparison snapshots against a single frozen catalogue
+        run: bash harness/tests/scoped-android/android-builds.sh
       - name: Enable emulator acceleration
         run: sudo chmod a+rw /dev/kvm
       - name: Verify browsing, checkout entry and unsaved Add Product during an Android app switch
@@ -56,10 +53,10 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: cd app && node ../harness/tests/scoped-android/shop-flow.mjs --android
+          script: bash harness/tests/scoped-android/android-checks.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: scoped-storefront-android
-          path: app/test-results/storefront-android/
+          path: results/
           retention-days: 14
