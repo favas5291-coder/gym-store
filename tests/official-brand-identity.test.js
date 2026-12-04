@@ -21,7 +21,7 @@ test("approved wordmarks are used on light and dark surfaces", () => {
   const install = read("src/pages/InstallAppPage.jsx");
   const html = read("index.html");
   assert.match(navbar, /gymdrobe-wordmark-green\.png/);
-  assert.match(footer, /gymdrobe-wordmark-cream\.png/);
+  assert.match(footer, /gymdrobe-wordmark-cream\.(?:png|webp)/);
   assert.doesNotMatch(navbar + footer, /gymdrobe-lockup\.svg|gn-branded-lockup|footer-branded-lockup/);
   assert.doesNotMatch(style, /\.gn-branded-lockup|\.footer-branded-lockup/);
   assert.doesNotMatch(offline, /gymdrobe-app-icon\.svg/);
