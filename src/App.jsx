@@ -40,7 +40,6 @@ import StoreUtilityBar from "./components/StoreUtilityBar.jsx";
 import PageLoading from "./components/PageLoading.jsx";
 import AnalyticsController from "./components/AnalyticsController.jsx";
 import SEOController from "./components/SEOController.jsx";
-import DeferredFitnessGuide from "./components/DeferredFitnessGuide.jsx";
 
 import Home from "./pages/Home.jsx";
 import { STOREFRONT_COLLECTIONS } from "./utils/storefrontCollections.js";
@@ -565,8 +564,6 @@ function Layout() {
           )}
         </>
       )}
-
-      <DeferredFitnessGuide />
 
       <main
         id="main-content"

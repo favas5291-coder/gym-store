@@ -49,7 +49,6 @@ function quoteFor(body, products) {
 }
 export async function mockStorefront(context, products, {signedIn=false, catalogFailure=false, empty=false, catalogueHttp=false} = {}) {
   await context.addInitScript(({signedIn}) => {
-    sessionStorage.setItem('gymdrobe-fitness-guide-seen-v1','1');
     if(signedIn) localStorage.setItem('gymdrobe-auth-token','fixture-token-not-a-real-credential');
   }, {signedIn});
   const p = products[0];

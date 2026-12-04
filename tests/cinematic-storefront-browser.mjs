@@ -58,7 +58,7 @@ try{
  });
  for (const width of [390, 1440]) {
   const view = await context(width);
-  await check(`${width}px editorial cards, account contrast and guide`, async () => {
+  await check(`${width}px editorial cards, account contrast and catalogue controls`, async () => {
    await visit(view.p, '/');
    const featured = view.p.locator('#featured');
    await featured.scrollIntoViewIfNeeded();
@@ -74,15 +74,22 @@ try{
    assert.equal(await view.p.locator('.auth-banner h1').evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)');
    await view.p.locator('.auth-card').screenshot({path:path.join(output, `refinement-${width}-account.png`)});
    await visit(view.p, '/shop');
-   await view.p.getByRole('button', {name:'Help me choose products', exact:true}).click({timeout:20000});
-   const guide = view.p.getByRole('dialog', {name:'Find your workout gear'});
-   await guide.screenshot({path:path.join(output, `refinement-${width}-guide-categories.png`)});
-   await guide.getByRole('button', {name:'Next', exact:true}).click();
-   await guide.getByRole('button', {name:'₹1,000', exact:true}).click();
-   await guide.screenshot({path:path.join(output, `refinement-${width}-guide-budget.png`)});
-   assert.equal(await guide.getByRole('button',{name:'₹1,000',exact:true}).getAttribute('aria-pressed'), 'true');
-   assert.ok(await guide.getByRole('button',{name:'Next',exact:true}).isVisible());
-   await guide.getByRole('button',{name:'Close dialog'}).click();
+   await view.p.locator('.shop-results .gm-product-card').first().waitFor();
+   await view.p.waitForTimeout(12000); // The former guide appeared after ten seconds of idle browsing.
+   assert.equal(await view.p.getByRole('button', {name:'Help me choose products'}).count(), 0);
+   assert.equal(await view.p.locator('.gd-guide-reopen, .gd-fitness-guide').count(), 0);
+   assert.deepEqual(await view.p.evaluate(() => performance.getEntriesByType('resource')
+     .map(entry => entry.name).filter(url => url.includes('FitnessGuide'))), []);
+   if (width < 768) {
+    await view.p.getByRole('button', {name:'Filters', exact:true}).click();
+    const filters = view.p.getByRole('dialog', {name:'Filter products'});
+    await filters.waitFor();
+    await filters.getByRole('button', {name:'Close dialog'}).click();
+   } else {
+    assert.ok(await view.p.getByRole('complementary', {name:'Product filters'}).isVisible());
+   }
+   await view.p.getByLabel(/Sort by/).selectOption('price-low');
+   await view.p.waitForURL(url => url.searchParams.get('sort') === 'price-low');
   });
   await view.c.close();
  }
