@@ -328,6 +328,13 @@ try {
       assert.match(await found.innerText(), /₹599/);
       assert.equal(await page.locator(".gs-product").filter({ hasText: "Training mat" }).count(), 0);
       assert.deepEqual(requests, ["view=page&limit=8", "view=page&limit=40&after=" + products[7].id]);
+      await found.click();
+      await page.waitForURL(url => url.pathname === "/product/" + products[8].id);
+      await page.goBack();
+      await page.waitForFunction(() => document.querySelector("input[data-storefront-search]")?.value === "black gym tee");
+      await page.goForward();
+      await page.waitForURL(url => url.pathname === "/product/" + products[8].id);
+
     } finally {
       release();
       await c.close();
