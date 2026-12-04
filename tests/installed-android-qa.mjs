@@ -99,12 +99,13 @@ try {
   adb("reverse","tcp:"+port,"tcp:"+port);adb("forward","tcp:9245","localabstract:chrome_devtools_remote");
   adb("shell","am","set-debug-app","--persistent",pkg);
   adb("shell","echo 'chrome --no-first-run --disable-fre --disable-default-browser-promo' > /data/local/tmp/chrome-command-line");
-  adb("shell","am","start","-W","-a","android.intent.action.VIEW","-p",pkg,"-d",url+"/robots.txt");
+  adb("shell","am","start","-W","-a","android.intent.action.VIEW","-p",pkg,"-d",url+"/install");
   await delay(2500);
   await tap(labels(/^No thanks$/i),"dismiss Chrome notification onboarding",3);
   await connect();
   const page=browser.contexts()[0].pages()[0]||await browser.contexts()[0].newPage();
   await page.goto(url+"/install");
+  await page.bringToFront();
   await page.waitForFunction(async()=>Boolean((await navigator.serviceWorker.getRegistration())?.active),{},{timeout:35000});
   assert.equal(await page.evaluate(()=>matchMedia("(display-mode: standalone)").matches),false);
   shot("01-before");
