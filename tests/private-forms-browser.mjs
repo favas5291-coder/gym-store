@@ -79,6 +79,119 @@ async function customerForms(browser) {
   }
 }
 
+async function customerDraftContext(browser) {
+  const context = await browser.newContext({viewport: {width: 390, height: 844}});
+  try {
+    const {user, order} = await mockStorefront(context, fixture.products, {signedIn: true});
+    let account = user.id;
+    const otherAccount = "507f1f77bcf86cd799439088";
+    const otherOrder = "507f1f77bcf86cd799439077";
+    const commands = [];
+    context.on("request", req => {
+      if (req.method() !== "GET" && /\/api\/(support|orders)(\/|$)/.test(new URL(req.url()).pathname)) {
+        commands.push(req.method() + " " + new URL(req.url()).pathname);
+      }
+    });
+    await context.route("**/api/auth/me", r => r.fulfill({json: {success: true, user: {...user, id: account, _id: account}}}));
+    await context.route("**/api/auth/draft-key", r => r.fulfill({json: {success: true, key: Buffer.alloc(32, account === user.id ? 3 : 8).toString("base64")}}));
+    await context.route("**/api/orders/*", r => {
+      const id = new URL(r.request().url()).pathname.split("/").at(-1);
+      return r.fulfill({json: {success: true, order: {...order, user: account, id, _id: id,
+        orderNumber: id, status: "confirmed", tracking: {events: []}}}});
+    });
+    await context.route("**/api/support", r => r.fulfill({json: r.request().method() === "POST"
+      ? {success: true, ticket: {id: "draft-regression-ticket"}} : {success: true, tickets: []}}));
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    const saved = page.getByText("Draft saved on this device.", {exact: true});
+    const resume = page.getByRole("button", {name: "Resume draft"});
+    const cases = [
+      {route: "/help", field: "#help-topic", value: "Delivery"},
+      {route: "/help?order=order-fixture", field: "#help-order", value: "private-related-order-fixture"},
+      {route: "/help?product=product-fixture", field: "#help-product", value: "private-related-product-fixture"},
+    ];
+    for (const {route, field, value} of cases) {
+      await page.goto(fixture.url + route);
+      const input = page.locator(field);
+      if (field === "#help-topic") await input.selectOption(value);
+      else await input.fill(value);
+      await saved.waitFor();
+      await page.reload();
+      await resume.click();
+      assert.equal(await input.inputValue(), value);
+      assert.equal(await page.locator("#help-message").inputValue(), "");
+      await saved.waitFor();
+    }
+    assert.deepEqual(commands, []);
+    // A successful request consumes the draft even when the page keeps its context fields.
+    await page.locator("#help-subject").fill("Fixture request");
+    await page.locator("#help-message").fill("Please confirm the product information.");
+    await saved.waitFor();
+    await page.getByRole("button", {name: "Send support request"}).click();
+    await page.getByText(/Request sent. Ticket ID/).waitFor();
+    await page.waitForFunction(() => document.getElementById("help-subject")?.value === "");
+    await page.reload();
+    await page.locator("#help-subject").fill("Another draft");
+    await saved.waitFor(); // A leftover saved draft would block this write.
+    assert.deepEqual(commands.splice(0), ["POST /api/support"]);
+
+    const cancel = page.getByRole("button", {name: "Cancel order", exact: true});
+    const input = page.getByLabel("Cancellation reason");
+    const reason = "Private fixture cancellation note";
+    await page.goto(fixture.url + "/orders/" + order.id);
+    await cancel.click();
+    await input.fill(reason);
+    await saved.waitFor();
+    await page.reload();
+    await cancel.waitFor();
+    assert.equal(await input.count(), 0);
+    await cancel.click();
+    await resume.click();
+    assert.equal(await input.inputValue(), reason);
+    await saved.waitFor();
+    await page.goto(fixture.url + "/orders/" + otherOrder);
+    await cancel.click();
+    assert.equal(await input.inputValue(), "");
+    await input.fill("Separate record note");
+    await saved.waitFor();
+    account = otherAccount;
+    await page.goto(fixture.url + "/orders/" + order.id);
+    await cancel.click();
+    assert.equal(await input.inputValue(), "");
+    await input.fill("Second account fixture note");
+    await saved.waitFor();
+    await page.goto(fixture.url + "/help?order=order-fixture");
+    assert.equal(await page.locator("#help-order").inputValue(), "order-fixture");
+    await page.locator("#help-order").fill("different account order");
+    await saved.waitFor();
+    account = user.id;
+    await page.goto(fixture.url + "/help?order=order-fixture");
+    await resume.click();
+    assert.equal(await page.locator("#help-order").inputValue(), "private-related-order-fixture");
+    await page.goto(fixture.url + "/orders/" + order.id);
+    await cancel.click();
+    await resume.click();
+    assert.equal(await input.inputValue(), reason);
+    assert.deepEqual(commands, []);
+    assert.equal(await page.evaluate(note => [...Object.values(sessionStorage), ...Object.values(localStorage)]
+      .some(value => value.includes(note) || value.includes("private-related-order-fixture")), reason), false);
+    // Only the explicit confirmation sends the command. An ambiguous result
+    // retains a status-check marker with no copy of the private reason.
+    await context.route("**/api/orders/*/cancel", r => r.fulfill({
+      status: 503, json: {success: false, message: "Fixture acknowledgement unavailable"},
+    }));
+    await page.getByRole("button", {name: "Confirm cancellation"}).click();
+    const marker = "gymdrobe-cancellation-attempt-v1:" + user.id + ":" + order.id;
+    await page.waitForFunction(key => sessionStorage.getItem(key) === "pending", marker);
+    await page.evaluate(({marker, reason}) => sessionStorage.setItem(marker, JSON.stringify({reason})), {marker, reason});
+    await page.reload();
+    await page.getByRole("button", {name: "Check cancellation status"}).waitFor();
+    assert.equal(await page.evaluate(key => sessionStorage.getItem(key), marker), "pending");
+    assert.deepEqual(commands, ["PUT /api/orders/" + order.id + "/cancel"]);
+    console.log("PASS", browser.browserType().name(), "Help topic, order and product edits alone and cancellation text recover by account and record without replaying commands");
+  } finally { await context.close(); }
+}
+
 async function fulfilmentForms(browser) {
   const context = await browser.newContext({viewport:{width:390,height:844}});
   try {
@@ -236,6 +349,7 @@ try {
       await guestDelivery(browser);
       console.log("PASS",engine.name(),"guest address encrypted, restored and discarded");
       await customerForms(browser);
+      await customerDraftContext(browser);
       await fulfilmentForms(browser);
       await supplierPhotos(browser);
       console.log("PASS",engine.name(),"interrupted supplier upload recovered identical photo bytes and a single gallery image");
