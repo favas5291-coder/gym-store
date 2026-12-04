@@ -84,17 +84,18 @@ try {
     assert.ok(await tap(labels(/^(Install app|Add to Home screen)$/i),"install"));
   }
   shot("02-install");
-  const installed=await tap(labels(/^(Install|Install app|Add automatically|Add)$/i),"confirm");
+  const installed=await tap(n => n.clickable === "true" && (n["resource-id"]?.endsWith("/positive_button") || (n.class === "android.widget.Button" && /^(Install|Add)$/i.test(n.text))), "confirm installation");
   assert.ok(installed,"No installation confirmation control");
-  await tap(labels(/^(Add automatically|Add to Home screen)$/i),"pin home icon",2);
-  await delay(10000);
+  await tap(n => n.clickable === "true" && /^(Add automatically|Add to Home screen)$/i.test(n.text) && n.package !== pkg,"pin home icon",2);
+  await delay(20000);
+  shot("02-post-install");
   adb("shell","input","keyevent","KEYCODE_HOME");
   await delay(2000);
   shot("03-launcher");
   let found=false;
   for(let i=0;i<4 && !found;i++){
     found=await tap(labels(/^GymDrobe$/i),"GymDrobe home icon",1);
-    if(!found)adb("shell","input","swipe","900","650","100","650","420");
+    if(!found)adb("shell","input","swipe","700","650","100","650","420");
   }
   assert.ok(found,"No GymDrobe shortcut on launcher pages after installation");
   const app=await standalonePage();
