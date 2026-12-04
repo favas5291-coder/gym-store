@@ -142,13 +142,13 @@ try {
   assert.deepEqual(await snapshot("submittedAfterLostConfirmationAndRetry"), {listings: 1, media: 1, catalogueProducts: 0, activeProducts: 0});
   event("The supplier retried after the real server accepted the first write and its acknowledgement was lost");
   await page.getByText("submitted", {exact: true}).last().waitFor();
-  // A separate top-level load rechecks the new account's session. Unrelated
-  // media can still be loading on a phone, so wait for the review form itself.
-  await page.evaluate(({token, path}) => {
-    localStorage.setItem("gymdrobe-auth-token", token);
-    location.assign(path);
-  }, {token: fixture.token(fixture.admin), path: "/admin/marketplace/reviews/" + submitted.id});
-  await page.waitForURL("**/admin/marketplace/reviews/" + submitted.id, {waitUntil: "commit", timeout: 60000});
+  // Start the authorized review in a separate Chrome process. Avoid reusing
+  // a CDP target carrying the supplier editor's intercepted lost response.
+  await page.evaluate(t => localStorage.setItem("gymdrobe-auth-token", t), fixture.token(fixture.admin));
+  await delay(1500);
+  const roleHandoff = await terminateChrome();
+  await connect("/admin/marketplace/reviews/" + submitted.id);
+  event("Opened the authorized administrator review in fresh Chrome on the same emulator", {roleHandoff, path: new URL(page.url()).pathname});
   await label("Customer selling price ₹ (tax inclusive)").fill("550");
   await label("Declared included tax rate % (enter 0 only if confirmed)").fill("0");
   await label("Required feedback / price-change reason").fill("Synthetic Android recovery fixture review; selling price and declared tax verified.");
@@ -169,6 +169,13 @@ try {
   result.passed = true;
 } catch (error) {
   result.error = error.stack;
+  if (page && !page.isClosed()) {
+    result.lastPage = await Promise.race([
+      page.evaluate(() => ({path: location.pathname, ready: document.readyState,
+        body: document.body?.innerText.slice(0, 500)})).catch(() => null),
+      delay(1800).then(() => ({path: new URL(page.url()).pathname})),
+    ]);
+  }
   await page?.screenshot({path: output + "/failure.png"}).catch(() => {});
   throw error;
 } finally {
