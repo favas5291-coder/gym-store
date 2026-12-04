@@ -1,3 +1,4 @@
+import "../styles/product-gallery-mobile.css";
 import { isNativeApp } from "../native/platform.js";
 import { ArrowRight } from "lucide-react";
 import {
@@ -156,6 +157,12 @@ function ProductDetail({
     setSearchParams,
   ] = useSearchParams();
 
+  // A Router navigation can transition after the tap has already returned.
+  // Paint the user's selection immediately while its URL is current.
+  const [lastSelection, setLastSelection] = useState(null);
+  const displayedParams = lastSelection &&
+    window.location.search.slice(1) === lastSelection.toString() ? lastSelection : searchParams;
+
   const [
     selectedColor,
     setSelectedColor,
@@ -193,10 +200,28 @@ function ProductDetail({
     ),
   ];
 
-  const [photo, setPhoto] = useState({
-    color: selectedColor,
-    source: images[0] || "",
-  });
+  // Keep the public gallery position alongside colour and size. WebKit can
+  // reload the document on Forward with only the URL of the product entry.
+  const requestedPhoto = Number(displayedParams.get("photo"));
+  const photoIndex = Number.isSafeInteger(requestedPhoto) &&
+    requestedPhoto >= 1 && requestedPhoto <= images.length ? requestedPhoto - 1 : 0;
+  const activePhoto = images[photoIndex] || "";
+
+  const updateSelection = useCallback(changes => {
+    // Router setters close over the last render. A second tap may arrive after
+    // the browser URL has changed but before that render has caught up.
+    const next = new URLSearchParams(window.location.search);
+    for (const [name, value] of Object.entries(changes)) {
+      if (value == null || value === "") next.delete(name);
+      else next.set(name, value);
+    }
+    setSearchParams(next, { replace: true, preventScrollReset: true });
+    setLastSelection(next);
+  }, [setSearchParams]);
+
+  function choosePhoto(index) {
+    updateSelection({ photo: index === 0 ? null : index + 1 });
+  }
 
   const [zoom, setZoom] =
     useState(false);
@@ -207,46 +232,14 @@ function ProductDetail({
   const [galleryImageRatios, setGalleryImageRatios] = useState({});
 
   const chooseGalleryColor = useCallback(
-    (color) => {
+    (color, size) => {
       setSelectedColor(color);
-
-      // Reset to the new colour's first photo.
-      setPhoto({
-        color,
-        source: "",
-      });
 
       setZoom(false);
 
-      // Preserve the colour when refreshing or sharing.
-      setSearchParams(
-        (current) => {
-          const next =
-            new URLSearchParams(current);
-
-          if (color) {
-            next.set("colour", color);
-          } else {
-            next.delete("colour");
-          }
-
-          return next;
-        },
-        { replace: true },
-      );
+      updateSelection({ colour: color, size, photo: null });
     },
-    [setSearchParams],
-  );
-
-  const activePhoto =
-    photo.color === selectedColor &&
-    images.includes(photo.source)
-      ? photo.source
-      : images[0] || "";
-
-  const photoIndex = Math.max(
-    0,
-    images.indexOf(activePhoto),
+    [updateSelection],
   );
 
   const mainPhotoAspect =
@@ -310,10 +303,7 @@ function ProductDetail({
         images.length
       ) % images.length;
 
-    setPhoto({
-      color: selectedColor,
-      source: images[nextIndex],
-    });
+    choosePhoto(nextIndex);
   }
 
   const isCompared = (
@@ -496,12 +486,7 @@ function ProductDetail({
                     aria-pressed={
                       activePhoto === source
                     }
-                    onClick={() =>
-                      setPhoto({
-                        color: selectedColor,
-                        source,
-                      })
-                    }
+                    onClick={() => choosePhoto(index)}
                   >
                     <ProductImage
                       product={galleryProduct(
@@ -578,12 +563,14 @@ function ProductDetail({
 
           <ProductOptions
             showSupporting={false}
+            onSizeChange={size => updateSelection({ size })}
             onColorChange={
               chooseGalleryColor
             }
             product={{
               ...product,
               selectedColor,
+              selectedSize: displayedParams.get("size"),
 
               returnPolicy:
                 information.returns,

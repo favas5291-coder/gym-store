@@ -1,4 +1,6 @@
-import { useRef, useState, useEffect } from "react";
+import useEditorRecovery from "../hooks/useEditorRecovery.jsx";
+import { standardCodEnabled } from "../utils/standardCod.js";
+import { useRef, useState, useEffect, useMemo } from "react";
 import { Link, useSearchParams, useLocation } from "react-router-dom";
 
 import { useAuth } from "../context/AuthContext.jsx";
@@ -35,7 +37,9 @@ const faqs = [
   ],
   [
     "Can I pay online?",
-    "Checkout supports Razorpay online payment and COD with a 10% online advance when available. Review the amount payable now and any delivery balance before proceeding. Your order details show the recorded payment status.",
+    standardCodEnabled
+      ? "Pay online or choose cash on delivery for an eligible order. Standard COD costs ₹0 upfront. Checkout confirms availability and the full amount due."
+      : "Checkout supports Razorpay online payment and COD with an online advance when available. Review the amount payable now and any delivery balance before proceeding. Your order details show the recorded payment status.",
   ],
   [
     "How do I contact GymDrobe support?",
@@ -44,20 +48,26 @@ const faqs = [
 ];
 
 export default function HelpPage() {
-  const { user, token } = useAuth();
-
   const [params] = useSearchParams();
+  const orderId = params.get("order") || "";
+  const productId = params.get("product") || "";
+  return <HelpWorkspace key={JSON.stringify([orderId, productId])} orderId={orderId} productId={productId} />;
+}
+
+function HelpWorkspace({ orderId, productId }) {
+  const { user, token } = useAuth();
   const location = useLocation();
 
   const [query, setQuery] = useState("");
 
-  const [form, setForm] = useState({
+  const [baseline, setBaseline] = useState(() => ({
     subject: "",
-    category: params.get("product") ? "Product question" : "General",
-    orderId: params.get("order") || "",
-    productId: params.get("product") || "",
+    category: productId ? "Product question" : "General",
+    orderId,
+    productId,
     message: "",
-  });
+  }));
+  const [form, setForm] = useState(baseline);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -66,6 +76,17 @@ export default function HelpPage() {
 
   const lock = useRef(false);
   const pending = useRef(null);
+  const requestId = useRef(crypto.randomUUID());
+  const recoveryValue = useMemo(() => ({ form, requestId: requestId.current }), [form]);
+  const recovery = useEditorRecovery({
+    user, token, entity: ["support", orderId, productId],
+    value: recoveryValue, dirty: form !== baseline, commitOnInput: true,
+    restore(saved) {
+      requestId.current = saved.requestId;
+      pending.current = null;
+      setForm(saved.form);
+    },
+  });
   const session = useRef(token);
 
   session.current = token;
@@ -96,7 +117,7 @@ export default function HelpPage() {
       if (!pending.current || pending.current.signature !== signature) {
         pending.current = {
           signature,
-          requestId: crypto.randomUUID(),
+          requestId: requestId.current,
         };
       }
 
@@ -116,11 +137,11 @@ export default function HelpPage() {
         `Request sent. Ticket ID: ${data.ticket.id}. Check Your requests below for replies.`,
       );
 
-      setForm((value) => ({
-        ...value,
-        subject: "",
-        message: "",
-      }));
+      await recovery.clear().catch(() => {});
+      requestId.current = crypto.randomUUID();
+      const next = { ...form, subject: "", message: "" };
+      setBaseline(next);
+      setForm(next);
 
       pending.current = null;
       setRevision((value) => value + 1);
@@ -224,6 +245,7 @@ export default function HelpPage() {
             <p>Account email: {user.email}</p>
 
             <form onSubmit={submit}>
+              {recovery.notice}
               <fieldset
                 disabled={busy}
                 style={{

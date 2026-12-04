@@ -1,3 +1,5 @@
+import { useDashboardListState } from "../hooks/useDashboardListState.js";
+import useFulfilmentDraft from "../hooks/useFulfilmentDraft.jsx";
 import {
   useCallback,
   useEffect,
@@ -231,6 +233,30 @@ function RequestCard({
     items: {},
   });
 
+  // A saleable quantity controls a stock mutation. Restore only the inspection note.
+  const inspectionRows = request.status === "approved" && rowsValid ? rows : [];
+  const noteFields = { response };
+  const originalFields = { response: request.response || "" };
+  const labels = { response: "Message to customer" };
+  for (const {index} of inspectionRows) {
+    const key = `inspection-note-${index}`;
+    noteFields[key] = draft.items[index]?.note || "";
+    originalFields[key] = "";
+    labels[key] = `Inspection note for ${order.items[index].name}`;
+  }
+  const responseRecovery = useFulfilmentDraft({
+    entity: ["requested", "approved"].includes(request.status) ? ["admin-return-response", id, request.id] : null,
+    revision: order.updatedAt || JSON.stringify([request.status, request.response, request.items]),
+    fields: noteFields, original: originalFields, labels,
+    restore(changes) {
+      if ("response" in changes) setResponse(changes.response);
+      for (const {index} of inspectionRows) {
+        const key = `inspection-note-${index}`;
+        if (key in changes) updateRow(index, { note: changes[key] });
+      }
+    },
+  });
+
   let inspectionError = "";
 
   try {
@@ -253,13 +279,12 @@ function RequestCard({
     ? request.inspectionItems
     : [];
 
-  const action = kind =>
-    onAction(order, kind, {
+  const action = kind => onAction(order, kind, {
       response,
       reference,
       refundSent,
       draft,
-    });
+    }, responseRecovery.clear);
 
   function updateRow(index, changes) {
     setDraft(current => ({
@@ -679,6 +704,7 @@ function RequestCard({
               : "Receive and inspect"}
           </h3>
 
+          {responseRecovery.notice}
           <label className="ar-field">
             Message visible to the customer
 
@@ -846,8 +872,7 @@ function ReturnsWorkspace({ token }) {
   const { notify } = useStore();
 
   const [orders, setOrders] = useState([]);
-  const [filter, setFilter] = useState("requested");
-  const [search, setSearch] = useState("");
+  const [{ filter, search }, changeView] = useDashboardListState({ filter: "requested", search: "" });
 
   const [loading, setLoading] = useState(true);
   const [workingId, setWorkingId] = useState("");
@@ -936,7 +961,7 @@ function ReturnsWorkspace({ token }) {
     loadRequests();
   }, [loadRequests]);
 
-  async function act(order, action, details) {
+  async function act(order, action, details, clearResponse) {
     if (
       lock.current ||
       loading ||
@@ -1106,6 +1131,9 @@ function ReturnsWorkspace({ token }) {
 
       if (!mounted.current) return;
 
+      await clearResponse().catch(() => {});
+      if (!mounted.current) return;
+
       const message =
         action === "complete"
           ? "Inspection completed. Accepted saleable quantities were restored; refund and replacement dispatch remain separate."
@@ -1233,7 +1261,7 @@ function ReturnsWorkspace({ token }) {
                 loading || Boolean(workingId)
               }
               onClick={() => {
-                setFilter(value);
+                changeView({ filter: value });
                 setSuccess("");
               }}
             >
@@ -1251,7 +1279,7 @@ function ReturnsWorkspace({ token }) {
               value={search}
               placeholder="Order, request, customer, email or phone"
               onChange={event =>
-                setSearch(event.target.value)
+                changeView({ search: event.target.value })
               }
             />
           </label>
@@ -1329,7 +1357,7 @@ function ReturnsWorkspace({ token }) {
         <div className="ar-list">
           {visible.map(order => (
             <RequestCard
-              key={requestKey(order)}
+              key={JSON.stringify([requestKey(order), order.updatedAt || freshness(order)])}
               order={order}
               busy={busy}
               working={

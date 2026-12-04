@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -12,6 +13,8 @@ import {
 import { money } from "../utils/productPricing.js";
 
 import { normalizeCourierUrl } from "../utils/courierTracking.js";
+
+import useFulfilmentDraft from "../hooks/useFulfilmentDraft.jsx";
 
 import "./KitFulfillment.css";
 
@@ -70,6 +73,32 @@ const parcelChanges = (row) => ({
   trackingMessage: row.trackingMessage,
 });
 
+// Only these observations can return from local storage. Procurement transitions,
+// packing checks and cash collection require a fresh operator action.
+const componentFields = {
+  receivedQuantity: "Units actually received",
+  supplierReference: "Internal supplier purchase reference",
+  notes: "Internal procurement notes",
+};
+const parcelFields = {
+  carrier: "Actual courier",
+  trackingNumber: "Tracking number",
+  estimatedDelivery: "Estimated delivery",
+  courierUrl: "Courier tracking link",
+  trackingNotice: "Customer delivery notice",
+  trackingMessage: "Customer delivery update",
+};
+
+function KitRowDraft({ entity, revision, row, original, labels, restore, run, children }) {
+  const values = source => Object.fromEntries(
+    Object.keys(labels).map(field => [field, String(source[field] ?? "")]),
+  );
+  const recovery = useFulfilmentDraft({
+    entity, revision, fields: values(row), original: values(original), labels, restore,
+  });
+  return children(changes => run(changes, recovery.clear), recovery.notice);
+}
+
 function Field({ label, children }) {
   return (
     <label className="gd-kit-progress-field">
@@ -87,9 +116,8 @@ export default function AdminKitFulfillment({
 }) {
   const progress = order.kitFulfillmentAdmin;
 
-  const [draft, setDraft] = useState(
-    () => progressDraft(progress),
-  );
+  const original = useMemo(() => progressDraft(progress), [progress]);
+  const [draft, setDraft] = useState(original);
 
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState(false);
@@ -110,15 +138,15 @@ export default function AdminKitFulfillment({
   }, []);
 
   useEffect(() => {
-    setDraft(progressDraft(progress));
-  }, [progress]);
+    setDraft(original);
+  }, [original]);
 
   useEffect(() => {
     const warn = (event) => {
       if (
         lock.current ||
         JSON.stringify(draft) !==
-          JSON.stringify(progressDraft(progress))
+          JSON.stringify(original)
       ) {
         event.preventDefault();
         event.returnValue = "";
@@ -130,9 +158,9 @@ export default function AdminKitFulfillment({
     return () => {
       window.removeEventListener("beforeunload", warn);
     };
-  }, [draft, progress]);
+  }, [draft, original]);
 
-  const orderId = order.orderNumber || order.id;
+  const orderId = order.orderNumber || order.id || order._id;
 
   const frozen =
     busy ||
@@ -143,7 +171,7 @@ export default function AdminKitFulfillment({
       order.payment?.status,
     );
 
-  async function run(changes) {
+  async function run(changes, clearRowDraft) {
     if (
       lock.current ||
       (blocked && changes !== "reload")
@@ -192,9 +220,12 @@ export default function AdminKitFulfillment({
         return;
       }
 
-      setDraft(
-        progressDraft(updated.kitFulfillmentAdmin),
-      );
+      if (clearRowDraft) {
+        await clearRowDraft().catch(() => {});
+        if (!mounted.current) return;
+      }
+
+      setDraft(progressDraft(updated.kitFulfillmentAdmin));
 
       setBlocked(false);
 
@@ -348,13 +379,17 @@ export default function AdminKitFulfillment({
               }
 
               return (
+                <KitRowDraft key={component.itemIndex}
+                  entity={["kit-component", orderId, component.itemIndex]}
+                  revision={progress.revision} row={row} original={original.components[component.itemIndex]}
+                  labels={componentFields} restore={fields => changeComponent(component.itemIndex, fields)} run={run}
+                >{(save, recoveryNotice) => (
                 <form
-                  key={component.itemIndex}
                   className="gd-kit-progress-card"
                   onSubmit={(event) => {
                     event.preventDefault();
 
-                    run({
+                    save({
                       action: "component",
                       itemIndex: component.itemIndex,
 
@@ -369,6 +404,7 @@ export default function AdminKitFulfillment({
                   }}
                 >
                   <h4>{item.name}</h4>
+                  {recoveryNotice}
 
                   <p>
                     {[
@@ -483,6 +519,7 @@ export default function AdminKitFulfillment({
                     Save component receipt
                   </button>
                 </form>
+                )}</KitRowDraft>
               );
             })}
           </fieldset>
@@ -514,15 +551,18 @@ export default function AdminKitFulfillment({
                 parcel.codCollectedPaise;
 
               return (
-                <article
-                  className="gd-kit-progress-card"
-                  key={parcel.key}
-                >
+                <KitRowDraft key={parcel.key}
+                  entity={["kit-parcel", orderId, parcel.key]}
+                  revision={progress.revision} row={row} original={original.parcels[parcel.key]}
+                  labels={parcelFields} restore={fields => changeParcel(parcel.key, fields)} run={run}
+                >{(save, recoveryNotice) => (
+                <article className="gd-kit-progress-card">
                   <h4>
                     {snapshot.label}
                     {" · "}
                     {LABELS[parcel.status]}
                   </h4>
+                  {recoveryNotice}
 
                   <ul>
                     {snapshot.contents.map((content) => (
@@ -660,7 +700,7 @@ export default function AdminKitFulfillment({
                       type="button"
                       className="button secondary compact"
                       onClick={() =>
-                        run({
+                        save({
                           action: "parcel",
                           key: parcel.key,
                           status: parcel.status,
@@ -686,7 +726,7 @@ export default function AdminKitFulfillment({
                           )
                         }
                         onClick={() =>
-                          run({
+                          save({
                             action: "parcel",
                             key: parcel.key,
                             status: next,
@@ -778,6 +818,7 @@ export default function AdminKitFulfillment({
                     </>
                   )}
                 </article>
+                )}</KitRowDraft>
               );
             })}
           </fieldset>

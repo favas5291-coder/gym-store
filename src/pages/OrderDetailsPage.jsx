@@ -20,6 +20,7 @@ import { useCatalog } from "../context/CatalogContext.jsx";
 import { useStore } from "../context/StoreContext.jsx";
 
 import useCustomerOrder from "../hooks/useCustomerOrder.js";
+import useEditorRecovery from "../hooks/useEditorRecovery.jsx";
 import useOrderUpdates from "../hooks/useOrderUpdates.js";
 
 import {
@@ -80,6 +81,7 @@ function showMoney(value) {
 
 function OrderDetail({
   orderId,
+  user,
   userId,
   token,
 }) {
@@ -113,7 +115,7 @@ function OrderDetail({
 
   const [receipt, setReceipt] = useState(null);
   const [action, setAction] = useState(null);
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(null);
   const [error, setError] = useState("");
   const [accessError, setAccessError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -130,6 +132,20 @@ function OrderDetail({
     data.order.status !== "cancelled"
       ? receipt
       : data.order;
+
+  const editingCancellation = action === "cancel" || awaiting;
+  const recovery = useEditorRecovery({
+    user, token, guest: userId === "guest",
+    entity: editingCancellation && orderOwnedBy(order, userId)
+      ? ["order-cancellation-reason", order.id || order._id || orderId]
+      : null,
+    value: { reason },
+    dirty: reason !== null && !awaiting,
+    commitOnInput: true,
+    restore(saved) { setReason(saved.reason); },
+  });
+  const clearReason = useRef(recovery.clear);
+  clearReason.current = recovery.clear;
 
   const orderRef = useRef(order);
   orderRef.current = order;
@@ -202,9 +218,10 @@ function OrderDetail({
       pending.current = null;
 
       setAwaiting(false);
+      void clearReason.current().catch(() => {});
       setReceipt(next);
       setAction(null);
-      setReason("");
+      setReason(null);
       setError("");
       setAccessError("");
 
@@ -351,20 +368,13 @@ function OrderDetail({
         return;
       }
 
-      if (
-        !saveCancellationAttempt(
-          key,
-          cleanReason,
-        )
-      ) {
+      if (!saveCancellationAttempt(key)) {
         throw new Error(
           "Cancellation recovery could not be saved. Allow browser session storage and try again, or contact support.",
         );
       }
 
-      pending.current = {
-        reason: cleanReason,
-      };
+      pending.current = true;
 
       setAwaiting(true);
       sent = true;
@@ -1087,7 +1097,7 @@ function OrderDetail({
                 disabled={blocked}
                 onClick={() => {
                   setAction("cancel");
-                  setReason("");
+                  setReason(null);
                   setError("");
                 }}
               >
@@ -1410,6 +1420,7 @@ function OrderDetail({
               </p>
             )}
 
+            {recovery.notice}
             <div className="field">
               <label htmlFor="order-cancel-reason">
                 Cancellation reason
@@ -1421,7 +1432,7 @@ function OrderDetail({
                 required
                 minLength={5}
                 maxLength={500}
-                value={reason}
+                value={reason ?? ""}
                 disabled={busy}
                 onChange={(event) =>
                   setReason(event.target.value)
@@ -1715,6 +1726,7 @@ export default function OrderDetailsPage() {
     <OrderDetail
       key={`${userId || "preview"}:${orderId}:${token || ""}:${guest?.token || ""}`}
       orderId={orderId}
+      user={user}
       userId={userId}
       token={token}
     />

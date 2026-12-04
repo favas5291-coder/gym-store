@@ -72,3 +72,33 @@ jobs:
             android/app/build/reports/
             android/app/build/test-results/
           retention-days: 14
+  chrome-draft:
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'stability-recovery-nov25'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.62.1
+      - name: Enable emulator acceleration
+        run: sudo chmod a+rw /dev/kvm
+      - name: Recover a supplier draft in Android Chrome
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: node tests/android-chrome-recovery.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-Chrome-draft-recovery
+          path: test-results/android-chrome/
+          retention-days: 14

@@ -7,11 +7,15 @@ export const fixtureProductId = '000000000000000000000001';
 export const fixtureOrderId = '507f1f77bcf86cd799439022';
 const user = { id:'507f1f77bcf86cd799439011', _id:'507f1f77bcf86cd799439011', name:'Preview Customer', email:'preview@example.test', role:'customer', phone:'9876543210' };
 const address = { id:'507f1f77bcf86cd799439033', label:'Home', fullName:user.name, email:user.email, phone:user.phone, addressLine:'12 Preview Street', landmark:'', city:'Kozhikode', state:'Kerala', pincode:'673001', isDefault:true };
-export async function startStorefrontFixture(port = 4210) {
+export async function startStorefrontFixture(port = 4210, apiMiddleware, clientScript) {
   const state = { products: null };
   const server = await createServer({root, server:{host:'127.0.0.1',port,strictPort:true},logLevel:'error',plugins:[{
     name:'isolated-catalogue-http-fixture',
+    transformIndexHtml() {
+      if (clientScript) return [{tag:'script', attrs:{type:'module', src:clientScript}}];
+    },
     configureServer(vite) {
+      if (apiMiddleware) vite.middlewares.use(apiMiddleware);
       vite.middlewares.use((req,res,next)=>{
         if(req.method !== 'GET' || req.url?.split('?')[0] !== '/api/products' || !state.products)return next();
         res.setHeader('Content-Type','application/json');
@@ -38,10 +42,10 @@ function quoteFor(body, products) {
   const shipping = body.deliveryMethod === 'express' ? 149 : 79;
   const finalTotal = subtotal + shipping;
   const cod = body.paymentMethod === 'cod-partial';
-  const now = cod ? Math.round(subtotal * 10) / 100 : finalTotal;
+  const now = body.paymentMethod === "cod" ? 0 : cod ? Math.round(subtotal * 10) / 100 : finalTotal;
   const ready = /^[1-9]\d{5}$/.test(body.pincode || '');
   const validUntil = new Date(Date.now()+600000).toISOString();
-  return {previewOnly:true, purchaseEnabled:ready, inventoryReserved:false, shippingIsEstimate:!ready, reviewKey:'a'.repeat(64), items, kitSnapshots:[], method:body.deliveryMethod,
+  return {previewOnly:true, purchaseEnabled:ready, standardCodAvailable:ready && body.paymentMethod === "cod", inventoryReserved:false, shippingIsEstimate:!ready, reviewKey:'a'.repeat(64), items, kitSnapshots:[], method:body.deliveryMethod,
     pricing:{currency:'INR', subtotal, kitDiscount:0, couponDiscount:0, totalAfterCoupon:subtotal, shipping, finalTotal},
     payment:{method:body.paymentMethod, amountToPayNow:now, amountDue:Math.round((finalTotal-now)*100)/100, advancePercentage:cod?10:0},
     deliveryReview:{ready, validUntil, pincode:body.pincode, items:[]},
@@ -93,6 +97,7 @@ export async function mockStorefront(context, products, {signedIn=false, catalog
     else if(u.pathname===`/api/orders/${fixtureOrderId}`) data={success:true,order};
     else if(u.pathname==='/api/payments/checkout/quote') data={success:true,quote:quoteFor(body,products)};
     else if(u.pathname==='/api/payments/guest-session') data={success:true,guestToken:'gco_'+('b'.repeat(64)),expiresAt:new Date(Date.now()+86400000).toISOString()};
+    else if(u.pathname==='/api/payments/guest-draft-key' && req.headers()['x-gymdrobe-guest']==='gco_'+('b'.repeat(64))) data={success:true,owner:'507f1f77bcf86cd799439099',key:Buffer.alloc(32,9).toString('base64')};
     else if(u.pathname.includes('/payments/')) {status=403;data={success:false,message:'Preview fixture: payments are disabled.'};}
     else if(u.pathname.includes('coupons')) data={success:true,coupons:[]};
     else if(u.pathname.includes('virtual-try-on')) data={success:true,available:false};
