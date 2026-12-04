@@ -11,6 +11,12 @@ final class GymDrobeUITests: XCTestCase {
             let found = marker.waitForExistence(timeout: 75)
             let screenshot = XCTAttachment(screenshot: app.screenshot())
             screenshot.name = "iOS-WKWebView-" + name
+            if found {
+                let info = XCTAttachment(string: marker.label)
+                info.name = "Session-storage-" + name
+                info.lifetime = .keepAlways
+                add(info)
+            }
             screenshot.lifetime = .keepAlways
             add(screenshot)
             XCTAssertTrue(found, app.debugDescription)

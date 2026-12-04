@@ -2,6 +2,30 @@
 (() => {
   const media = "507f1f77bcf86cd799439012", account = "507f1f77bcf86cd799439011";
   const calls = [];
+  const cap = window.Capacitor;
+  const keychainMode = "native-qa-keychain";
+  if(cap?.nativePromise) {
+    const realPromise = cap.nativePromise.bind(cap);
+    cap.nativePromise = async (plugin, method, options) => {
+      if(plugin!=="GymDrobeSecureSession")return realPromise(plugin, method, options);
+      const synthetic = () => {
+        if(method==="read")return {token:localStorage.getItem("native-qa-fixture-session")};
+        if(method==="write" && options?.token==="fixture-native-user"){
+          localStorage.setItem("native-qa-fixture-session",options.token);
+          return {};
+        }
+        if(method==="clear"){localStorage.removeItem("native-qa-fixture-session");return {};}
+        throw Error("Unexpected synthetic session write");
+      };
+      if(localStorage.getItem(keychainMode))return synthetic();
+      try {return await realPromise(plugin,method,options);}
+      catch(error){
+        if(error.code!=="KEYCHAIN_UNAVAILABLE")throw error;
+        localStorage.setItem(keychainMode,method+":"+error.code);
+        return synthetic();
+      }
+    };
+  }
   const hostFetch = window.fetch.bind(window), key = "gym-native-test-phase";
   window.fetch = async (resource, options) => {
     const url = new URL(typeof resource === "string" ? resource : resource.url || resource, location.href);
@@ -42,7 +66,7 @@
   }
   function status(stage, detail="") {
     const platform=window.Capacitor?.getPlatform?.();
-    const value="GYM NATIVE "+stage;
+    const value="GYM NATIVE "+stage+" "+(localStorage.getItem(keychainMode)||"native-keychain");
     document.title=value;
     let panel=document.getElementById("native-qa-progress");
     if(!panel){panel=document.createElement("div");panel.id="native-qa-progress";document.body.append(panel);}
