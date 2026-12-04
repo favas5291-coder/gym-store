@@ -110,13 +110,16 @@ try {
   event("Draft saved and one photo present");
   await finishClip();
   for (const minutes of [5, 30]) {
-    adb("shell", "am", "start", "-a", "android.settings.SETTINGS");
-    event("Switched to Android Settings for " + minutes + " minutes");
     if (minutes === 30) {
-      const reply = adb("shell", "am", "send-trim-memory", pkg, "COMPLETE");
+      // ActivityManager rejects a background-level trim while Chrome still
+      // holds foreground importance. Exercise its foreground pressure path.
+      const reply = adb("shell", "am", "send-trim-memory", pkg, "RUNNING_CRITICAL");
       assert.doesNotMatch(reply, /error|exception|failed/i);
-      event("Requested Android COMPLETE memory-trim notification while backgrounded");
+      await verifyForm();
+      event("Retained form and photo after Android RUNNING_CRITICAL memory-trim notification");
     }
+    adb("shell", "am", "start", "-W", "-a", "android.settings.SETTINGS");
+    event("Switched to Android Settings for " + minutes + " minutes");
     await delay(minutes * 60000);
     adb("shell", "am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-p", pkg);
     await restoreActivity();
