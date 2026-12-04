@@ -5,6 +5,7 @@ import {
 
 import { Link } from "react-router-dom";
 import { Heart as HeartIcon } from "lucide-react";
+import { featuredProductSizes, productGridSizes } from "../utils/responsiveProductImage.js";
 import { PremiumButton, TextLink, IconButton } from "./PremiumControls.jsx";
 
 import {
@@ -32,7 +33,7 @@ import {
 } from "./StorefrontShared.jsx";
 
 import Modal from "./Modal.jsx";
-import ProductOptions from "./ProductOptions.jsx";
+import ProductOptions from "./QuickAddOptions.jsx";
 
 import useProductReviews from "../hooks/useProductReviews.js";
 
@@ -40,6 +41,7 @@ export default function ProductCard({
   product,
   priority = false,
   featured = false,
+  photoSizes = featured ? featuredProductSizes : productGridSizes,
   loadPhoto = true,
   ...legacy
 }) {
@@ -58,6 +60,7 @@ export default function ProductCard({
   const [quickColor, setQuickColor] =
     useState(null);
 
+  const [loadedPhoto, setLoadedPhoto] = useState(null);
   const [quick, setQuick] =
     useState(false);
 
@@ -119,9 +122,6 @@ export default function ProductCard({
     count,
   } = useProductReviews(item);
 
-  const photoSizes = featured
-    ? "(max-width: 700px) calc(50vw - 16px), (max-width: 1100px) 31vw, 19vw"
-    : "(max-width: 600px) 50vw, (max-width: 1100px) 33vw, 300px";
   const previewProduct = { ...item, selectedColor: initialQuickColor };
   const hasColourPhoto = item.colorImages?.some(row => row.color === initialQuickColor && row.images?.length);
   const colourDescription = hasColourPhoto || item.colors?.length === 1
@@ -130,7 +130,14 @@ export default function ProductCard({
   const alternateImage =
     productImageSources(previewProduct)[1] || null;
 
-  const path = productPath(item.id);
+  const selectedSource = productImageSources(previewProduct)[0];
+  const path = productPath(item.id) + (cardColor ? "?colour=" + encodeURIComponent(cardColor) : "");
+  const photoState = loadedPhoto?.source === selectedSource ? {gymdrobeCardPhoto: loadedPhoto} : undefined;
+  const rememberPhoto = event => {
+    const currentSrc = event.currentTarget.currentSrc || event.currentTarget.src;
+    setLoadedPhoto(previous => previous?.source === selectedSource && previous.currentSrc === currentSrc
+      ? previous : {id: String(item.id), source: selectedSource, currentSrc});
+  };
 
   const quickSelectedColor =
     quickColor?.id === item.id
@@ -138,21 +145,20 @@ export default function ProductCard({
       : initialQuickColor;
 
   return (
-    <article className="gm-product-card" onMouseEnter={warmAlternate} onFocus={warmAlternate}>
+    <article className="gm-product-card" data-product-id={item.id ?? item._id} onMouseEnter={warmAlternate} onFocus={warmAlternate}>
       <div className="gm-product-visual">
         <Link
           className="gm-product-image"
-          to={path}
+          to={path} state={photoState}
           aria-label={`View ${item.name}`}
         >
-          {loadPhoto && <ProductImage product={previewProduct} homeGear={featured}
-            eager={priority} fetchPriority={priority ? "high" : "auto"}
+          {loadPhoto && <ProductImage product={previewProduct}
+            onLoad={rememberPhoto} eager={priority} fetchPriority={priority ? "high" : "auto"}
             sizes={photoSizes} />}
 
           {loadPhoto && alternateImage && previewAlternate && (
             <ProductImage
               className="alternate-photo"
-              homeGear={featured}
               sizes={photoSizes}
               product={{
                 ...item,
@@ -208,7 +214,7 @@ export default function ProductCard({
 
 
         <Link
-          to={path}
+          to={path} state={photoState}
           className="gm-product-info-link"
           title={featured ? item.name : undefined}
         >

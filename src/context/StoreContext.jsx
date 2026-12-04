@@ -239,7 +239,7 @@ function ScopedStoreProvider({
     loading,
     loaded,
     error,
-    getLatestProducts,
+    getLatestProducts, publicRoute,
   } = useCatalog();
 
   const cartKey = keys.cart;
@@ -365,10 +365,11 @@ function ScopedStoreProvider({
     return true;
   }, [authLoading, notify]);
 
-  const requireCatalog = useCallback(() => {
+  const requireCatalog = useCallback((product, allowSummary = false) => {
     if (!accountAvailable()) return false;
 
-    if (catalogReady && latestProducts() !== null) {
+    const record = product && publicRoute.lookup(product.id ?? product._id);
+    if ((record && (record.detailed || allowSummary)) || (catalogReady && latestProducts() !== null)) {
       return true;
     }
 
@@ -383,7 +384,7 @@ function ScopedStoreProvider({
   }, [
     accountAvailable,
     catalogReady,
-    latestProducts,
+    latestProducts, publicRoute.lookup,
     error,
     notify,
   ]);
@@ -425,7 +426,7 @@ function ScopedStoreProvider({
   syncCallbacks.current = {
     snapshot: () => compactShopping(rawCart(), rawWishlist()),
     publish: state => {
-      if (!mounted.current || authLoadingRef.current) return;
+      if (!mounted.current || authLoadingRef.current || !catalogReady) return;
       const catalogue = latestProducts();
       if (!Array.isArray(catalogue)) return;
       const rows = state.cart.flatMap(row => {
@@ -754,7 +755,7 @@ function ScopedStoreProvider({
     size = null,
     color = null,
   ) {
-    if (!requireCatalog()) return false;
+    if (!requireCatalog(product)) return false;
 
     const canonical = findProduct(latestProducts(), product);
 
@@ -1085,7 +1086,7 @@ function ScopedStoreProvider({
   }
 
   function toggleWishlist(product) {
-    if (!requireCatalog()) return false;
+    if (!requireCatalog(product, true)) return false;
 
     const canonical = findProduct(
       latestProducts(),
@@ -1162,7 +1163,7 @@ function ScopedStoreProvider({
     size = null,
     color = null,
   ) {
-    if (!requireCatalog()) return false;
+    if (!requireCatalog(product)) return false;
 
     const canonical = findProduct(
       latestProducts(),

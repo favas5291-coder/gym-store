@@ -3,6 +3,46 @@ import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { STOREFRONT_COLLECTIONS } from "./src/utils/storefrontCollections.js";
 
+import { publicProductRoute } from "./src/utils/publicProductRoute.js";
+
+function directShoppingRoutes(mode) {
+  return {
+    name: "preload-direct-shopping-route",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html, { bundle }) {
+        if (!bundle || ["ios", "android"].includes(mode)) return;
+        const pages = {};
+        for (const chunk of Object.values(bundle)) {
+          const page = chunk.facadeModuleId?.match(/\/src\/pages\/(Shop|ProductPage)\.jsx$/)?.[1];
+          if (!page) continue;
+          const modules = [chunk.fileName, ...chunk.imports].filter(file =>
+            !html.includes('"/' + file + '"'));
+          const styles = modules.flatMap(file => [...(bundle[file]?.viteMetadata?.importedCss || [])]);
+          pages[page] = { entry: chunk.fileName, assets: [...new Set([...modules, ...styles])] };
+        }
+        return [{ tag: "script", injectTo: "head-prepend", children: `(() => {
+          const path = location.pathname.replace(/\\/+$/, "");
+          const page = (path === "/shop" || path.startsWith("/collections/")) ? "Shop" : path.startsWith("/product/") ? "ProductPage" : "";
+          const route = ${JSON.stringify(pages)}[page];
+          if (!route) return;
+          for (const file of route.assets) {
+            const link = document.createElement("link");
+            link.rel = file.endsWith(".css") ? "stylesheet" : "modulepreload";
+            link.crossOrigin = "anonymous";
+            link.href = "/" + file;
+            document.head.append(link);
+          }
+          import("/" + route.entry).then(module => {
+            window.__gymdrobePage = { page, component: module.default };
+          }).catch(() => {});
+        })();` }];
+      },
+    },
+  };
+}
+
 function publicCatalogueStartup(env, mode) {
   const api = URL.parse(env.VITE_API_URL || "");
   const site = URL.parse(env.VITE_SITE_URL || "");
@@ -10,17 +50,16 @@ function publicCatalogueStartup(env, mode) {
     name: "public-catalogue-startup",
     apply: "build",
     transformIndexHtml() {
-      if (["ios", "android"].includes(mode) || api?.protocol !== "https:" ||
+      if (["ios", "android"].includes(mode) || !api || (api.protocol !== "https:" && !(api.protocol === "http:" && ["localhost", "127.0.0.1"].includes(api.hostname))) ||
           api.username || api.password || api.search || api.hash || !/\/api\/?$/.test(api.pathname)) return;
-      const paths = ["/", "/shop", ...Object.keys(STOREFRONT_COLLECTIONS)];
-      const url = api.href.replace(/\/+$/, "") + "/products";
+      const categories = Object.fromEntries(Object.entries(STOREFRONT_COLLECTIONS).map(([path, { category }]) => [path, { category }]));
       const tags = [{
         tag: "script",
-        injectTo: "head",
+        injectTo: "head-prepend",
         children: `(() => {
-          const path = location.pathname.replace(/\\/+$/, "") || "/";
-          if (!${JSON.stringify(paths)}.includes(path)) return;
-          const url = ${JSON.stringify(url)};
+          const path = (${publicProductRoute.toString()})(location.pathname, location.search, ${JSON.stringify(categories)});
+          if (!path) return;
+          const url = ${JSON.stringify(api.href.replace(/\/+$/, ""))} + path;
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), 60000);
           const response = fetch(url, {
@@ -30,7 +69,15 @@ function publicCatalogueStartup(env, mode) {
             signal: controller.signal
           }).finally(() => clearTimeout(timer));
           response.catch(() => {});
-          window.__gymdrobeCatalogueRequest = { url, response, controller };
+          const early = { path, url, response, controller };
+          window.__gymdrobeCatalogueRequest = early;
+          if (path.startsWith("/products?") || path.startsWith("/products/")) {
+            early.body = response.then(reply => reply.json()).then(data => {
+              early.receivedAt = Date.now();
+              early.data = data;
+              return data;
+            }).catch(() => null);
+          }
         })();`,
       }];
       if (api.origin !== site?.origin) {
@@ -48,14 +95,14 @@ export default defineConfig(({ mode }) => ({
       order: "post",
       handler(html) {
         if (["ios", "android"].includes(mode)) return html;
-        const logo = readFileSync(new URL("./public/brand/gymdrobe-wordmark-cream.png", import.meta.url));
+        const logo = readFileSync(new URL("./public/brand/gymdrobe-wordmark-cream.webp", import.meta.url));
         // Parse the static entrance before WebKit encounters module startup resources.
         const resources = [];
         html = html.replace(/<script type="module"[^>]* src="[^"]+"[^>]*><\/script>|<link rel="modulepreload"[^>]+>/g, tag => {
           resources.push(tag);
           return "";
         }).replace("</body>", resources.join("\n") + "\n</body>");
-        return html.replace('src="/brand/gymdrobe-wordmark-cream.png"', 'src="data:image/png;base64,' + logo.toString("base64") + '"')
+        return html.replace('src="/brand/gymdrobe-wordmark-cream.png"', 'src="data:image/webp;base64,' + logo.toString("base64") + '"')
           .replace(/<link rel="stylesheet" crossorigin href="([^"]+)">/g, (tag, href) => {
             // On the homepage the inline opening and shell can paint while the main CSS downloads.
             return `<script>
@@ -89,7 +136,7 @@ export default defineConfig(({ mode }) => ({
           });
       },
     },
-  }, publicCatalogueStartup(loadEnv(mode, process.cwd()), mode)],
+  }, directShoppingRoutes(mode), publicCatalogueStartup(loadEnv(mode, process.cwd()), mode)],
   server: {
     allowedHosts: ["terminal.local"],
     port: 5173,

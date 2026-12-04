@@ -11,7 +11,6 @@ html.gymdrobe-native{--shopping-safe-bottom:var(--app-safe-bottom,0px);--shoppin
  #app .premium-storefront .gd-nav .gn-brand{justify-self:center}
  #app .premium-storefront .product-primary-actions.is-floating{bottom:var(--shopping-nav-height);padding:10px 16px}
  #app .premium-storefront:has(.product-page) .premium-footer{padding-bottom:96px}
- #app .gd-guide-reopen{bottom:calc(var(--shopping-nav-height) + 16px)}#app .premium-storefront:has(.product-page) .gd-guide-reopen{bottom:calc(var(--shopping-nav-height) + 96px)}
  #app .toast{bottom:calc(var(--shopping-nav-height) + 16px);max-width:calc(100vw - 32px)}#app .premium-storefront:has(.product-page) .toast{bottom:calc(var(--shopping-nav-height) + 88px)}
  input,textarea,select,[contenteditable=true]{scroll-margin-block:130px}
 }

@@ -29,10 +29,12 @@ export function getDiscountedPrice(product,size,color) {
 export function getDiscountAmount(product) {
   return getOriginalPrice(product) - getDiscountedPrice(product);
 }
+let rupeeFormatter;
 export function money(value) {
-  return new Intl.NumberFormat("en-IN", {
+  rupeeFormatter ??= new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 2,
-  }).format(number(value));
+  });
+  return rupeeFormatter.format(number(value));
 }

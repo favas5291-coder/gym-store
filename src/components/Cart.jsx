@@ -816,6 +816,7 @@ export default function Cart() {
                     }`}
                   >
                     <ProductImage
+                      sizes="(max-width: 480px) 82px, 116px"
                       product={product}
                     />
                   </Link>
@@ -1396,6 +1397,7 @@ function KitBagGroup({
             >
               <div className="cart-thumb">
                 <ProductImage
+                  sizes="(max-width: 480px) 82px, 116px"
                   product={product}
                 />
               </div>

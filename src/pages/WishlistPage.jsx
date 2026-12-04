@@ -69,7 +69,8 @@ export default function WishlistPage() {
       {result.length ? (
         <div className={`product-grid wishlist-grid${wishlist.length === 1 ? " single-saved" : ""}`}>
           {result.map((product) => (
-            <ProductCard key={product.id} product={product} />
+            <ProductCard key={product.id} product={product}
+              photoSizes={wishlist.length === 1 ? "(max-width: 700px) calc(38vw - 15px), 300px" : undefined} />
           ))}
         </div>
       ) : (
