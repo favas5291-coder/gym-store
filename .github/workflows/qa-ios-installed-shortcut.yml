@@ -1,0 +1,82 @@
+name: Installed iOS Home Screen draft recovery
+on:
+  push:
+    branches: [qa/ios-home-screen-dec4]
+permissions:
+  contents: read
+jobs:
+  shortcut:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Compile fixture and boot disposable iPhone
+        env:
+          VITE_MARKETPLACE_ENABLED: 'true'
+          VITE_API_URL: http://127.0.0.1:4268/api
+          VITE_SITE_URL: https://www.gymdrobe.com
+        run: |
+          set -eu
+          mkdir -p evidence
+          python3 - <<'PY'
+          import os, pathlib, subprocess as s, json, re
+          versions = [(tuple(int(x or 0) for x in m.groups()), app) for app in pathlib.Path("/Applications").glob("Xcode*.app") if (m:=re.fullmatch(r"Xcode_(\d+)\.(\d+)(?:\.(\d+))?\.app",app.name)) and int(m[1]) >= 26]
+          s.run(["sudo","xcode-select","-s",str(max(versions)[1]/"Contents/Developer")], check=True)
+          devices=json.loads(s.check_output(['xcrun','simctl','list','devices','available','-j']))['devices']
+          runtime,phone=max(((rt,p) for rt,ls in devices.items() for p in ls if 'iPhone' in p['name']), key=lambda t:(t[0],t[1]['name']=='iPhone 17',t[1]['name']))
+          with open(os.environ['GITHUB_ENV'],'a') as f:f.write('PHONE='+phone['udid']+'\n')
+          pathlib.Path('evidence/device.json').write_text(json.dumps([runtime,phone]))
+          s.run(['xcrun','simctl','boot',phone['udid']],check=True)
+          PY
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx vite build
+          node scripts/build-pwa.mjs
+          command -v xcodegen || brew install xcodegen
+          (cd .qa-safari && xcodegen generate)
+      - name: Install through Safari, launch from Home Screen and update worker with a saved draft
+        run: |
+          set -euo pipefail
+          python3 -u .qa-safari/server.py > evidence/server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" || true' EXIT
+          curl --fail --silent --retry 10 --retry-connrefused http://127.0.0.1:4268/__state
+          xcrun simctl bootstatus "$PHONE" -b
+          opts=(-project .qa-safari/Probe.xcodeproj -scheme Probe -destination "platform=iOS Simulator,id=$PHONE" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/probe-build" CODE_SIGNING_ALLOWED=NO)
+          xcodebuild build-for-testing "${opts[@]}" -quiet
+          xcrun simctl io "$PHONE" recordVideo --codec=h264 --force evidence/installed-shortcut.mp4 >evidence/recording.log 2>&1 &
+          recorder_pid=$!
+          trap 'kill -INT "$recorder_pid" 2>/dev/null || true; wait "$recorder_pid" || true; kill "$server_pid" || true' EXIT
+          xcodebuild test-without-building "${opts[@]}" -only-testing:ProbeUITests/ShortcutTests/testInstallAndSave -resultBundlePath "$RUNNER_TEMP/install.xcresult" 2>&1 | tee evidence/install.log
+          kill -INT "$recorder_pid"
+          wait "$recorder_pid" || true
+          trap 'kill "$server_pid" || true' EXIT
+          xcrun simctl shutdown "$PHONE"
+          xcrun simctl boot "$PHONE"
+          xcrun simctl bootstatus "$PHONE" -b
+          xcodebuild test-without-building "${opts[@]}" -only-testing:ProbeUITests/ShortcutTests/testRecoverAfterRestart -resultBundlePath "$RUNNER_TEMP/recovery.xcresult" 2>&1 | tee evidence/recovery.log
+          python3 - <<'PY'
+          import json
+          result=json.load(open("evidence/shortcut-state.json"))
+          assert result["uploads"]==1 and result["workerVersion"]==2
+          assert any(row["step"]=="launched-from-icon" and row["standalone"] for row in result["events"])
+          assert any(row["step"]=="restored" for row in result["events"])
+          PY
+      - name: Retain simulator evidence
+        if: always()
+        run: |
+          for step in install recovery; do
+            if [ -d "$RUNNER_TEMP/$step.xcresult" ]; then
+              xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$step.xcresult" --output-path "evidence/$step-screens" || true
+            fi
+          done
+          xcrun simctl io "$PHONE" screenshot evidence/final.png || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iOS-installed-home-screen-evidence
+          path: evidence/
+          retention-days: 30
