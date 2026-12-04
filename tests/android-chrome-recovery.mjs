@@ -100,6 +100,11 @@ try {
   for (const minutes of [5, 30]) {
     adb("shell", "am", "start", "-a", "android.settings.SETTINGS");
     event("Switched to Android Settings for " + minutes + " minutes");
+    if (minutes === 30) {
+      const reply = adb("shell", "am", "send-trim-memory", pkg, "COMPLETE");
+      assert.doesNotMatch(reply, /error|exception|failed/i);
+      event("Requested Android COMPLETE memory-trim notification while backgrounded");
+    }
     await delay(minutes * 60000);
     adb("shell", "am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-p", pkg);
     await verifyForm();
