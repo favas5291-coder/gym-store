@@ -6,7 +6,6 @@ import { gzipSync } from "node:zlib";
 import { chromium, webkit } from "playwright";
 import { normalizeCartItem } from "../src/utils/cartUtils.js";
 import { getDiscountedPrice } from "../src/utils/productPricing.js";
-import { homeGearThumbnail } from "../src/utils/homeGearThumbnail.js";
 import { createWebKitLink } from "./shoppable-webkit-link.mjs";
 import { observeStorefront } from "./shoppable-observer.mjs";
 
@@ -30,6 +29,13 @@ const paths = {
   typing: "/",
 };
 const listRoutes = new Set(["home", "department", "shop", "filter", "search"]);
+// Identities of the photographs in the deployed home rail before responsive
+// derivatives were introduced. The QA script also runs against that older build.
+const legacyRailPhoto = {
+  "6ad2351ed8f991271e3d1a8b": "black-compression",
+  "6ad258d9d8f991271e3d1f11": "womens-compression",
+  "6ad33a71c828933c08131938": "dropset-black",
+};
 const catalogue = {};
 const previewsFile =
   process.env.SHOPPABLE_PREVIEWS ||
@@ -48,10 +54,12 @@ function photoUrls(value) {
 }
 for (const p of products) {
   const photos = [...new Set(photoUrls([p.image, p.images, p.colorImages]))];
-  const local = photos.flatMap((src) => {
-    const thumb = homeGearThumbnail(src);
-    return thumb ? [thumb.src.replace(/-\d+\.webp$/, "-")] : [];
-  });
+  const portrait = legacyRailPhoto[p.id];
+  const local = portrait
+    ? [240, 480, 800].map(
+        (width) => "/media/home-gear/" + portrait + "-" + width + ".webp",
+      )
+    : [];
   for (const photo of photos) {
     const preview = previews[photo];
     if (preview)
