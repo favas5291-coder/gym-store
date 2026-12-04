@@ -24,9 +24,15 @@ jobs:
       - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.62.1
       - name: Build the paired frontend with loopback fixture API
         env:
+          VITE_SITE_URL: https://www.gymdrobe.com
           VITE_API_URL: http://127.0.0.1:4266/api
           VITE_MARKETPLACE_ENABLED: 'true'
-        run: npm run build
+        run: |
+          node --input-type=module -e 'import {startSupplierFixture} from "./tests/mobile-supplier-fixture.mjs"; await startSupplierFixture(4266);' &
+          fixture_pid=$!
+          trap 'kill "$fixture_pid" || true' EXIT
+          curl --retry 12 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:4266/api/products -o /dev/null
+          npm run build
       - name: Enable emulator acceleration
         run: sudo chmod a+rw /dev/kvm
       - name: Recover a supplier draft in Android Chrome
