@@ -42,6 +42,9 @@ try {
     const mock = await mockStorefront(context, products);
     await context.addInitScript(() => {
       window.lab = { lcp: 0, cls: 0, longTasks: 0, longTaskMs: 0, shifts: [], lcpCandidates: [] };
+      window.lab.startupScrolls = 0;
+      const scroll = window.scrollTo.bind(window);
+      window.scrollTo = (...args) => { window.lab.startupScrolls++; return scroll(...args); };
       const products = new MutationObserver(() => {
         if (document.querySelector('.gm-product-card h3, .product-detail-layout h1')) {
           requestAnimationFrame(() => { window.lab.productContentMs = performance.now(); });
@@ -85,6 +88,7 @@ try {
       assert.ok(metrics.cls <= 0.1, `Layout shift exceeded target on ${route}: ${JSON.stringify(metrics.shifts)}`);
     }
     if (process.env.PERFORMANCE_ASSERT === '1' && route === '/shop') {
+      assert.equal(metrics.startupScrolls, 0, 'A direct Shop visit starts at the browser’s initial position');
       assert.equal(metrics.alternateImages, 0, 'Hidden alternate photos must not load without intent');
       const last = page.locator(".product-grid .gm-product-card").last();
       if (width === 390 && await last.evaluate(card => card.getBoundingClientRect().top > innerHeight + 200)) {
