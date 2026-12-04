@@ -11,8 +11,8 @@ fs.mkdirSync(out, {recursive:true});
 const port = 4266, dist = path.resolve("dist"), pkg = "com.android.chrome";
 let counter = 0;
 const adb = (...args) => execFileSync("adb", args, {encoding:"utf8", timeout:22000}).trim();
-const shot = name => fs.writeFileSync(out+"/"+name+".png",execFileSync("adb",["exec-out","screencap","-p"]));
-const types = {".js":"application/javascript",".css":"text/css",".html":"text/html",".png":"image/png",".json":"application/json",".svg":"image/svg+xml",".webmanifest":"application/manifest+json",".woff2":"font/woff2",".webp":"image/webp"};
+const shot = name => fs.writeFileSync(out+"/"+name+".png",execFileSync("adb",["exec-out","screencap","-p"],{maxBuffer:16000000}));
+const types = {"":"text/html",".txt":"text/plain",".js":"application/javascript",".css":"text/css",".html":"text/html",".png":"image/png",".json":"application/json",".svg":"image/svg+xml",".webmanifest":"application/manifest+json",".woff2":"font/woff2",".webp":"image/webp"};
 const fixture = await startSupplierFixture(port, (req,res) => {
   const pathname = new URL(req.url,"http://localhost").pathname;
   if (pathname.startsWith("/api/")) return false;
@@ -64,10 +64,12 @@ async function standalonePage() {
 }
 try {
   assert.equal(adb("shell","getprop","ro.kernel.qemu"),"1");
+  adb("shell","wm","size","780x1688");
+  adb("shell","wm","density","320");
   adb("reverse","tcp:"+port,"tcp:"+port);adb("forward","tcp:9245","localabstract:chrome_devtools_remote");
   adb("shell","am","set-debug-app","--persistent",pkg);
   adb("shell","echo 'chrome --no-first-run --disable-fre --disable-default-browser-promo' > /data/local/tmp/chrome-command-line");
-  adb("shell","am","start","-W","-a","android.intent.action.VIEW","-p",pkg,"-d",url+"/install");
+  adb("shell","am","start","-W","-a","android.intent.action.VIEW","-p",pkg,"-d",url+"/robots.txt");
   await delay(2500);
   await tap(labels(/^No thanks$/i),"dismiss Chrome notification onboarding",3);
   await connect();
@@ -76,7 +78,7 @@ try {
   await page.waitForFunction(async()=>Boolean((await navigator.serviceWorker.getRegistration())?.active),{},{timeout:35000});
   assert.equal(await page.evaluate(()=>matchMedia("(display-mode: standalone)").matches),false);
   shot("01-before");
-  assert.ok(await tap(n=>n["resource-id"]?.endsWith("/menu_button") || n["content-desc"]==="More options","Chrome menu"));
+  assert.ok(await tap(n=>n["resource-id"]?.endsWith("/menu_button") || /More options|Customize and control Google Chrome/.test(n["content-desc"]),"Chrome menu"));
   if(!await tap(labels(/^(Install app|Add to Home screen)$/i),"install",1)){
     adb("shell","input","swipe","420","1750","420","500","380");
     assert.ok(await tap(labels(/^(Install app|Add to Home screen)$/i),"install"));
@@ -112,6 +114,9 @@ try {
   assert.equal(fixture.uploadCount(),1);
   fs.writeFileSync(out+"/result.json",JSON.stringify({success:true,chrome:browser.version(),standalone:true,uploaded:1,test:"Confirmed Home icon, standalone display, saved draft recovered after reload"},null,2));
   shot("05-recovered");
+}catch(error){
+  console.error("Install probe failed",error);
+  throw error;
 }finally{
   shot("last");fs.writeFileSync(out+"/packages.txt",adb("shell","pm","list","packages").split("\n").filter(x=>/webapk|chrome/i.test(x)).join("\n"));fs.writeFileSync(out+"/shortcuts.txt",adb("shell","dumpsys","shortcut"));
   await browser?.close();await fixture.server.close();
