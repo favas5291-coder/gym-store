@@ -231,7 +231,11 @@ async function visit(page, route, trial) {
     await link.click({ timeout });
   }
   if (route === "home") {
-    const section = page.locator("#featured");
+    // Begin the approach at the actual rail location even when it still
+    // contains only loading UI. Waiting for populated #featured skews the base.
+    const section = page
+      .locator(".cinematic-home #featured, .cinematic-home .catalog-status")
+      .first();
     await section.waitFor({ state: "attached", timeout });
     await page.waitForFunction(
       () => !document.documentElement.hasAttribute("data-opening-active"),

@@ -8,6 +8,10 @@ on:
     paths: ['src/**', 'public/**', 'scripts/**', 'index.html', 'vite.config.js', 'tests/shoppable-*.mjs', 'tests/compare-shoppable.mjs', 'tests/fixtures/shoppable/**', '.github/workflows/first-shoppable.yml']
   workflow_dispatch:
     inputs:
+      full_grid:
+        description: Include all nine shopping routes at 360px, 390px and desktop
+        type: boolean
+        default: true
       baseline:
         description: Baseline ref for the paired measurement
         default: origin/main
@@ -21,11 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - profile: mobile390
-            browser: chromium
-          - profile: webkit390
-            browser: webkit
+        profile: ${{ fromJSON((github.event_name == 'workflow_dispatch' && inputs.full_grid && '["mobile360","mobile390","webkit390","desktop"]') || '["mobile390","webkit390"]') }}
     env:
       SHOPPABLE_PROFILE: ${{ matrix.profile }}
       VITE_SITE_URL: https://www.gymdrobe.com
@@ -48,7 +48,7 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           RELEASED_AT: ${{ github.event.release.published_at }}
           GH_TOKEN: ${{ github.token }}
-          BROWSER: ${{ matrix.browser }}
+          BROWSER: ${{ startsWith(matrix.profile, 'webkit') && 'webkit' || 'chromium' }}
         run: |
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext subjectAltName=IP:127.0.0.1 -keyout "$SHOPPABLE_TLS_KEY" -out "$SHOPPABLE_TLS_CERT"
           npm ci --ignore-scripts
@@ -75,7 +75,7 @@ jobs:
       - name: Verify cold and warm first rows with the same products and browsers
         env:
           SHOPPABLE_OUTPUT: test-results/shoppable
-          SHOPPABLE_ROUTES: shop,filter,home,department
+          SHOPPABLE_ROUTES: ${{ (github.event_name == 'workflow_dispatch' && inputs.full_grid && 'shop,filter,home,department,search,typing,product,cart,checkout') || 'shop,filter,home,department' }}
           SHOPPABLE_TRIALS: 1
         run: |
           node tests/shoppable-server.mjs 4551 /tmp/shoppable-base/dist &
