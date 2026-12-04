@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
-import { readProductDetail, readProductPage } from "../services/productApi.js";
+import { readProductDetail, readProductPage, startupProductData } from "../services/productApi.js";
 
 import { firstOptions } from "../utils/cartUtils.js";
 import { productImageSources } from "../utils/productImages.js";
@@ -25,6 +25,26 @@ const lifetime = 30000;
 const emptyRows = [];
 const productKeys = product => [product.id, product._id, product.slug, product.legacyId].filter(key => key != null && key !== "").map(String);
 
+function emptyPage() {
+  return {rows: [], cursor: null, total: 0, time: Date.now(), finished: false, error: null};
+}
+
+function acceptPage(entry, data, details, normalize) {
+  const cursor = entry.cursor;
+  if (data.nextCursor != null && (typeof data.nextCursor !== "string" || !data.nextCursor || data.nextCursor === cursor || !data.products.length)) {
+    throw new Error("The catalogue changed while paging. Please retry.");
+  }
+  const rows = data.products.map(row => normalize(data.view === "cards" ? {...row, cardSummary: true} : row)).filter(row => row?.isActive);
+  const oldIds = new Set(entry.rows.map(row => row.id));
+  entry.rows = [...entry.rows, ...rows.filter(row => !oldIds.has(row.id))];
+  entry.placement = data.placement;
+  entry.cursor = data.nextCursor ?? null;
+  entry.finished = details || !entry.cursor;
+  entry.total = Number.isSafeInteger(data.total) ? data.total : entry.rows.length;
+  entry.time = Date.now();
+  return rows;
+}
+
 export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
   const cache = useRef(new Map());
   const records = useRef(new Map());
@@ -49,11 +69,30 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
     }
   }, []);
 
+  // If the HTML request finished during module loading, render its validated page
+  // on the initial commit. A pending or invalid response still uses the normal API path.
+  const initialized = useRef(false);
+  if (!initialized.current) {
+    initialized.current = true;
+    const data = startupProductData(path);
+    const details = data?.view === "detail" && data.product && (data.product.id || data.product._id || data.product.slug);
+    if (details || (data?.view === "cards" && Array.isArray(data.products))) {
+      const first = emptyPage();
+      try {
+        const rows = acceptPage(first, details ? {products: [{...data.product, reviewSummary: true}]} : data, Boolean(details), normalize);
+        remember(rows, Boolean(details));
+        cache.current.set(path, first);
+      } catch {
+        // The normal request handler exposes invalid pagination through the retry UI.
+      }
+    }
+  }
+
   const load = useCallback(async (key, required = 1, fresh = false) => {
     if (!key || key === "/products") return;
     let entry = cache.current.get(key);
     if (!entry || (!entry.pending && (fresh || Date.now() - entry.time >= lifetime))) {
-      entry = {rows: [], cursor: null, total: 0, time: Date.now(), finished: false, error: null};
+      entry = emptyPage();
       cache.current.set(key, entry);
     }
     if (entry.error && !fresh) return;
@@ -66,20 +105,10 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
           : readProductPage(cursor ? key + "&after=" + encodeURIComponent(cursor) : key, {fresh});
         entry.pending = fetch.then(data => {
           if (cache.current.get(key) !== entry) return;
-          if (data.nextCursor != null && (typeof data.nextCursor !== "string" || !data.nextCursor || data.nextCursor === cursor || !data.products.length)) {
-            throw new Error("The catalogue changed while paging. Please retry.");
-          }
-          const rows = data.products.map(row => normalize(data.view === "cards" ? {...row, cardSummary: true} : row)).filter(row => row?.isActive);
-          // A client-side collection tap has no new HTML document or parser hints.
-          if (!cursor && !details && !data.placement && key.includes("limit=12") && !key.includes("placement=")) warmFirstRow(rows);
-          const oldIds = new Set(entry.rows.map(row => row.id));
-          entry.rows = [...entry.rows, ...rows.filter(row => !oldIds.has(row.id))];
-          entry.placement = data.placement;
-          entry.cursor = data.nextCursor ?? null;
-          entry.finished = details || !entry.cursor;
-          entry.total = Number.isSafeInteger(data.total) ? data.total : entry.rows.length;
-          entry.time = Date.now();
+          const rows = acceptPage(entry, data, details, normalize);
           remember(rows, details || data.view !== "cards");
+          // Client-side collection taps do not receive a new document with parser hints.
+          if (!cursor && !details && !data.placement && key.includes("limit=12") && !key.includes("placement=")) warmFirstRow(rows);
         }).catch(error => {
           entry.error = error;
           entry.finished = true;

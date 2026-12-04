@@ -129,7 +129,7 @@ async function request(
     let data = null;
 
     try {
-      data = await response.json();
+      data = await (earlyRequest?.body || response.json());
     } catch (failure) {
       if (controller.signal.aborted) {
         throw failure;
@@ -312,7 +312,16 @@ function responseInteger(value, fallback, minimum = 0) {
 const publicReads = new Map();
 const publicReadLifetime = 30000;
 
+export function startupProductData(path) {
+  const early = typeof window === "undefined" ? null : window.__gymdrobeCatalogueRequest;
+  if (early?.url === API_URL + path && early.data?.success === true && Date.now() - early.receivedAt < publicReadLifetime) {
+    return early.data;
+  }
+  return null;
+}
+
 export function clearPublicProductReads() {
+  if (typeof window !== "undefined") delete window.__gymdrobeCatalogueRequest;
   publicReads.clear();
 }
 
@@ -323,7 +332,7 @@ function readPublicProductData(path, {fresh = false, ...options} = {}) {
     return existing.promise;
   }
   const early = typeof window === "undefined" ? null : window.__gymdrobeCatalogueRequest;
-  const reuse = cacheable && early?.url === API_URL + path;
+  const reuse = cacheable && early?.url === API_URL + path && (!early.receivedAt || (!fresh && Date.now() - early.receivedAt < publicReadLifetime));
   if (reuse) delete window.__gymdrobeCatalogueRequest;
   const entry = {finished: 0};
   entry.promise = request(path, reuse ? {earlyRequest: early} : options).then(data => {

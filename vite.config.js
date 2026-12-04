@@ -20,19 +20,23 @@ function directShoppingRoutes(mode) {
           const modules = [chunk.fileName, ...chunk.imports].filter(file =>
             !html.includes('"/' + file + '"'));
           const styles = modules.flatMap(file => [...(bundle[file]?.viteMetadata?.importedCss || [])]);
-          pages[page] = [...new Set([...modules, ...styles])];
+          pages[page] = { entry: chunk.fileName, assets: [...new Set([...modules, ...styles])] };
         }
         return [{ tag: "script", injectTo: "head-prepend", children: `(() => {
           const path = location.pathname.replace(/\\/+$/, "");
           const page = (path === "/shop" || path.startsWith("/collections/")) ? "Shop" : path.startsWith("/product/") ? "ProductPage" : "";
-          for (const file of ${JSON.stringify(pages)}[page] || []) {
+          const route = ${JSON.stringify(pages)}[page];
+          if (!route) return;
+          for (const file of route.assets) {
             const link = document.createElement("link");
-            link.rel = file.endsWith(".css") ? "preload" : "modulepreload";
-            if (link.rel === "preload") link.as = "style";
+            link.rel = file.endsWith(".css") ? "stylesheet" : "modulepreload";
             link.crossOrigin = "anonymous";
             link.href = "/" + file;
             document.head.append(link);
           }
+          import("/" + route.entry).then(module => {
+            window.__gymdrobePage = { page, component: module.default };
+          }).catch(() => {});
         })();` }];
       },
     },
@@ -65,7 +69,15 @@ function publicCatalogueStartup(env, mode) {
             signal: controller.signal
           }).finally(() => clearTimeout(timer));
           response.catch(() => {});
-          window.__gymdrobeCatalogueRequest = { url, response, controller };
+          const early = { path, url, response, controller };
+          window.__gymdrobeCatalogueRequest = early;
+          if (path.startsWith("/products?") || path.startsWith("/products/")) {
+            early.body = response.then(reply => reply.json()).then(data => {
+              early.receivedAt = Date.now();
+              early.data = data;
+              return data;
+            }).catch(() => null);
+          }
         })();`,
       }];
       if (api.origin !== site?.origin) {
