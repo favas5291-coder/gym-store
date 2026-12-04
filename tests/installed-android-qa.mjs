@@ -13,9 +13,17 @@ let counter = 0;
 const adb = (...args) => execFileSync("adb", args, {encoding:"utf8", timeout:22000}).trim();
 const shot = name => fs.writeFileSync(out+"/"+name+".png",execFileSync("adb",["exec-out","screencap","-p"],{maxBuffer:16000000}));
 const types = {"":"text/html",".txt":"text/plain",".js":"application/javascript",".css":"text/css",".html":"text/html",".png":"image/png",".json":"application/json",".svg":"image/svg+xml",".webmanifest":"application/manifest+json",".woff2":"font/woff2",".webp":"image/webp"};
+let updatedWorker=false;
 const fixture = await startSupplierFixture(port, (req,res) => {
   const pathname = new URL(req.url,"http://localhost").pathname;
   if (pathname.startsWith("/api/")) return false;
+  if (updatedWorker && pathname==="/sw.js") {
+    res.setHeader("Content-Type","application/javascript");
+    res.setHeader("Cache-Control","no-store");
+    const script=fs.readFileSync(path.join(dist,"sw.js"),"utf8");
+    res.end(script.replace(/gymdrobe-offline-([a-f0-9]+)/,"gymdrobe-offline-$1-android-update-test"));
+    return true;
+  }
   let file = path.resolve(dist,"."+pathname);
   if (!file.startsWith(dist+"/") || !fs.existsSync(file) || !fs.statSync(file).isFile()) file = path.join(dist,"index.html");
   res.setHeader("Content-Type",types[path.extname(file)]||"application/octet-stream");
@@ -122,13 +130,20 @@ try {
   await app.getByLabel("Upload product photos").setInputFiles({name:"fixture.png",mimeType:"image/png",buffer:fs.readFileSync("public/brand/gymdrobe-wordmark-green.png")});
   await app.getByAltText("Product photo 1",{exact:true}).waitFor();
   await app.getByText("Draft saved on this device.",{exact:true}).waitFor();
-  await app.reload({waitUntil:"commit"});
+  await app.goto(url+"/install",{waitUntil:"commit"});
+  await app.getByRole("heading",{name:"Your next workout. One tap away."}).waitFor();
+  updatedWorker=true;
+  await app.evaluate(async()=>{await (await navigator.serviceWorker.getRegistration()).update();});
+  await app.waitForFunction(async()=>Boolean((await navigator.serviceWorker.getRegistration()).waiting));
+  await app.getByRole("button",{name:"Update GymDrobe"}).click();
+  await app.waitForFunction(async()=>(await caches.keys()).some(key=>key.endsWith("-android-update-test")));
+  await app.goto(url+"/supplier/new",{waitUntil:"commit"});
   await app.getByRole("button",{name:"Resume draft"}).click();
   assert.equal(await name.inputValue(),"Black training tee installed PWA test");
   assert.equal(await app.locator(".mp-gallery figure").count(),1);
   assert.ok(await app.evaluate(()=>matchMedia("(display-mode: standalone)").matches));
   assert.equal(fixture.uploadCount(),1);
-  fs.writeFileSync(out+"/result.json",JSON.stringify({success:true,chrome:browser.version(),standalone:true,uploaded:1,test:"Confirmed Home icon, standalone display, saved draft recovered after reload"},null,2));
+  fs.writeFileSync(out+"/result.json",JSON.stringify({success:true,chrome:browser.version(),standalone:true,uploaded:1,test:"Confirmed Home icon, standalone display, saved draft recovered after explicit service-worker update"},null,2));
   shot("05-recovered");
   }
 }catch(error){
