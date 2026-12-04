@@ -16,8 +16,10 @@
       case "/api/marketplace/me": body = { account:{id:account,status:"active",business:{displayName:"Fixture supplier",brands:["Fixture"],categories:["Clothing"]}} }; break;
       case "/api/marketplace/media":
         if (method === "POST") {
+          const input=JSON.parse(options.body);
+          if(!input.base64 || !input.mime.startsWith("image/"))throw Error("Expected compressed photo bytes");
           localStorage.setItem("native-qa-uploads", String(1 + Number(localStorage.getItem("native-qa-uploads") || 0)));
-          body = { media:{id:media,url:"/api/marketplace/media/"+media,preview:"/brand/gymdrobe-wordmark-green.png"} };
+          body = { media:{id:media,url:"/api/marketplace/media/"+media,preview:"data:"+input.mime+";base64,"+input.base64} };
         } break;
       case "/api/products": body = {products:[],total:0}; break;
     }
@@ -53,6 +55,7 @@
     const photo=await waitFor(()=>document.querySelector('img[alt="Product photo 1"]'),"one photo");
     if(document.querySelectorAll(".mp-gallery figure").length!==1 || localStorage.getItem("native-qa-uploads")!=="1")throw Error("Expected one gallery entry and one upload");
     photo.scrollIntoView({block:"center"});
+    await waitFor(()=>photo.complete && photo.naturalWidth>0,"decoded gallery photo");
   }
   async function run() {
     if(!["ios","android"].includes(window.Capacitor?.getPlatform?.()))throw Error("Expected native bridge");
