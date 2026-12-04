@@ -72,7 +72,9 @@
     if(!panel){panel=document.createElement("div");panel.id="native-qa-progress";document.body.append(panel);}
     panel.style.cssText="position:fixed;inset:auto 0 10% 0;z-index:2147483647;padding:10px;background:white;color:black;font:bold 19px sans-serif;text-align:center";
     panel.textContent=value+" "+detail;
-    console.log("GYM_NATIVE_RESULT "+JSON.stringify({stage,detail,platform,uploads:localStorage.getItem("native-qa-uploads"),at:new Date().toISOString()}));
+    const result={stage,detail,platform,keychain:localStorage.getItem(keychainMode)||"native-keychain",uploads:localStorage.getItem("native-qa-uploads"),calls:[...calls],name:field("Product name")?.value||"",stock:field("Stock quantity")?.value||"",gallery:document.querySelectorAll(".mp-gallery figure").length,decodedWidth:document.querySelector('img[alt="Product photo 1"]')?.naturalWidth||0,at:new Date().toISOString()};
+    window.webkit.messageHandlers.gymNativeEvidence.postMessage(result);
+    console.log("GYM_NATIVE_RESULT "+JSON.stringify(result));
   }
   function fill(control, value) {
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(control),"value").set.call(control,value);
@@ -86,6 +88,7 @@
     await waitFor(()=>photo.complete && photo.naturalWidth>0,"decoded gallery photo");
   }
   async function run() {
+    status("STARTED");
     if(window.Capacitor?.getPlatform?.() !== "ios")throw Error("Expected iOS Capacitor bridge");
     try {
       await waitFor(()=>window.Capacitor.isPluginAvailable("GymDrobeSecureSession"),"native session plugin");

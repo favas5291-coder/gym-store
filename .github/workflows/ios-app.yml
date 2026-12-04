@@ -53,11 +53,11 @@ jobs:
           PYTHON
           node scripts/sync-ios.mjs
           test -f ios/App/App/public/native-fixture-qa.js
-      - name: Compile unsigned GymDrobe app and UI runner
+      - name: Compile unsigned GymDrobe app
         run: |
           set -o pipefail
           mkdir -p test-results/ios
-          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/DerivedData CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | tee test-results/ios/build.log
+          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/DerivedData CODE_SIGNING_ALLOWED=NO build 2>&1 | tee test-results/ios/build.log
       - name: Install on iPhone simulator
         timeout-minutes: 14
         run: python3 scripts/smoke-ios.py --prepare-only
@@ -73,7 +73,7 @@ jobs:
             wait "$recording" || true
           }
           trap finish EXIT
-          python3 scripts/test-ios-ui.py
+          python3 tests/ios-draft-lifecycle.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
