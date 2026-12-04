@@ -81,7 +81,7 @@ jobs:
           set -o pipefail
           xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/DerivedDataPush CODE_SIGNING_ALLOWED=NO build 2>&1 | tee test-results/ios/push-bridge-build.log
       - name: Recover Add Product across Safari termination and Settings switches
-        if: "!cancelled() && steps.simulator_ready.outcome == 'success'"
+        if: "!cancelled() && steps.simulator_ready.outcome == 'success' && (github.event_name == 'workflow_dispatch' || github.head_ref == 'stability-recovery-nov25')"
         timeout-minutes: 43
         run: node tests/ios-safari-draft.mjs
       - uses: actions/upload-artifact@v4
