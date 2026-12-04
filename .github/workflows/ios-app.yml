@@ -22,7 +22,15 @@ jobs:
           find input/ui-screenshots -maxdepth 1 -type f \( -name '*.txt' -o -name '*.png' -o -name '*.jpeg' -o -name '*.json' \) -exec cp {} extract/ui-screenshots/ \;
           cat extract/native-test-summary.json
           du -sh extract
+          mkdir -p native-recording
+          sudo apt-get update -qq && sudo apt-get install -qq -y ffmpeg
+          clip=$(find input/ui-screenshots -maxdepth 1 -name '*.mp4' | head -1)
+          ffmpeg -hide_banner -loglevel error -i "$clip" -vf 'scale=390:-2,fps=8' -an -c:v libx264 -preset veryfast -crf 22 -pix_fmt yuv420p -movflags +faststart native-recording/native-tab-failure.mp4
       - uses: actions/upload-artifact@v4
         with:
           name: iPhone-Safari-and-native-diagnostics
           path: extract
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-tab-failure-recording
+          path: native-recording
