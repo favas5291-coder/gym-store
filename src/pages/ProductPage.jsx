@@ -157,6 +157,12 @@ function ProductDetail({
     setSearchParams,
   ] = useSearchParams();
 
+  // A Router navigation can transition after the tap has already returned.
+  // Paint the user's selection immediately while its URL is current.
+  const [lastSelection, setLastSelection] = useState(null);
+  const displayedParams = lastSelection &&
+    window.location.search.slice(1) === lastSelection.toString() ? lastSelection : searchParams;
+
   const [
     selectedColor,
     setSelectedColor,
@@ -196,7 +202,7 @@ function ProductDetail({
 
   // Keep the public gallery position alongside colour and size. WebKit can
   // reload the document on Forward with only the URL of the product entry.
-  const requestedPhoto = Number(searchParams.get("photo"));
+  const requestedPhoto = Number(displayedParams.get("photo"));
   const photoIndex = Number.isSafeInteger(requestedPhoto) &&
     requestedPhoto >= 1 && requestedPhoto <= images.length ? requestedPhoto - 1 : 0;
   const activePhoto = images[photoIndex] || "";
@@ -210,6 +216,7 @@ function ProductDetail({
       else next.set(name, value);
     }
     setSearchParams(next, { replace: true, preventScrollReset: true });
+    setLastSelection(next);
   }, [setSearchParams]);
 
   function choosePhoto(index) {
@@ -563,7 +570,7 @@ function ProductDetail({
             product={{
               ...product,
               selectedColor,
-              selectedSize: searchParams.get("size"),
+              selectedSize: displayedParams.get("size"),
 
               returnPolicy:
                 information.returns,

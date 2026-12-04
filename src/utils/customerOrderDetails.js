@@ -164,34 +164,18 @@ export function readCancellationAttempt(key) {
       return null;
     }
 
-    try {
-      const parsed = JSON.parse(value);
-
-      return {
-        reason: cancellationReason(parsed?.reason),
-      };
-    } catch {
-      return {
-        reason: "",
-        invalid: true,
-      };
-    }
+    // Earlier versions stored the submitted reason. Checking the server
+    // only requires knowing that a cancellation may already be in progress.
+    if (value !== "pending") saveCancellationAttempt(key);
+    return true;
   } catch {
     return null;
   }
 }
 
-export function saveCancellationAttempt(
-  key,
-  reason,
-) {
+export function saveCancellationAttempt(key) {
   try {
-    sessionStorage.setItem(
-      key,
-      JSON.stringify({
-        reason: cancellationReason(reason),
-      }),
-    );
+    sessionStorage.setItem(key, "pending");
 
     return true;
   } catch {
