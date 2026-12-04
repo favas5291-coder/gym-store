@@ -8,6 +8,10 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-latest
+    container:
+      # Keep Chromium, fonts and native libraries identical for both builds.
+      image: mcr.microsoft.com/playwright:v1.62.1-noble@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e
+      options: --shm-size=1g
     timeout-minutes: 15
     env:
       VITE_API_URL: https://gym-drobe-backend.onrender.com/api
@@ -21,19 +25,24 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npm install --no-save --package-lock=false playwright@1.62.1
-      - run: npx playwright install --with-deps chromium
+      - name: Install the matching audit driver outside the measured application
+        run: |
+          npm install --prefix "$RUNNER_TEMP/gymdrobe-audit" --no-save --package-lock=false playwright@1.62.1
+          echo "GYMDROBE_PLAYWRIGHT_MODULE=$RUNNER_TEMP/gymdrobe-audit/node_modules/playwright/index.mjs" >> "$GITHUB_ENV"
       - name: Measure the actual pull request base
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
+          # Checkout uses a temporary HOME for its own Git commands. This job
+          # container also needs to read the runner-owned mounted checkout.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           if [ -z "$BASE_SHA" ]; then BASE_SHA="$(git rev-parse origin/main)"; fi
           git worktree add --detach /tmp/gymdrobe-before "$BASE_SHA"
-          cp tests/performance-audit.mjs /tmp/gymdrobe-before/tests/performance-audit.mjs
+          cp tests/performance-audit.mjs tests/storefront-fixture.mjs /tmp/gymdrobe-before/tests/
           cd /tmp/gymdrobe-before
           npm ci --ignore-scripts
           npm run build
-          GYMDROBE_PLAYWRIGHT_MODULE="$GITHUB_WORKSPACE/node_modules/playwright/index.mjs" PERFORMANCE_OUTPUT="$GITHUB_WORKSPACE/test-results/performance/before" node tests/performance-audit.mjs
+          PERFORMANCE_OUTPUT="$GITHUB_WORKSPACE/test-results/performance/before" node tests/performance-audit.mjs
       - name: Measure candidate with the same fixtures and browser
         run: |
           npm run build
