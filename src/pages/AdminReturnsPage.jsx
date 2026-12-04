@@ -1,3 +1,4 @@
+import { useDashboardListState } from "../hooks/useDashboardListState.js";
 import useFulfilmentDraft from "../hooks/useFulfilmentDraft.jsx";
 import {
   useCallback,
@@ -854,8 +855,7 @@ function ReturnsWorkspace({ token }) {
   const { notify } = useStore();
 
   const [orders, setOrders] = useState([]);
-  const [filter, setFilter] = useState("requested");
-  const [search, setSearch] = useState("");
+  const [{ filter, search }, changeView] = useDashboardListState({ filter: "requested", search: "" });
 
   const [loading, setLoading] = useState(true);
   const [workingId, setWorkingId] = useState("");
@@ -1244,7 +1244,7 @@ function ReturnsWorkspace({ token }) {
                 loading || Boolean(workingId)
               }
               onClick={() => {
-                setFilter(value);
+                changeView({ filter: value });
                 setSuccess("");
               }}
             >
@@ -1262,7 +1262,7 @@ function ReturnsWorkspace({ token }) {
               value={search}
               placeholder="Order, request, customer, email or phone"
               onChange={event =>
-                setSearch(event.target.value)
+                changeView({ search: event.target.value })
               }
             />
           </label>

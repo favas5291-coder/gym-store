@@ -1,3 +1,4 @@
+import { useDashboardListState } from "../hooks/useDashboardListState.js";
 import useFulfilmentDraft from "../hooks/useFulfilmentDraft.jsx";
 import AdminKitFulfillment from "../components/AdminKitFulfillment.jsx";
 import PurchasedKitSummary from "../components/PurchasedKitSummary.jsx";
@@ -1577,11 +1578,9 @@ function AdminOrdersWorkspace({ user, token }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const [status, setStatus] = useState("all");
-  const [searchInput, setSearchInput] = useState("");
-  const [search, setSearch] = useState("");
-
-  const [page, setPage] = useState(1);
+  const [{ status, searchInput, search, page }, changeView] = useDashboardListState({
+    status: "all", searchInput: "", search: "", page: 1,
+  });
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [revision, setRevision] = useState(0);
@@ -1642,7 +1641,7 @@ function AdminOrdersWorkspace({ user, token }) {
         );
 
         if (nextPage !== page) {
-          setPage(nextPage);
+          changeView({ page: nextPage });
         }
       } catch (loadError) {
         console.error(
@@ -1706,19 +1705,15 @@ function AdminOrdersWorkspace({ user, token }) {
 
   function submitSearch(event) {
     event.preventDefault();
-    setPage(1);
-    setSearch(searchInput.trim());
+    changeView({ page: 1, search: searchInput.trim() });
   }
 
   function clearSearch() {
-    setSearchInput("");
-    setSearch("");
-    setPage(1);
+    changeView({ page: 1, searchInput: "", search: "" });
   }
 
   function changeStatus(nextStatus) {
-    setStatus(nextStatus);
-    setPage(1);
+    changeView({ status: nextStatus, page: 1 });
   }
 
   function replaceOrder(updated) {
@@ -1751,7 +1746,7 @@ function AdminOrdersWorkspace({ user, token }) {
       setPages(lastPage);
 
       if (page > lastPage) {
-        setPage(lastPage);
+        changeView({ page: lastPage });
       } else {
         setRevision(
           (current) => current + 1,
@@ -1884,7 +1879,7 @@ function AdminOrdersWorkspace({ user, token }) {
             placeholder="Search order, customer, email, phone, city or pincode"
             value={searchInput}
             onChange={(event) =>
-              setSearchInput(event.target.value)
+              changeView({ searchInput: event.target.value })
             }
             style={{
               flex: "1 1 280px",
@@ -2032,9 +2027,7 @@ function AdminOrdersWorkspace({ user, token }) {
               page <= 1 || loading
             }
             onClick={() =>
-              setPage((current) =>
-                Math.max(1, current - 1),
-              )
+              changeView({ page: Math.max(1, page - 1) })
             }
           >
             Previous
@@ -2051,12 +2044,7 @@ function AdminOrdersWorkspace({ user, token }) {
               page >= pages || loading
             }
             onClick={() =>
-              setPage((current) =>
-                Math.min(
-                  pages,
-                  current + 1,
-                ),
-              )
+              changeView({ page: Math.min(pages, page + 1) })
             }
           >
             Next

@@ -75,9 +75,10 @@ async function fulfilmentForms(browser) {
     await context.route("**/api/auth/me",r=>r.fulfill({json:{success:true,user:{...user,role}}}));
     await context.route("**/api/auth/draft-key",r=>r.fulfill({json:{success:true,key:Buffer.alloc(32,5).toString("base64")}}));
     await context.route("**/api/orders/admin/**",r=>{
-      const path=new URL(r.request().url()).pathname;
+      const { pathname: path, searchParams } = new URL(r.request().url());
+      const pages = searchParams.get("search") === "fixture parcel" ? 2 : 1;
       return r.fulfill({json:(path.endsWith(order.id)||path.endsWith(order.orderNumber))?{success:true,order:record()}:
-        {success:true,orders:[record()],total:1,pages:1,page:1}});
+        {success:true,orders:[record()],total:pages === 2 ? 26 : 1,pages,page:Number(searchParams.get("page") || 1)}});
     });
     await context.route("**/api/marketplace/me",r=>r.fulfill({json:{success:true,account:{id:user.id,status:"active",business:{displayName:"Fixture"}}}}));
     await context.route("**/api/marketplace/orders",r=>r.fulfill({json:{success:true,orders:[{
@@ -88,6 +89,46 @@ async function fulfilmentForms(browser) {
     const manage=page.getByRole("button",{name:"Manage order"});
     const resume=page.getByRole("button",{name:"Resume draft"});
     const saved=page.getByText("Draft saved on this device.",{exact:true});
+    await page.goto(fixture.url+"/admin/orders?review=1");
+    const searchOrders = page.getByRole("searchbox", {name: "Search orders"});
+    const shipped = page.getByRole("button", {name: "Shipped", exact: true});
+    await shipped.click();
+    await searchOrders.fill("fixture parcel");
+    await searchOrders.press("Enter");
+    await page.getByRole("button", {name: "Next", exact: true}).click();
+    const secondPage = page.getByText("Page 2 of 2", {exact: true});
+    await secondPage.waitFor();
+    // Reopen Orders from the menu to create a second entry for the same list.
+    await page.getByRole("button", {name: "Open menu"}).click();
+    await page.getByRole("link", {name: "Admin orders", exact: true}).click();
+    await page.waitForURL(fixture.url + "/admin/orders");
+    await page.waitForFunction(() => document.querySelector('[aria-label="Search orders"]')?.value === "");
+    await searchOrders.fill("second list");
+    await page.goBack();
+    await secondPage.waitFor();
+    assert.equal(await searchOrders.inputValue(), "fixture parcel");
+    await page.evaluate(() => window.scrollTo({ top: 350, behavior: "instant" }));
+    await page.waitForFunction(() => window.scrollY === 350);
+    await page.goForward();
+    await page.waitForURL(fixture.url + "/admin/orders");
+    await page.waitForFunction(() => document.querySelector('[aria-label="Search orders"]')?.value === "second list");
+    await page.goBack();
+    await secondPage.waitFor();
+    await page.waitForFunction(() => Math.abs(window.scrollY - 350) <= 2);
+    await page.getByRole("link", {name: "Returns & exchanges", exact: true}).click();
+    const approved = page.getByRole("button", {name: "Approved", exact: true});
+    await approved.click();
+    await page.getByRole("searchbox", {name: "Search within this status"}).fill("fixture return");
+    await page.goBack();
+    await shipped.waitFor();
+    assert.equal(await shipped.getAttribute("aria-pressed"), "true");
+    assert.equal(await searchOrders.inputValue(), "fixture parcel");
+    await secondPage.waitFor();
+    await page.goForward();
+    await approved.waitFor();
+    assert.equal(await approved.getAttribute("aria-pressed"), "true");
+    assert.equal(await page.getByRole("searchbox", {name: "Search within this status"}).inputValue(), "fixture return");
+    console.log("PASS", browser.browserType().name(), "Back and Forward restore dashboard searches, status tabs and page two across independent history entries");
     await page.goto(fixture.url+"/admin/orders");
     await manage.click();
     const carrier=page.getByLabel("Courier / carrier");
@@ -169,7 +210,8 @@ async function supplierPhotos(browser) {
 
 try {
   for (const engine of [chromium,webkit]) {
-    const browser=await engine.launch({headless:true});
+    const executablePath = engine === chromium ? process.env.GYMDROBE_CHROMIUM_PATH : process.env.GYMDROBE_WEBKIT_PATH;
+    const browser=await engine.launch({headless:true, ...(executablePath && { executablePath })});
     try {
       await guestDelivery(browser);
       console.log("PASS",engine.name(),"guest address encrypted, restored and discarded");
