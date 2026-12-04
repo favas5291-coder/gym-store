@@ -1,4 +1,5 @@
 """Serve the compiled frontend and an isolated supplier API to the local iOS simulator."""
+import base64
 import json
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -26,7 +27,7 @@ class Handler(SimpleHTTPRequestHandler):
         if route.startswith("/api/"):
             records = {"/api/auth/me": {"user": {"id": account, "role": "supplier", "name": "Fixture supplier"}},
                        "/api/products": {"products": [], "total": 0},
-                       "/api/auth/draft-key": {"key": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="},
+                       "/api/auth/draft-key": {"key": base64.b64encode(bytes([3]) * 32).decode()},
                        "/api/marketplace/me": {"account": {"id": account, "status": "active", "business": {"displayName":"Fixture supplier","brands":["Fixture"],"categories":["Clothing"]}}}}
             return self.reply({"success": True, **records.get(route, {})})
         if route == "/sw.js":
