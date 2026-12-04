@@ -116,13 +116,13 @@ try {
     fs.writeFileSync(out+"/result.json",JSON.stringify({success:true,origin:url,chrome:browser.version(),standalone:true,homeIcon:found},null,2));
   } else {
   await app.evaluate(()=>localStorage.setItem("gymdrobe-auth-token","fixture-install-user"));
-  await app.goto(url+"/supplier/new");
+  await app.goto(url+"/supplier/new",{waitUntil:"commit"});
   const name=app.getByLabel("Product name",{exact:true});
   await name.fill("Black training tee installed PWA test");
   await app.getByLabel("Upload product photos").setInputFiles({name:"fixture.png",mimeType:"image/png",buffer:fs.readFileSync("public/brand/gymdrobe-wordmark-green.png")});
   await app.getByAltText("Product photo 1",{exact:true}).waitFor();
   await app.getByText("Draft saved on this device.",{exact:true}).waitFor();
-  await app.reload();
+  await app.reload({waitUntil:"commit"});
   await app.getByRole("button",{name:"Resume draft"}).click();
   assert.equal(await name.inputValue(),"Black training tee installed PWA test");
   assert.equal(await app.locator(".mp-gallery figure").count(),1);
