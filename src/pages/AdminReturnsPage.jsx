@@ -225,19 +225,36 @@ function RequestCard({
     request.response || "",
   );
 
-  const responseRecovery = useFulfilmentDraft({
-    entity: ["requested", "approved"].includes(request.status) ? ["admin-return-response", id, request.id] : null,
-    revision: order.updatedAt || JSON.stringify([request.status,request.response]),
-    fields: {response}, original: {response:request.response || ""}, labels: {response:"Message to customer"},
-    restore(changes) { if ("response" in changes) setResponse(changes.response); },
-  });
-
   const [reference, setReference] = useState("");
   const [refundSent, setRefundSent] = useState(false);
 
   const [draft, setDraft] = useState({
     received: false,
     items: {},
+  });
+
+  // A saleable quantity controls a stock mutation. Restore only the inspection note.
+  const inspectionRows = request.status === "approved" && rowsValid ? rows : [];
+  const noteFields = { response };
+  const originalFields = { response: request.response || "" };
+  const labels = { response: "Message to customer" };
+  for (const {index} of inspectionRows) {
+    const key = `inspection-note-${index}`;
+    noteFields[key] = draft.items[index]?.note || "";
+    originalFields[key] = "";
+    labels[key] = `Inspection note for ${order.items[index].name}`;
+  }
+  const responseRecovery = useFulfilmentDraft({
+    entity: ["requested", "approved"].includes(request.status) ? ["admin-return-response", id, request.id] : null,
+    revision: order.updatedAt || JSON.stringify([request.status, request.response, request.items]),
+    fields: noteFields, original: originalFields, labels,
+    restore(changes) {
+      if ("response" in changes) setResponse(changes.response);
+      for (const {index} of inspectionRows) {
+        const key = `inspection-note-${index}`;
+        if (key in changes) updateRow(index, { note: changes[key] });
+      }
+    },
   });
 
   let inspectionError = "";
@@ -1340,7 +1357,7 @@ function ReturnsWorkspace({ token }) {
         <div className="ar-list">
           {visible.map(order => (
             <RequestCard
-              key={requestKey(order)}
+              key={JSON.stringify([requestKey(order), order.updatedAt || freshness(order)])}
               order={order}
               busy={busy}
               working={

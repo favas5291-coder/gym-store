@@ -79,6 +79,7 @@ jobs:
           node tests/marketplace-recovery-browser.mjs
           node tests/product-gallery-history-browser.mjs
           node tests/private-forms-browser.mjs
+          node tests/operations-observations-browser.mjs
       - name: Free mobile navigation and hidden photo-search checks
         run: node tests/free-navigation-browser.mjs
       - name: Storefront interactions and responsive screenshots
