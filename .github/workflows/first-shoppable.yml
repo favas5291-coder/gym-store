@@ -1,5 +1,9 @@
 name: First shoppable products
 on:
+  push:
+    branches: [main, 'release/**', 'releases/**']
+  release:
+    types: [published]
   pull_request:
     paths: ['src/**', 'public/**', 'scripts/**', 'index.html', 'vite.config.js', 'tests/shoppable-*.mjs', 'tests/compare-shoppable.mjs', 'tests/fixtures/shoppable/**', '.github/workflows/first-shoppable.yml']
   workflow_dispatch:
@@ -13,8 +17,17 @@ permissions:
 jobs:
   measure:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: mobile390
+            browser: chromium
+          - profile: webkit390
+            browser: webkit
     env:
+      SHOPPABLE_PROFILE: ${{ matrix.profile }}
       VITE_SITE_URL: https://www.gymdrobe.com
       VITE_API_URL: https://127.0.0.1:4550/api
       SHOPPABLE_TLS_CERT: /tmp/shoppable-localhost.crt
@@ -24,19 +37,33 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.event.release.tag_name || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
       - name: Prepare isolated builds with the same catalogue
         env:
-          BASE_REF: ${{ github.event.pull_request.base.sha || inputs.baseline }}
+          BASE_REF: ${{ github.event.pull_request.base.sha || inputs.baseline || github.event.before }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASED_AT: ${{ github.event.release.published_at }}
+          GH_TOKEN: ${{ github.token }}
+          BROWSER: ${{ matrix.browser }}
         run: |
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext subjectAltName=IP:127.0.0.1 -keyout "$SHOPPABLE_TLS_KEY" -out "$SHOPPABLE_TLS_CERT"
           npm ci --ignore-scripts
           npm install --no-save --package-lock=false playwright@1.62.1
-          npx playwright install --with-deps chromium webkit
+          npx playwright install --with-deps "$BROWSER"
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            releases=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+            previous=$(jq -r --arg tag "$RELEASE_TAG" --arg at "$RELEASED_AT" '[.[][] | select(.draft == false and .tag_name != $tag and .published_at < $at)] | max_by(.published_at) | .tag_name // empty' <<< "$releases")
+            if [[ -n "$previous" ]]; then BASE_REF="refs/tags/$previous"; else BASE_REF="origin/main^"; fi
+          elif [[ -z "$BASE_REF" || "$BASE_REF" =~ ^0+$ ]]; then
+            BASE_REF=HEAD^
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == push && "$BASE_REF" =~ ^[a-f0-9]{40}$ ]] && ! git cat-file -e "$BASE_REF^{commit}"; then
+            git fetch --no-tags origin "$BASE_REF"
+          fi
           base=$(git rev-parse --verify --end-of-options "$BASE_REF^{commit}")
           echo "BASE_SHA=$base" >> "$GITHUB_ENV"
           echo "HEAD_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
@@ -48,21 +75,19 @@ jobs:
       - name: Verify cold and warm first rows with the same products and browsers
         env:
           SHOPPABLE_OUTPUT: test-results/shoppable
-          SHOPPABLE_ROUTES: shop,home,department
+          SHOPPABLE_ROUTES: shop,filter,home,department
           SHOPPABLE_TRIALS: 1
         run: |
           node tests/shoppable-server.mjs 4551 /tmp/shoppable-base/dist &
           node tests/shoppable-server.mjs 4552 dist &
           failed=0
-          for profile in mobile390 webkit390; do
-            for trial in 1 2 3; do
+          for trial in 1 2 3; do
               arms=(base head)
               if [[ "$trial" == 2 ]]; then arms=(head base); fi
               for arm in "${arms[@]}"; do
                 if [[ "$arm" == base ]]; then sha="$BASE_SHA"; port=4551; else sha="$HEAD_SHA"; port=4552; fi
-                SHOPPABLE_PROFILE=$profile SHOPPABLE_FIRST_TRIAL=$trial SHOPPABLE_REVISION="$arm-$sha" SHOPPABLE_ORIGIN="https://127.0.0.1:$port" node tests/shoppable-browser.mjs || failed=1
+                SHOPPABLE_FIRST_TRIAL=$trial SHOPPABLE_REVISION="$arm-$sha" SHOPPABLE_ORIGIN="https://127.0.0.1:$port" node tests/shoppable-browser.mjs || failed=1
               done
-            done
           done
           exit "$failed"
       - name: Compare medians and enforce budgets
@@ -71,6 +96,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: first-shoppable-products
+          name: first-shoppable-products-${{ matrix.profile }}
           path: test-results/shoppable
           retention-days: 30
