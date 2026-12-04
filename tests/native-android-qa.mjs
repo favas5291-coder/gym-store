@@ -1,7 +1,7 @@
 import {execFileSync,spawn} from "node:child_process";
 import fs from "node:fs";
 import {setTimeout as delay} from "node:timers/promises";
-const out="test-results/native-android", pkg="com.gymdrobe.app", events=[];
+const out=process.env.GYM_RECORD_OUT || "test-results/native-android", pkg="com.gymdrobe.app", events=[];
 fs.mkdirSync(out,{recursive:true});
 const adb=(...args)=>execFileSync("adb",args,{encoding:"utf8",timeout:20000}).trim();
 const shot=name=>fs.writeFileSync(out+"/"+name+".png",execFileSync("adb",["exec-out","screencap","-p"],{maxBuffer:16000000}));
@@ -31,6 +31,7 @@ async function stage(word) {
 let capture;
 try{
   adb("install","-r","android/app/build/outputs/apk/debug/app-debug.apk");
+  adb("shell","pm","clear",pkg);
   adb("logcat","-c");
   capture=spawn(process.execPath,["tests/capture-native-emulator.mjs"],{stdio:"inherit"});
   await delay(600);

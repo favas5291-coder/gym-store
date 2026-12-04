@@ -3,7 +3,7 @@ import {execFileSync} from "node:child_process";
 import {mkdirSync,writeFileSync,rmSync,existsSync} from "node:fs";
 import path from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
-const out=path.resolve("test-results/native-android");
+const out=path.resolve(process.env.GYM_RECORD_OUT || "test-results/native-android");
 const dir=path.join(out,"frames");
 mkdirSync(dir,{recursive:true});
 const frames=[];

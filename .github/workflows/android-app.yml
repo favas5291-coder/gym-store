@@ -50,7 +50,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: node tests/native-android-qa.mjs
+          script: bash tests/repeat-native-draft.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
