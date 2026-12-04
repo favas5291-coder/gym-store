@@ -48,7 +48,27 @@ async function customerForms(browser) {
       await page.goto(fixture.url+route);
       if (route==="/account") await page.locator("#profile-details summary").click();
       if (route==="/addresses") await page.getByRole("button",{name:"+ Add new address"}).click();
+      if (route === "/help") {
+        await page.evaluate(() => {
+          const transaction = IDBDatabase.prototype.transaction;
+          IDBDatabase.prototype.transaction = function (...args) {
+            const tx = transaction.apply(this, args);
+            if (this.name === "gymdrobe-editor-drafts" && args[1] === "readwrite") {
+              IDBDatabase.prototype.transaction = transaction;
+              queueMicrotask(() => tx.abort());
+            }
+            return tx;
+          };
+        });
+      }
       await page.locator(field).fill(text);
+      if (route === "/help") {
+        const retry = page.getByRole("button", {name: "Retry draft recovery"});
+        await retry.waitFor();
+        assert.equal(await page.locator(field).inputValue(), text);
+        assert.equal(await page.getByText("Draft saved on this device.", {exact:true}).count(), 0);
+        await retry.click();
+      }
       await page.getByText("Draft saved on this device.",{exact:true}).waitFor();
       await page.reload();
       if (route==="/account") await page.locator("#profile-details summary").click();

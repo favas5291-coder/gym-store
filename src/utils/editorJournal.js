@@ -48,8 +48,9 @@ export async function openEditorJournal(scope, material) {
         }
       };
       tx.oncomplete = () => { revision = next.revision; resolve(); };
-      tx.onabort = () => reject(conflict ? new Error("Another window changed this draft. Your entries are still on screen. Reopen the editor to review the saved version.") : tx.error);
-      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(conflict
+        ? new Error("Another window changed this draft. Your entries are still on screen. Reopen the editor to review the saved version.")
+        : tx.error || new Error("Draft could not be saved on this device."));
     });
   }
   let tail = Promise.resolve();
