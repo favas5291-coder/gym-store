@@ -201,13 +201,19 @@ function ProductDetail({
     requestedPhoto >= 1 && requestedPhoto <= images.length ? requestedPhoto - 1 : 0;
   const activePhoto = images[photoIndex] || "";
 
+  const updateSelection = useCallback(changes => {
+    // Router setters close over the last render. A second tap may arrive after
+    // the browser URL has changed but before that render has caught up.
+    const next = new URLSearchParams(window.location.search);
+    for (const [name, value] of Object.entries(changes)) {
+      if (value == null || value === "") next.delete(name);
+      else next.set(name, value);
+    }
+    setSearchParams(next, { replace: true, preventScrollReset: true });
+  }, [setSearchParams]);
+
   function choosePhoto(index) {
-    setSearchParams(current => {
-      const next = new URLSearchParams(current);
-      if (index === 0) next.delete("photo");
-      else next.set("photo", String(index + 1));
-      return next;
-    }, { replace: true, preventScrollReset: true });
+    updateSelection({ photo: index === 0 ? null : index + 1 });
   }
 
   const [zoom, setZoom] =
@@ -224,27 +230,9 @@ function ProductDetail({
 
       setZoom(false);
 
-      // Preserve the colour when refreshing or sharing.
-      setSearchParams(
-        (current) => {
-          const next =
-            new URLSearchParams(current);
-
-          next.delete("photo");
-          if (size) next.set("size", size);
-          else next.delete("size");
-          if (color) {
-            next.set("colour", color);
-          } else {
-            next.delete("colour");
-          }
-
-          return next;
-        },
-        { replace: true, preventScrollReset: true },
-      );
+      updateSelection({ colour: color, size, photo: null });
     },
-    [setSearchParams],
+    [updateSelection],
   );
 
   const mainPhotoAspect =
@@ -568,12 +556,7 @@ function ProductDetail({
 
           <ProductOptions
             showSupporting={false}
-            onSizeChange={size => setSearchParams(current => {
-              const updated = new URLSearchParams(current);
-              if (size) updated.set("size", size);
-              else updated.delete("size");
-              return updated;
-            }, { replace: true, preventScrollReset: true })}
+            onSizeChange={size => updateSelection({ size })}
             onColorChange={
               chooseGalleryColor
             }

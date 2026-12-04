@@ -692,7 +692,14 @@ test(
       {
         ...common,
         ...state,
-        useSearchParams: () => [params, update => { params = update(params); }],
+        window: {
+          ...common.window,
+          location: { get search() { return params.toString(); } },
+        },
+        useSearchParams() {
+          const rendered = params;
+          return [rendered, update => { params = typeof update === "function" ? update(rendered) : update; }];
+        },
 
         useShoppingTools: () => ({
           compared: [],
@@ -739,6 +746,10 @@ test(
       "View Black photo 2",
     ).props.onClick();
 
+    // Both taps can arrive before React Router renders the first replacement.
+    nodes(tree).find(row => row.type === "ProductOptions").props.onSizeChange("L");
+    assert.equal(params.get("size"), "L");
+    assert.equal(params.get("photo"), "2");
     tree = render();
 
     assert.equal(

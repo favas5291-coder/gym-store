@@ -28,8 +28,13 @@ try {
         const photo = page.getByRole("button", {name:"View White photo 2", exact:true});
         await colour.click();
         await size.click();
-        await photo.click();
-        await page.getByRole("button", {name:"Size M", exact:true}).first().click();
+        await photo.waitFor();
+        // Send the next size change before React Router renders the photo change.
+        await page.evaluate(() => {
+          document.querySelector('button[aria-label="View White photo 2"]').click();
+          document.querySelector('button[aria-label="Size M"]').click();
+        });
+        await page.waitForURL(url => url.searchParams.get("size") === "M" && url.searchParams.get("photo") === "2");
         await size.click();
         const image = page.locator(".gallery .main-photo img");
         await page.waitForFunction(() => document.querySelector('button[aria-label="View White photo 2"]')?.getAttribute("aria-pressed") === "true");
