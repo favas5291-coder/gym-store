@@ -222,7 +222,26 @@ async function fulfilmentForms(browser) {
     const manage=page.getByRole("button",{name:"Manage order"});
     const resume=page.getByRole("button",{name:"Resume draft"});
     const saved=page.getByText("Draft saved on this device.",{exact:true});
-    await page.goto(fixture.url+"/admin/orders?review=1");
+    // A cold admin page can paint before its optional search chunk arrives.
+    const searchChunk = "**/LegacySearchBox.jsx*";
+    let releaseSearch;
+    const pendingSearch = new Promise(resolve => { releaseSearch = resolve; });
+    await page.route(searchChunk, async route => { await pendingSearch; await route.continue(); });
+    const quickNav = page.getByRole("navigation", {name:"Quick categories"});
+    let initialY;
+    try {
+      await Promise.all([
+        page.waitForRequest(searchChunk),
+        page.goto(fixture.url+"/admin/orders?review=1", {waitUntil:"domcontentloaded"}),
+      ]);
+      await manage.waitFor();
+      initialY = await quickNav.evaluate(nav => nav.getBoundingClientRect().top);
+    } finally { releaseSearch(); }
+    await page.getByRole("combobox", {name:"Search products"}).waitFor();
+    const shift = Math.abs(await quickNav.evaluate(nav => nav.getBoundingClientRect().top) - initialY);
+    assert.ok(shift <= 3, `Loading admin search moved navigation by ${shift}px`);
+    console.log("PASS", browser.browserType().name(), "cold admin search preserved the navigation position", {shift});
+    await page.unroute(searchChunk);
     const searchOrders = page.getByRole("searchbox", {name: "Search orders"});
     const shipped = page.getByRole("button", {name: "Shipped", exact: true});
     await shipped.click();
