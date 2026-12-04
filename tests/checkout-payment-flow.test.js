@@ -788,7 +788,8 @@ async function application({
           pricing,
 
           payment: {amountToPayNow: payment.paymentAmounts(pricing, body.paymentMethod, fixedAdvance).now},
-          purchaseEnabled: true,
+          purchaseEnabled: false,
+          standardCodAvailable: body.paymentMethod === "cod",
           deliveryReview: {
             ready: true,
             pincode: body.pincode,
