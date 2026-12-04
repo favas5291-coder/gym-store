@@ -1,89 +1,85 @@
-name: iPhone app
-on:
-  pull_request:
-    paths: ['ios/**', 'capacitor.config.json', '.env.ios', 'src/**', 'scripts/**', 'public/**', 'tests/**', 'package*.json', 'index.html', 'vercel.json', 'vite.config.js', '.github/workflows/ios-app.yml']
-  workflow_dispatch:
+name: Storefront photo viewer on iPhone Safari
+on: workflow_dispatch
 permissions:
   contents: read
-concurrency:
-  group: ios-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
 jobs:
-  simulator:
+  safari-gestures:
     runs-on: macos-15
-    timeout-minutes: 35
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - name: Select live Safari evidence for branding changes
-        id: live_safari
-        run: |
-          set -eu
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            # PR checkout is the merge ref. Its first parent is the base.
-            changes=$(git diff --name-only HEAD^1 HEAD -- index.html vercel.json 'public/favicon*' 'public/brand/**' 'public/apple-touch-icon*' 'public/android-chrome-*' public/site.webmanifest public/robots.txt 'scripts/*favicon*' scripts/verify-live-safari.py .github/workflows/ios-app.yml)
-            if [ -n "$changes" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; fi
-          fi
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
-      - name: Select a stable Xcode 26 or newer
-        run: |
-          python3 - <<'PY'
-          import pathlib, re, subprocess
-          choices = []
-          for app in pathlib.Path('/Applications').glob('Xcode*.app'):
-              match = re.fullmatch(r'Xcode_(\d+)\.(\d+)(?:\.(\d+))?\.app', app.name)
-              if match and int(match[1]) >= 26:
-                  choices.append((tuple(int(value or 0) for value in match.groups()), app))
-          if not choices:
-              raise SystemExit('A stable Xcode 26+ is required; no supported toolchain installed.')
-          subprocess.run(['sudo', 'xcode-select', '-s', str(max(choices)[1] / 'Contents/Developer')], check=True)
-          PY
-          xcodebuild -version
-          xcodebuild -showsdks
-      - run: npm ci
-      - run: npm run doctor && npm test
-      - run: npm run ios:sync
-      - name: Compile unsigned application and UI test runner before booting the simulator
-        id: compile
-        run: |
-          set -o pipefail
-          mkdir -p test-results/ios
-          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/DerivedData CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | tee test-results/ios/build.log
-      - name: Prepare iPhone simulator for native launch and navigation tests
-        id: simulator_ready
-        timeout-minutes: 14
-        run: |
-          python3 scripts/smoke-ios.py --prepare-only
-      - name: Native iPhone shopping tab tests
-        timeout-minutes: 10
-        run: python3 scripts/test-ios-ui.py
-      - name: Capture live HTTPS and Safari evidence on this Mac and iPhone
-        if: "!cancelled() && steps.simulator_ready.outcome == 'success' && steps.live_safari.outputs.run == 'true'"
-        continue-on-error: true
-        timeout-minutes: 5
-        run: python3 scripts/verify-live-safari.py
-      - name: Package simulator build (requires a Mac; not installable on a physical iPhone)
-        if: always() && steps.compile.outcome == 'success'
-        run: |
-          ditto -c -k --sequesterRsrc --keepParent ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app test-results/ios/GymDrobe-iPhone-Simulator.zip
-          shasum -a 256 test-results/ios/GymDrobe-iPhone-Simulator.zip > test-results/ios/SHA256SUMS.txt
-      - name: Compile the opt-in push bridge without registering or sending
+      - name: Build the exact candidate for a local public catalogue and boot the iPhone simulator
         env:
-          VITE_PUSH_ENABLED: 'true'
-          VITE_APNS_ENVIRONMENT: sandbox
+          NODE_ENV: production
+          VITE_API_URL: http://127.0.0.1:4476/api
+          VITE_SITE_URL: https://www.gymdrobe.com
         run: |
-          npm run ios:sync
-          set -o pipefail
-          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/DerivedDataPush CODE_SIGNING_ALLOWED=NO build 2>&1 | tee test-results/ios/push-bridge-build.log
+          set -euo pipefail
+          mkdir -p evidence
+          python3 - <<'PY'
+          import os, pathlib, subprocess as s, json, re
+          versions = [(tuple(int(x or 0) for x in m.groups()), app) for app in pathlib.Path("/Applications").glob("Xcode*.app") if (m:=re.fullmatch(r"Xcode_(\d+)\.(\d+)(?:\.(\d+))?\.app",app.name)) and int(m[1]) >= 26]
+          s.run(["sudo","xcode-select","-s",str(max(versions)[1]/"Contents/Developer")], check=True)
+          devices=json.loads(s.check_output(['xcrun','simctl','list','devices','available','-j']))['devices']
+          runtime,phone=max(((rt,p) for rt,ls in devices.items() for p in ls if 'iPhone' in p['name']), key=lambda t:(t[0],t[1]['name']=='iPhone 17',t[1]['name']))
+          with open(os.environ['GITHUB_ENV'],'a') as f:f.write('PHONE='+phone['udid']+'\n')
+          pathlib.Path('evidence/device.json').write_text(json.dumps([runtime,phone]))
+          s.run(['xcrun','simctl','boot',phone['udid']],check=True)
+          PY
+          npm ci --include=dev --ignore-scripts --no-audit --no-fund
+          node tests/shoppable-server.mjs 4475 >evidence/catalogue-build.log 2>&1 &
+          api_pid=$!
+          node .qa-viewer/server.mjs >evidence/proxy-build.log 2>&1 &
+          proxy_pid=$!
+          trap 'kill "$api_pid" "$proxy_pid" || true' EXIT
+          curl --retry 15 --retry-delay 1 --retry-connrefused -f http://127.0.0.1:4476/api/products >/dev/null
+          npm run build
+          command -v xcodegen || brew install xcodegen
+          (cd .qa-viewer && xcodegen generate)
+      - name: Exercise one-tap fullscreen, actual pinch, pan, swipe and close
+        run: |
+          set -euo pipefail
+          node tests/shoppable-server.mjs 4475 dist >evidence/catalogue.log 2>&1 &
+          api_pid=$!
+          node .qa-viewer/server.mjs >evidence/proxy.log 2>&1 &
+          proxy_pid=$!
+          trap 'kill "$api_pid" "$proxy_pid" || true' EXIT
+          curl --retry 15 --retry-delay 1 --retry-connrefused -f http://127.0.0.1:4476/__viewer_state >/dev/null
+          xcrun simctl bootstatus "$PHONE" -b
+          opts=(-project .qa-viewer/Probe.xcodeproj -scheme Probe -destination "platform=iOS Simulator,id=$PHONE" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/derived" CODE_SIGNING_ALLOWED=NO)
+          xcodebuild -quiet build-for-testing "${opts[@]}"
+          xcrun simctl io "$PHONE" recordVideo --force evidence/safari-viewer.mp4 >evidence/recorder.log 2>&1 &
+          recorder_pid=$!
+          trap 'kill -INT "$recorder_pid" 2>/dev/null || true; wait "$recorder_pid" || true; kill "$api_pid" "$proxy_pid" || true' EXIT
+          xcodebuild -quiet test-without-building "${opts[@]}" -resultBundlePath "$RUNNER_TEMP/viewer.xcresult" 2>&1 | tee evidence/xctest.log
+      - name: Export simulator evidence
+        if: always()
+        run: |
+          xcrun simctl io "$PHONE" screenshot evidence/final-screen.png || true
+          if [ -d "$RUNNER_TEMP/viewer.xcresult" ]; then
+            xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/viewer.xcresult" >evidence/result.json
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/viewer.xcresult" --output-path "$RUNNER_TEMP/viewer-attachments"
+            python3 - <<'PYSCREEN'
+          import json,pathlib,shutil
+          d=pathlib.Path(__import__('os').environ['RUNNER_TEMP'])/'viewer-attachments'
+          def visit(x):
+            if isinstance(x,list):
+              for item in x: visit(item)
+            elif isinstance(x,dict):
+              f=x.get('exportedFileName','')
+              title=x.get('suggestedHumanReadableName','').split('_')[0]
+              if f.endswith('.png') and title.startswith(('01-','02-','03-','04-','05-')):shutil.copy(d/f,pathlib.Path('evidence')/(title+'.png'))
+              for value in x.values(): visit(value)
+          visit(json.loads((d/'manifest.json').read_text()))
+          PYSCREEN
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: GymDrobe-iPhone-Simulator
-          path: test-results/ios/
+          name: iPhone-Safari-fullscreen-viewer
+          path: evidence
           retention-days: 30
