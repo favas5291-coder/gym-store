@@ -8,6 +8,8 @@ import { ProductImage } from "./StorefrontShared.jsx";
 import ProductRow from "./ProductRow.jsx";
 import "../styles/home-womens-gear.css";
 
+const categoryPath = "/products?view=cards&placement=categories&limit=12";
+
 const categoryCaptions = new Map([
   ["CREATINE", "Creatine"],
   ["HYGIENE", "Hygiene"],
@@ -44,28 +46,32 @@ function CategorySection({ title, products, gender, departments, id }) {
 export default function HomeProductSections() {
   const { products: fullCatalogue, homeProducts, loaded, loading, error, publicRoute, refreshProducts } = useCatalog();
   const products = loaded ? fullCatalogue : homeProducts;
-  const ensureProducts = publicRoute.remaining;
+  const categories = publicRoute.getPage(categoryPath);
+  const loadPage = publicRoute.load;
   const categoriesStart = useRef(null);
   useEffect(() => {
-    if (loaded || !homeProducts.length) return;
+    if (loaded || !homeProducts.length || categories?.finished) return;
+    const ensureProducts = () => loadPage(categoryPath);
     if (!window.IntersectionObserver) { ensureProducts(); return; }
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) {
         observer.disconnect();
         ensureProducts();
       }
-    });
+    }, {rootMargin: "350px 0px"});
     if (categoriesStart.current) observer.observe(categoriesStart.current);
     return () => observer.disconnect();
-  }, [loaded, homeProducts, ensureProducts]);
+  }, [loaded, homeProducts, categories?.finished, loadPage]);
   const { lead, available } = useMemo(() => homeCollections(products), [products]);
   // Keep the existing lead selection, then fill the desktop rail with distinct gear.
   const featuredProducts = useMemo(() => {
     const leadIds = new Set(lead.map(product => product.id));
     return [...lead, ...available.filter(product => !leadIds.has(product.id))].slice(0, 8);
   }, [lead, available]);
-  const featured = featuredProducts.length
-    ? <ProductRow title="Featured gear" id="featured" products={featuredProducts} to="/shop" grid featured />
+  const featuredRows = !loaded && publicRoute.placement === "home" ? homeProducts : featuredProducts;
+  const categoryRows = loaded ? available : categories?.rows || [];
+  const featured = featuredRows.length
+    ? <ProductRow title="Featured gear" id="featured" products={featuredRows} to="/shop" grid featured />
     : <section id="featured" className="gm-section catalog-status" aria-live="polite">
         <h2>{loading ? "Loading featured gear…" : error ? "Featured gear couldn’t load." : "More gear is on the way."}</h2>
         {loading && <div className="opening-placeholders" aria-hidden="true"><i/><i/><i/><i/></div>}
@@ -74,9 +80,10 @@ export default function HomeProductSections() {
   return <>
     {featured}
     <div ref={categoriesStart} aria-hidden="true" />
-    <CategorySection title="Women’s workout gear" products={available} gender="Women" id="categories" />
-    <CategorySection title="Men’s workout gear" products={available} gender="Men" />
-    <CategorySection title="Accessories & essentials" products={available} departments={["accessories", "hydration"]} />
+    {categories?.error && !loaded && <button className="button" onClick={() => loadPage(categoryPath, 1, true)}>Retry categories</button>}
+    <CategorySection title="Women’s workout gear" products={categoryRows} gender="Women" id="categories" />
+    <CategorySection title="Men’s workout gear" products={categoryRows} gender="Men" />
+    <CategorySection title="Accessories & essentials" products={categoryRows} departments={["accessories", "hydration"]} />
     <section className="gm-section athletic-support" aria-label="Shopping support">
       <Link to="/orders">Track your order</Link><Link to="/help">Contact GymDrobe</Link><a href="/shipping-and-returns.html">Delivery & exchanges</a>
     </section>

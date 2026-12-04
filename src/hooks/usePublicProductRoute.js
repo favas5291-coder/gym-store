@@ -5,10 +5,6 @@ const lifetime = 30000;
 const emptyRows = [];
 const productKeys = product => [product.id, product._id, product.slug, product.legacyId].filter(key => key != null && key !== "").map(String);
 
-export function matchesProduct(product, id) {
-  return productKeys(product).includes(String(id));
-}
-
 export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
   const cache = useRef(new Map());
   const records = useRef(new Map());
@@ -56,6 +52,7 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
           const rows = data.products.map(row => normalize(data.view === "cards" ? {...row, cardSummary: true} : row)).filter(row => row?.isActive);
           const oldIds = new Set(entry.rows.map(row => row.id));
           entry.rows = [...entry.rows, ...rows.filter(row => !oldIds.has(row.id))];
+          entry.placement = data.placement;
           entry.cursor = data.nextCursor ?? null;
           entry.finished = details || !entry.cursor;
           entry.total = Number.isSafeInteger(data.total) ? data.total : entry.rows.length;
@@ -81,11 +78,11 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
   const scope = cache.current.get(path);
   const ready = Boolean(scope && (scope.finished || scope.rows.length >= needs));
   const lookup = useCallback(id => records.current.get(String(id)), []);
+  const getPage = useCallback(key => cache.current.get(key), []);
   const readError = useCallback(key => cache.current.get(key)?.error, []);
   const allKnown = useCallback(() => [...new Set([...records.current.values()].map(record => record.row))], []);
   const refresh = useCallback(() => load(path, needs, true), [load, path, needs]);
-  const remaining = useCallback(() => load(path, Infinity), [load, path]);
-  return {revision, load, remember, lookup, readError, allKnown, invalidate, refresh, remaining,
+  return {revision, load, remember, lookup, readError, allKnown, invalidate, refresh, getPage, placement: scope?.placement,
     active: Boolean(cardPage || direct), cardPage, direct, ready, rows: scope?.rows || emptyRows, total: scope?.total || 0,
     error: scope?.error, hasMore: Boolean(scope?.cursor)};
 }

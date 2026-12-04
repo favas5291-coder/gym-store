@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { PAGES, STOREFRONT_DOCUMENT_ROUTES, DEFAULT_SHARE_IMAGE, cleanText, getImages, productBreadcrumbs, productMetadata } from "../src/utils/seoMetadata.js";
+import { PAGES, STOREFRONT_DOCUMENT_ROUTES, DEFAULT_SHARE_IMAGE, cleanText, productBreadcrumbs, productMetadata } from "../src/utils/seoMetadata.js";
 import { firstOptions } from "../src/utils/cartUtils.js";
 import { productImageSources } from "../src/utils/productImages.js";
 import { productGridSizes, productPhotoAttributes } from "../src/utils/responsiveProductImage.js";
@@ -124,10 +124,10 @@ export function publicCatalogueSnapshot(origin, products) {
   });
   const shopPhotos = { "": firstPhotos(filterProducts(products)) };
   for (const gender of ["Men", "Women", "Unisex"]) shopPhotos[gender] = firstPhotos(filterProducts(products, {gender}));
-  const shopPreview = filterProducts(products).slice(0, 4).map(product => ({
+  const shopPreview = filterProducts(products).slice(0, 2).map(product => ({
     name: cleanText(product.name) || "Product",
     path: `/product/${encodeURIComponent(String(product.id ?? product._id))}`,
-    image: getImages(product, origin).find(url => url.startsWith("https://")) || "",
+    image: productImageSources(product, firstOptions(product).selectedColor).find(url => url.startsWith("https://")) || "",
   }));
   // Keep the no-script shop document bounded as the catalogue grows. The
   // sitemap and scoped collection documents retain their complete link lists.

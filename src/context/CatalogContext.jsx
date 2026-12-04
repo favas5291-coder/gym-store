@@ -455,10 +455,12 @@ export default function CatalogProvider({
       clearTimeout(timer);
 
       timer = setTimeout(() => {
-        if (force) clearPublicProductReads();
-        if (route.active && force) route.invalidate();
-        if (route.active) route.refresh();
-        else refreshProducts();
+        if (force) {
+          clearPublicProductReads();
+          route.invalidate();
+        }
+        if (route.active && (route.direct || !loadedRef.current)) route.refresh();
+        if (!route.active || loadedRef.current) refreshProducts();
       }, 150);
     }
 
@@ -542,7 +544,7 @@ export default function CatalogProvider({
         scheduleRefresh,
       );
     };
-  }, [refreshProducts, route.active, route.refresh, route.invalidate, separate]);
+  }, [refreshProducts, route.active, route.direct, route.refresh, route.invalidate, separate]);
 
   useEffect(() => {
     const warmDestination = event => {
