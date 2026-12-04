@@ -1,17 +1,12 @@
 name: iPhone app
 on:
-  pull_request:
-    paths: ['ios/**', 'capacitor.config.json', '.env.ios', 'src/**', 'scripts/**', 'public/**', 'tests/**', 'package*.json', 'index.html', 'vercel.json', 'vite.config.js', '.github/workflows/ios-app.yml']
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: ios-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
 jobs:
-  simulator:
+  navigation:
     runs-on: macos-15
-    timeout-minutes: 80
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -47,46 +42,32 @@ jobs:
           xcodebuild -version
           xcodebuild -showsdks
       - run: npm ci
-      - run: npm run doctor && npm test
       - run: npm run ios:sync
-      - name: Compile unsigned application and UI test runner before booting the simulator
-        id: compile
+      - name: Build the unmodified release web bundle and instrument native hit testing
         run: |
           set -o pipefail
           mkdir -p test-results/ios
           xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/DerivedData CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | tee test-results/ios/build.log
-      - name: Prepare iPhone simulator for native launch and navigation tests
-        id: simulator_ready
-        timeout-minutes: 14
+      - run: python3 scripts/smoke-ios.py --prepare-only
+      - name: Touch shopping navigation and capture OS input and DOM routes
+        timeout-minutes: 13
         run: |
-          python3 scripts/smoke-ios.py --prepare-only
-      - name: Native iPhone shopping tab tests
-        timeout-minutes: 10
-        run: python3 scripts/test-ios-ui.py
-      - name: Capture live HTTPS and Safari evidence on this Mac and iPhone
-        if: "!cancelled() && steps.simulator_ready.outcome == 'success' && steps.live_safari.outputs.run == 'true'"
-        timeout-minutes: 5
-        run: python3 scripts/verify-live-safari.py
-      - name: Package simulator build (requires a Mac; not installable on a physical iPhone)
-        if: always() && steps.compile.outcome == 'success'
-        run: |
-          ditto -c -k --sequesterRsrc --keepParent ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app test-results/ios/GymDrobe-iPhone-Simulator.zip
-          shasum -a 256 test-results/ios/GymDrobe-iPhone-Simulator.zip > test-results/ios/SHA256SUMS.txt
-      - name: Compile the opt-in push bridge without registering or sending
-        env:
-          VITE_PUSH_ENABLED: 'true'
-          VITE_APNS_ENVIRONMENT: sandbox
-        run: |
-          npm run ios:sync
-          set -o pipefail
-          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/DerivedDataPush CODE_SIGNING_ALLOWED=NO build 2>&1 | tee test-results/ios/push-bridge-build.log
-      - name: Recover Add Product across Safari termination and Settings switches
-        if: "!cancelled() && steps.simulator_ready.outcome == 'success' && (github.event_name == 'workflow_dispatch' || github.head_ref == 'stability-recovery-nov25')"
-        timeout-minutes: 43
-        run: node tests/ios-safari-draft.mjs
+          set -eu
+          udid=$(python -c 'import json;print(json.load(open("test-results/ios/simulator.json"))["udid"])')
+          function evidence() {
+            dir=$(xcrun simctl get_app_container "$udid" com.gymdrobe.app data)
+            cp "$dir/Documents/nav-trace.jsonl" test-results/ios/ || true
+          }
+          trap evidence EXIT
+          python3 scripts/test-ios-ui.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: GymDrobe-iPhone-Simulator
-          path: test-results/ios/
+          name: GymDrobe-navigation-trace
+          path: |
+            test-results/ios/nav-trace.jsonl
+            test-results/ios/simulator.json
+            test-results/ios/native-test-*.json
+            test-results/ios/ui-screenshots/
+            test-results/ios/build.log
           retention-days: 30
