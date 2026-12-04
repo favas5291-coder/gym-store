@@ -27,6 +27,9 @@ try {
       await page.getByRole("button",{name:"+ Add product"}).click();
       const name = page.getByLabel("Product name").first();
       await name.fill("Recovery fixture tee");
+      const video = page.getByLabel("Product video link", {exact:true});
+      const videoUrl = "https://media.example.test/fixture-tee.mp4";
+      await video.fill(videoUrl);
       await page.getByText("Draft saved on this device.",{exact:true}).waitFor();
       const check = async(type, responseStatus) => {
         status=responseStatus;
@@ -44,6 +47,7 @@ try {
       await page.reload();
       await page.getByRole("button",{name:"Resume draft"}).click();
       assert.equal(await name.inputValue(),"Recovery fixture tee");
+      assert.equal(await video.inputValue(),videoUrl);
       await page.getByText("Draft saved on this device.",{exact:true}).waitFor();
       const record=await page.evaluate(async()=>{
         const db=await new Promise((resolve,reject)=>{const q=indexedDB.open("gymdrobe-editor-drafts");q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});
@@ -73,6 +77,7 @@ try {
       await page.getByRole("button",{name:"+ Add product"}).click();
       await page.waitForTimeout(300);
       assert.equal(await name.inputValue(),"");
+      assert.equal(await video.inputValue(),"");
       assert.equal(await page.getByRole("button",{name:"Resume draft"}).count(),0);
       console.log("PASS",engine.name(),"foreground, outage, reload, ciphertext, concurrent tabs, expiration and account isolation");
       const list=fixture.products.slice(0,8).map(product=>({...product,isActive:true}));
