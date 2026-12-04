@@ -1,6 +1,26 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { readProductDetail, readProductPage } from "../services/productApi.js";
 
+import { firstOptions } from "../utils/cartUtils.js";
+import { productImageSources } from "../utils/productImages.js";
+import { productPhotoAttributes } from "../utils/responsiveProductImage.js";
+
+function warmFirstRow(rows) {
+  for (const row of rows.slice(0, 2)) {
+    const source = productImageSources(row, firstOptions(row).selectedColor)[0];
+    if (!source) continue;
+    const {src, srcSet, sizes} = productPhotoAttributes(source);
+    const photo = new Image();
+    photo.decoding = "async";
+    photo.fetchPriority = "high";
+    if (srcSet) {
+      photo.sizes = sizes;
+      photo.srcset = srcSet;
+    }
+    photo.src = src;
+  }
+}
+
 const lifetime = 30000;
 const emptyRows = [];
 const productKeys = product => [product.id, product._id, product.slug, product.legacyId].filter(key => key != null && key !== "").map(String);
@@ -50,6 +70,8 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
             throw new Error("The catalogue changed while paging. Please retry.");
           }
           const rows = data.products.map(row => normalize(data.view === "cards" ? {...row, cardSummary: true} : row)).filter(row => row?.isActive);
+          // A client-side collection tap has no new HTML document or parser hints.
+          if (!cursor && !details && !data.placement && key.includes("limit=12") && !key.includes("placement=")) warmFirstRow(rows);
           const oldIds = new Set(entry.rows.map(row => row.id));
           entry.rows = [...entry.rows, ...rows.filter(row => !oldIds.has(row.id))];
           entry.placement = data.placement;
