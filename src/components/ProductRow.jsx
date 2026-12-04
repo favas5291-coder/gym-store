@@ -37,7 +37,7 @@ export default function ProductRow({
       const end = node.scrollLeft + node.clientWidth >= node.scrollWidth - 1;
       setEdges(previous => previous.start === start && previous.end === end ? previous : { start, end });
     };
-    sync();
+    // The initial resize notification runs after layout has calculated the rail.
     const observer = new ResizeObserver(sync);
     observer.observe(node);
     // Browsers may fetch lazy images several screens ahead on a horizontal
