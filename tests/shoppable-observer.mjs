@@ -93,7 +93,15 @@ export function observeStorefront({ catalogue, route, target }) {
     return (
       facts.photos.some((candidate) => {
         const source = new URL(candidate, location.href);
-        return file.pathname === source.pathname && file.host === source.host;
+        if (file.pathname !== source.pathname || file.host !== source.host)
+          return false;
+        // Some image CDNs put the entire source identity in ?url=. Preserve
+        // identity/version fields while allowing responsive derivative dimensions.
+        return ["url", "v", "id"].every(
+          (key) =>
+            !source.searchParams.has(key) ||
+            file.searchParams.get(key) === source.searchParams.get(key),
+        );
       }) ||
       facts.local.some((allowed) =>
         allowed.endsWith("-")

@@ -129,6 +129,7 @@ async function traceNetwork(context, page) {
   if (isWebKit) return { entries: [] };
   const cdp = await context.newCDPSession(page);
   await cdp.send("Network.enable");
+  await cdp.send("Network.setBypassServiceWorker", { bypass: true });
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
   await cdp.send("Network.emulateNetworkConditions", {
     offline: false,
