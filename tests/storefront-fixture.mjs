@@ -7,11 +7,12 @@ export const fixtureProductId = '000000000000000000000001';
 export const fixtureOrderId = '507f1f77bcf86cd799439022';
 const user = { id:'507f1f77bcf86cd799439011', _id:'507f1f77bcf86cd799439011', name:'Preview Customer', email:'preview@example.test', role:'customer', phone:'9876543210' };
 const address = { id:'507f1f77bcf86cd799439033', label:'Home', fullName:user.name, email:user.email, phone:user.phone, addressLine:'12 Preview Street', landmark:'', city:'Kozhikode', state:'Kerala', pincode:'673001', isDefault:true };
-export async function startStorefrontFixture(port = 4210) {
+export async function startStorefrontFixture(port = 4210, apiMiddleware) {
   const state = { products: null };
   const server = await createServer({root, server:{host:'127.0.0.1',port,strictPort:true},logLevel:'error',plugins:[{
     name:'isolated-catalogue-http-fixture',
     configureServer(vite) {
+      if (apiMiddleware) vite.middlewares.use(apiMiddleware);
       vite.middlewares.use((req,res,next)=>{
         if(req.method !== 'GET' || req.url?.split('?')[0] !== '/api/products' || !state.products)return next();
         res.setHeader('Content-Type','application/json');

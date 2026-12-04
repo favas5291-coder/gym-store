@@ -3,7 +3,7 @@ import {execFileSync, spawn} from "node:child_process";
 import {mkdir, readFile, writeFile} from "node:fs/promises";
 import {setTimeout as delay} from "node:timers/promises";
 import {chromium} from "playwright";
-import {startStorefrontFixture, mockStorefront} from "./storefront-fixture.mjs";
+import {startStorefrontFixture} from "./storefront-fixture.mjs";
 
 const port = 4256;
 const out = "test-results/android-chrome";
@@ -21,12 +21,30 @@ const event = step => {
 
 process.env.VITE_MARKETPLACE_ENABLED = "true";
 process.env.VITE_API_URL = "http://127.0.0.1:" + port + "/api";
-const fixture = await startStorefrontFixture(port);
+let uploadCount = 0;
+// Keep the fixture available to Chrome even while Android has disconnected the
+// debugger or recreated the tab. Requests during restoration use the same API.
+const fixture = await startStorefrontFixture(port, (req, res, next) => {
+  const path = req.url.split("?")[0];
+  if (!path.startsWith("/api/") || path === "/api/products") return next();
+  let data = {};
+  if (path === "/api/auth/me") data = {user: {id: account, role: "supplier", name: "Fixture supplier"}};
+  if (path === "/api/auth/draft-key") data = {key: Buffer.alloc(32, 3).toString("base64")};
+  if (path === "/api/marketplace/me") data = {account: {id: account, status: "active", business: {
+    displayName: "Fixture supplier", brands: ["Fixture"], categories: ["Clothing"],
+  }}};
+  if (path === "/api/marketplace/media" && req.method === "POST") {
+    req.resume();
+    uploadCount++;
+    data = {media: {id: photoId, url: "/api/marketplace/media/" + photoId, preview: "/brand/gymdrobe-wordmark-green.png"}};
+  }
+  res.setHeader("Content-Type", "application/json");
+  res.setHeader("Cache-Control", "no-store");
+  res.end(JSON.stringify({success: true, ...data}));
+});
 await mkdir(out, {recursive: true});
 let page, context, browser, recorder;
-let uploadCount = 0;
-async function launch() {
-  adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", fixture.url + "/robots.txt", "-p", pkg);
+async function attach() {
   for (let attempt = 0; attempt < 30; attempt++) {
     try {
       browser = await chromium.connectOverCDP("http://127.0.0.1:9244", {timeout: 2500});
@@ -37,19 +55,37 @@ async function launch() {
     }
   }
   context = browser.contexts()[0];
-  await mockStorefront(context, fixture.products);
-  const respond = (path, data) => context.route("**/api/" + path, route => route.fulfill({json: {success: true, ...data}}));
-  await respond("auth/me", {user: {id: account, role: "supplier", name: "Fixture supplier"}});
-  await respond("auth/draft-key", {key: Buffer.alloc(32, 3).toString("base64")});
-  await respond("marketplace/me", {account: {id: account, status: "active", business: {displayName: "Fixture supplier", brands: ["Fixture"], categories: ["Clothing"]}}});
-  await context.route("**/api/marketplace/media", route => {
-    uploadCount++;
-    return route.fulfill({json: {success: true, media: {
-      id: photoId, url: "/api/marketplace/media/" + photoId, preview: "/brand/gymdrobe-wordmark-green.png",
-    }}});
-  });
+}
+
+async function launch() {
+  adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", fixture.url + "/robots.txt", "-p", pkg);
+  await attach();
   page = context.pages()[0] || await context.newPage();
   await page.goto(fixture.url + "/robots.txt");
+}
+
+async function restoreActivity() {
+  if (!browser.isConnected()) {
+    await attach();
+    event("Reattached debugger after Android suspended Chrome");
+  }
+  if (page.isClosed()) {
+    page = context.pages().find(tab => tab.url().startsWith(fixture.url + "/supplier/new"));
+    if (!page) {
+      page = context.pages()[0] || await context.newPage();
+      await page.goto(fixture.url + "/supplier/new");
+    }
+    event("Reopened the supplier editor after the prior tab closed");
+  }
+  const resume = page.getByRole("button", {name: "Resume draft"});
+  const intact = page.waitForFunction(expected =>
+    Array.from(document.querySelectorAll("input")).some(input => input.value === expected), title);
+  const state = await Promise.race([intact.then(() => "intact"), resume.waitFor().then(() => "resume")]);
+  if (state === "resume") {
+    await resume.click();
+    event("Recovered the saved draft from the recreated editor");
+  }
+  await verifyForm();
 }
 
 async function startClip(name) {
@@ -107,7 +143,7 @@ try {
     }
     await delay(minutes * 60000);
     adb("shell", "am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-p", pkg);
-    await verifyForm();
+    await restoreActivity();
     event("Returned with the same form and photo");
   }
   await startClip("02-lock-and-recover");
@@ -115,7 +151,7 @@ try {
   await delay(2000);
   adb("shell", "input", "keyevent", "KEYCODE_WAKEUP");
   adb("shell", "wm", "dismiss-keyguard");
-  await verifyForm();
+  await restoreActivity();
   event("Form recovered after lock and unlock");
   await context.setOffline(true);
   await page.getByLabel("Description", {exact: true}).fill("Edited offline in Android Chrome");
