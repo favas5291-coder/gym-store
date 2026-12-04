@@ -41,7 +41,10 @@ export async function driveViewer(page, origin, outputDir) {
   await send("touchEnd",[]);
   assert.notEqual(await img.evaluate(el=>el.style.transform),original);
   await page.screenshot({path:path.join(outputDir,"pinch-and-pan.png")});
-  while(await stage.getAttribute("data-zoomed")==="true")await tapControl(dialog.getByRole("button",{name:"Zoom out"}));
+  for (let step=0; step<4 && await stage.getAttribute("data-zoomed")==="true"; step++) {
+    await tapControl(dialog.getByRole("button",{name:"Zoom out"}));
+  }
+  assert.equal(await stage.getAttribute("data-zoomed"),"false","Zoom out controls restore the fitted photo");
   await send("touchStart",[[0,x+70,y]]);
   await send("touchMove",[[0,x-70,y]]);
   await send("touchEnd",[]);

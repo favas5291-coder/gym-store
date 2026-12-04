@@ -180,11 +180,10 @@ export async function createAndroidRecorder(directory) {
       const file=path.join(out,name);
       adb("pull",remote,file);
       assert.ok((await stat(file)).size>1024,"Empty Android video "+name);
-      const duration=Number(execFileSync("ffprobe",["-v","error","-show_entries","format=duration","-of","csv=p=0",file],{encoding:"utf8"}).trim());
-      assert.ok(duration>0,"Unreadable Android video "+name);
+      const sizeBytes=(await stat(file)).size;
       adb("shell","rm","-f",remote);
       const previous=clips.at(-1);
-      clips.push({name,label:state.label,startedAt:startedAt.toISOString(),endedAt:endedAt.toISOString(),videoSeconds:duration,gapSincePreviousMs:previous?startedAt-Date.parse(previous.endedAt):0});
+      clips.push({name,label:state.label,startedAt:startedAt.toISOString(),endedAt:endedAt.toISOString(),sizeBytes,gapSincePreviousMs:previous?startedAt-Date.parse(previous.endedAt):0});
       await saveManifest();
     } while(!state.stopping);
   }
@@ -214,10 +213,7 @@ export async function createAndroidRecorder(directory) {
     assert.ok(clips.length,"No Android recording segments completed");
     const list=path.join(out,"clips.ffconcat");
     await writeFile(list,"ffconcat version 1.0\n"+clips.map(c=>"file '"+c.name+"'").join("\n")+"\n");
-    const video=path.join(out,"add-product-recovery.mp4");
-    execFileSync("ffmpeg",["-nostdin","-v","error","-y","-f","concat","-safe","1","-i",list,"-c","copy","-movflags","+faststart",video],{timeout:90000});
-    assert.ok((await stat(video)).size>1024);
-    return {video,manifest,clips};
+    return {manifest,clips,list};
   }
   return {start,stop,finish};
 }

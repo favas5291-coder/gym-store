@@ -93,7 +93,15 @@ export function observeStorefront({ catalogue, route, target }) {
     return (
       facts.photos.some((candidate) => {
         const source = new URL(candidate, location.href);
-        return file.pathname === source.pathname && file.host === source.host;
+        if (file.pathname !== source.pathname || file.host !== source.host)
+          return false;
+        // Some image CDNs put the entire source identity in ?url=. Preserve
+        // identity/version fields while allowing responsive derivative dimensions.
+        return ["url", "v", "id"].every(
+          (key) =>
+            !source.searchParams.has(key) ||
+            file.searchParams.get(key) === source.searchParams.get(key),
+        );
       }) ||
       facts.local.some((allowed) =>
         allowed.endsWith("-")
@@ -190,10 +198,23 @@ export function observeStorefront({ catalogue, route, target }) {
         }
       }
     }
-    if (route === "product" && metrics.viewerTap != null && !metrics.viewer) {
+    if (
+      route === "product" &&
+      metrics.viewerTap != null &&
+      !metrics.viewerPhoto
+    ) {
       const dialog = document.querySelector("dialog[open], [role=dialog]");
-      if (visible(dialog))
-        metrics.viewer = { at: now, hasImage: !!dialog.querySelector("img") };
+      if (visible(dialog)) {
+        const photo = dialog.querySelector("img");
+        if (!metrics.viewer) metrics.viewer = { at: now, hasImage: !!photo };
+        if (
+          imageReady(photo) &&
+          visible(photo) &&
+          catalogueImage(photo.currentSrc, catalogue[target.id])
+        ) {
+          metrics.viewerPhoto = { at: now, src: photo.currentSrc };
+        }
+      }
     }
     if (metrics.scanning) requestAnimationFrame(scan);
   }
