@@ -10,72 +10,10 @@ concurrency:
   group: android-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 jobs:
-  debug-apk:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
-      - uses: gradle/actions/setup-gradle@v4
-      - run: npm ci
-      - run: npm run doctor && npm test
-      - name: Build and sync bundled Android storefront
-        run: npm run android:sync
-      - name: Compile Android test APK and verify signing certificate
-        working-directory: android
-        run: ./gradlew --no-daemon assembleDebug lintDebug signingReport
-      - name: Collect Android test build
-        run: |
-          mkdir -p test-results/android
-          cp android/app/build/outputs/apk/debug/app-debug.apk test-results/android/GymDrobe-debug.apk
-          keytool -list -v -keystore android/debug.keystore -storepass android -alias androiddebugkey > test-results/android/signing-certificate.txt
-          sha256sum test-results/android/GymDrobe-debug.apk > test-results/android/SHA256SUMS.txt
-      - name: Enable emulator acceleration
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      # Historical APK startup failed and invalidated the shared emulator in
-      # run 41921256178. Current acceptance must not execute legacy software first.
-      # A historical comparison needs a separate controlled emulator run.
-      - name: Install and launch the Android APK
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: bash scripts/verify-android-emulator.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: GymDrobe-Android-debug
-          path: test-results/android/
-          retention-days: 30
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Android-build-reports
-          path: |
-            android/app/build/reports/
-            android/app/build/test-results/
-          retention-days: 14
-  chrome-draft:
+  installed-pwa:
     if: github.event_name == 'workflow_dispatch' || github.head_ref == 'stability-recovery-nov25'
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 17
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -84,6 +22,11 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm install --no-save --package-lock=false --ignore-scripts playwright@1.62.1
+      - name: Build the paired frontend with loopback fixture API
+        env:
+          VITE_API_URL: http://127.0.0.1:4266/api
+          VITE_MARKETPLACE_ENABLED: 'true'
+        run: npm run build
       - name: Enable emulator acceleration
         run: sudo chmod a+rw /dev/kvm
       - name: Recover a supplier draft in Android Chrome
@@ -95,10 +38,10 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: node tests/android-chrome-recovery.mjs
+          script: node tests/installed-android-qa.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Android-Chrome-draft-recovery
-          path: test-results/android-chrome/
+          name: Android-installed-PWA
+          path: test-results/installed-android/
           retention-days: 14

@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import {execFileSync} from "node:child_process";
+import {setTimeout as delay} from "node:timers/promises";
+import {parseStringPromise} from "xml2js";
+import {chromium} from "playwright";
+import {startSupplierFixture} from "./mobile-supplier-fixture.mjs";
+const out = "test-results/installed-android";
+fs.mkdirSync(out, {recursive:true});
+const port = 4266, dist = path.resolve("dist"), pkg = "com.android.chrome";
+let counter = 0;
+const adb = (...args) => execFileSync("adb", args, {encoding:"utf8", timeout:22000}).trim();
+const shot = name => fs.writeFileSync(out+"/"+name+".png",execFileSync("adb",["exec-out","screencap","-p"]));
+const types = {".js":"application/javascript",".css":"text/css",".html":"text/html",".png":"image/png",".json":"application/json",".svg":"image/svg+xml",".webmanifest":"application/manifest+json",".woff2":"font/woff2",".webp":"image/webp"};
+const fixture = await startSupplierFixture(port, (req,res) => {
+  const pathname = new URL(req.url,"http://localhost").pathname;
+  if (pathname.startsWith("/api/")) return false;
+  let file = path.resolve(dist,"."+pathname);
+  if (!file.startsWith(dist+"/") || !fs.existsSync(file) || !fs.statSync(file).isFile()) file = path.join(dist,"index.html");
+  res.setHeader("Content-Type",types[path.extname(file)]||"application/octet-stream");
+  res.setHeader("Cache-Control","no-cache");
+  fs.createReadStream(file).pipe(res); return true;
+});
+const url=fixture.url;
+async function ui(){
+  adb("shell","uiautomator","dump","--compressed","/sdcard/gym-pwa.xml");
+  const xml=adb("shell","cat","/sdcard/gym-pwa.xml");
+  fs.writeFileSync(out+"/"+(++counter)+".xml",xml);
+  const flat=[];
+  function walk(nodes){for(const node of nodes||[]){flat.push(node.$);walk(node.node);}}
+  walk((await parseStringPromise(xml)).hierarchy.node);
+  return flat;
+}
+async function tap(match, label, tries=4) {
+  for(let i=0;i<tries;i++){
+    const nodes=await ui();
+    const n=nodes.find(match);
+    if(n){const [left,top,right,bottom]=n.bounds.match(/\d+/g).map(Number);adb("shell","input","tap",String(Math.round((left+right)/2)),String(Math.round((top+bottom)/2)));console.log("Tapped",label,n.text,n["content-desc"]);await delay(800);return true;}
+    await delay(550);
+  }
+  return false;
+}
+const labels = re => n => re.test(n.text) || re.test(n["content-desc"]);
+let browser;
+async function connect(){
+  for(let n=0;n<25;n++){
+    try{browser=await chromium.connectOverCDP("http://127.0.0.1:9245",{timeout:2000});return;}catch(error){if(n===24)throw error;await delay(500);}
+  }
+}
+async function standalonePage() {
+  if(!browser?.isConnected())await connect();
+  for(let i=0;i<30;i++){
+    for(const ctx of browser.contexts())for(const page of ctx.pages()){
+      try{if(page.url().startsWith(url) && await page.evaluate(()=>matchMedia("(display-mode: standalone)").matches))return page;}catch{}
+    }
+    await delay(400);
+  }
+  throw new Error("Launcher did not expose a standalone GymDrobe surface; inspect launcher and dumpsys evidence");
+}
+try {
+  assert.equal(adb("shell","getprop","ro.kernel.qemu"),"1");
+  adb("reverse","tcp:"+port,"tcp:"+port);adb("forward","tcp:9245","localabstract:chrome_devtools_remote");
+  adb("shell","am","set-debug-app","--persistent",pkg);
+  adb("shell","echo 'chrome --no-first-run --disable-fre --disable-default-browser-promo' > /data/local/tmp/chrome-command-line");
+  adb("shell","am","start","-W","-a","android.intent.action.VIEW","-p",pkg,"-d",url+"/install");
+  await connect();
+  const page=browser.contexts()[0].pages()[0]||await browser.contexts()[0].newPage();
+  await page.goto(url+"/install");
+  await page.waitForFunction(async()=>Boolean((await navigator.serviceWorker.getRegistration())?.active),{},{timeout:35000});
+  assert.equal(await page.evaluate(()=>matchMedia("(display-mode: standalone)").matches),false);
+  shot("01-before");
+  assert.ok(await tap(n=>n["resource-id"]?.endsWith("/menu_button") || n["content-desc"]==="More options","Chrome menu"));
+  if(!await tap(labels(/^(Install app|Add to Home screen)$/i),"install",1)){
+    adb("shell","input","swipe","420","1750","420","500","380");
+    assert.ok(await tap(labels(/^(Install app|Add to Home screen)$/i),"install"));
+  }
+  shot("02-install");
+  const installed=await tap(labels(/^(Install|Install app|Add automatically|Add)$/i),"confirm");
+  assert.ok(installed,"No installation confirmation control");
+  await tap(labels(/^(Add automatically|Add to Home screen)$/i),"pin home icon",2);
+  await delay(10000);
+  adb("shell","input","keyevent","KEYCODE_HOME");
+  await delay(2000);
+  shot("03-launcher");
+  let found=false;
+  for(let i=0;i<4 && !found;i++){
+    found=await tap(labels(/^GymDrobe$/i),"GymDrobe home icon",1);
+    if(!found)adb("shell","input","swipe","900","650","100","650","420");
+  }
+  assert.ok(found,"No GymDrobe shortcut on launcher pages after installation");
+  const app=await standalonePage();
+  shot("04-standalone");
+  await app.evaluate(()=>localStorage.setItem("gymdrobe-auth-token","fixture-install-user"));
+  await app.goto(url+"/supplier/new");
+  const name=app.getByLabel("Product name",{exact:true});
+  await name.fill("Black training tee installed PWA test");
+  await app.getByLabel("Upload product photos").setInputFiles({name:"fixture.png",mimeType:"image/png",buffer:fs.readFileSync("public/brand/gymdrobe-wordmark-green.png")});
+  await app.getByAltText("Product photo 1",{exact:true}).waitFor();
+  await app.getByText("Draft saved on this device.",{exact:true}).waitFor();
+  await app.reload();
+  await app.getByRole("button",{name:"Resume draft"}).click();
+  assert.equal(await name.inputValue(),"Black training tee installed PWA test");
+  assert.equal(await app.locator(".mp-gallery figure").count(),1);
+  assert.ok(await app.evaluate(()=>matchMedia("(display-mode: standalone)").matches));
+  assert.equal(fixture.uploadCount(),1);
+  fs.writeFileSync(out+"/result.json",JSON.stringify({success:true,chrome:browser.version(),standalone:true,uploaded:1,test:"Confirmed Home icon, standalone display, saved draft recovered after reload"},null,2));
+  shot("05-recovered");
+}finally{
+  shot("last");fs.writeFileSync(out+"/packages.txt",adb("shell","pm","list","packages").split("\n").filter(x=>/webapk|chrome/i.test(x)).join("\n"));fs.writeFileSync(out+"/shortcuts.txt",adb("shell","dumpsys","shortcut"));
+  await browser?.close();await fixture.server.close();
+}
