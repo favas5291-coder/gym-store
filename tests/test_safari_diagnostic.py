@@ -15,6 +15,13 @@ spec.loader.exec_module(safari)
 
 
 class SafariDiagnosticTest(unittest.TestCase):
+    def test_compact_storefront_behind_safari_toolbar_tip(self):
+        screen = "GymDrobe\nSearch for Protein\nView Bookmarks, Share Menu, and Open Tabs\ngymdrobe.com"
+        self.assertTrue(safari.storefront_visible(screen))
+        self.assertFalse(safari.storefront_visible("Search for Protein\ngymdrobe.com"))
+        self.assertFalse(safari.storefront_visible("GymDrobe\nSearch for Protein"))
+        self.assertFalse(safari.storefront_visible("gymdrobe.com\nView Bookmarks, Share Menu, and Open Tabs"))
+
     def test_simulator_timeout_is_reported_without_losing_prior_results(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder)

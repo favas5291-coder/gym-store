@@ -122,6 +122,17 @@ def desktop():
                     driver.wait()
 
 
+def storefront_visible(text):
+    # The compact Home folds categories below the first campaign photo.
+    # Require either a shopping section or BOTH the brand and search prompt.
+    if "gymdrobe.com" not in re.sub(r"\s+", "", text.lower()):
+        return False
+    rows = text.splitlines()
+    return bool(re.search(r"\b(women|men|accessories|collections|wishlist|gym clothing|shopping bag)\b", text, re.I)
+                or (any(re.search(r"\bgymdrobe\b(?!\s*\.)", row, re.I) for row in rows)
+                    and re.search(r"\bsearch for\b", text, re.I)))
+
+
 def mobile():
     device = json.loads(Path("test-results/ios/simulator.json").read_text())
     udid = device["udid"]
@@ -137,7 +148,8 @@ def mobile():
 import Foundation
 import Vision
 let recognition = VNRecognizeTextRequest()
-recognition.recognitionLevel = .accurate
+recognition.recognitionLevel = .fast
+recognition.usesLanguageCorrection = false
 try VNImageRequestHandler(url: URL(fileURLWithPath: CommandLine.arguments[1])).perform([recognition])
 for line in recognition.results ?? [] { if let text = line.topCandidates(1).first { print(text.string) } }
 """)
@@ -149,13 +161,12 @@ for line in recognition.results ?? [] { if let text = line.topCandidates(1).firs
         for _ in range(4):
             time.sleep(4)
             run("xcrun", "simctl", "io", udid, "screenshot", screen)
-            text = run(reader, screen)
+            text = run(reader, screen, timeout=65)
             (OUT / "iphone-visible-text.txt").write_text(text)
             if re.search(r"not private|not secure|isn.t private|certificate|impersonat|deceptive|fraudulent|"
                          r"privacy error|phishing|unsafe (?:site|website)|dangerous (?:site|website)", text, re.I):
                 raise ValueError("Mobile Safari displayed a security warning. See the saved screenshot.")
-            if "gymdrobe.com" in re.sub(r"\s+", "", text.lower()) and re.search(
-                    r"\b(women|men|accessories|collections|wishlist|gym clothing|shopping bag)\b", text, re.I):
+            if storefront_visible(text):
                 return {"runtime": device["runtime"], "device": device["device"], "requestedURL": HOME,
                         "addressAndStorefrontVisible": True}
         raise ValueError("Storefront content was not identified on the iPhone. Inspect the screenshot for setup or loading UI.")
