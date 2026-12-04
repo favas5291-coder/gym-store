@@ -11,7 +11,7 @@ concurrency:
 jobs:
   simulator:
     runs-on: macos-15
-    timeout-minutes: 35
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
         with:
@@ -80,6 +80,10 @@ jobs:
           npm run ios:sync
           set -o pipefail
           xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/DerivedDataPush CODE_SIGNING_ALLOWED=NO build 2>&1 | tee test-results/ios/push-bridge-build.log
+      - name: Recover Add Product across Safari termination and Settings switches
+        if: "!cancelled() && steps.simulator_ready.outcome == 'success'"
+        timeout-minutes: 43
+        run: node tests/ios-safari-draft.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

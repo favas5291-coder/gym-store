@@ -3,12 +3,10 @@ import {execFileSync, spawn} from "node:child_process";
 import {mkdir, readFile, writeFile} from "node:fs/promises";
 import {setTimeout as delay} from "node:timers/promises";
 import {chromium} from "playwright";
-import {startStorefrontFixture} from "./storefront-fixture.mjs";
+import {startSupplierFixture} from "./mobile-supplier-fixture.mjs";
 
 const port = 4256;
 const out = "test-results/android-chrome";
-const account = "507f1f77bcf86cd799439011";
-const photoId = "507f1f77bcf86cd799439012";
 const title = "Black training tee – recovery fixture";
 const pkg = "com.android.chrome";
 const adb = (...args) => execFileSync("adb", args, {encoding: "utf8", timeout: 20000}).trim();
@@ -19,29 +17,7 @@ const event = step => {
   console.log(row.time, row.step);
 };
 
-process.env.VITE_MARKETPLACE_ENABLED = "true";
-process.env.VITE_API_URL = "http://127.0.0.1:" + port + "/api";
-let uploadCount = 0;
-// Keep the fixture available to Chrome even while Android has disconnected the
-// debugger or recreated the tab. Requests during restoration use the same API.
-const fixture = await startStorefrontFixture(port, (req, res, next) => {
-  const path = req.url.split("?")[0];
-  if (!path.startsWith("/api/") || path === "/api/products") return next();
-  let data = {};
-  if (path === "/api/auth/me") data = {user: {id: account, role: "supplier", name: "Fixture supplier"}};
-  if (path === "/api/auth/draft-key") data = {key: Buffer.alloc(32, 3).toString("base64")};
-  if (path === "/api/marketplace/me") data = {account: {id: account, status: "active", business: {
-    displayName: "Fixture supplier", brands: ["Fixture"], categories: ["Clothing"],
-  }}};
-  if (path === "/api/marketplace/media" && req.method === "POST") {
-    req.resume();
-    uploadCount++;
-    data = {media: {id: photoId, url: "/api/marketplace/media/" + photoId, preview: "/brand/gymdrobe-wordmark-green.png"}};
-  }
-  res.setHeader("Content-Type", "application/json");
-  res.setHeader("Cache-Control", "no-store");
-  res.end(JSON.stringify({success: true, ...data}));
-});
+const fixture = await startSupplierFixture(port);
 await mkdir(out, {recursive: true});
 let page, context, browser, recorder;
 async function attach() {
@@ -93,7 +69,7 @@ async function startClip(name) {
   const proc = spawn("adb", ["shell", "screenrecord", "--size", "540x1168", "--bit-rate", "2000000", remote],
     {stdio: "inherit"});
   recorder = async () => {
-    if (proc.exitCode === null) {
+    if (proc.exitCode === null && proc.signalCode === null) {
       const finished = new Promise(resolve => proc.once("exit", resolve));
       adb("shell", "pkill", "-2", "screenrecord");
       await finished;
@@ -166,12 +142,12 @@ try {
   await page.getByRole("button", {name: "Resume draft"}).click();
   await verifyForm();
   assert.equal(await page.getByLabel("Description", {exact: true}).inputValue(), "Edited offline in Android Chrome");
-  assert.equal(uploadCount, 1);
+  assert.equal(fixture.uploadCount(), 1);
   event("Recovered one saved photo and offline edit after Chrome force-stop");
   await finishClip();
 } finally {
   try {
-    await writeFile(out + "/results.json", JSON.stringify({revision: process.env.GITHUB_SHA, chromeVersion: browser?.version(), platform: "Android Chrome on Pixel 6 API 35 emulator", uploads: uploadCount, logs}, null, 2));
+    await writeFile(out + "/results.json", JSON.stringify({revision: process.env.GITHUB_SHA, chromeVersion: browser?.version(), platform: "Android Chrome on Pixel 6 API 35 emulator", uploads: fixture.uploadCount(), logs}, null, 2));
     await finishClip();
   } finally {
     await browser?.close();
