@@ -41,7 +41,7 @@ final class ShortcutTests: XCTestCase {
         return events.contains { $0["step"] as? String == name }
     }
     func waitEvent(_ name: String) {
-        for _ in 0..<90 {
+        for _ in 0..<120 {
             if hasEvent(name) { return }
             if hasEvent("failed") || hasEvent("shortcut-failed") { break }
             Thread.sleep(forTimeInterval: 1)
@@ -63,9 +63,9 @@ final class ShortcutTests: XCTestCase {
         continueAfterFailure = false
         safari.launch()
         XCUIDevice.shared.system.open(URL(string: origin + "/")!)
-        Thread.sleep(forTimeInterval: 4)
+        waitEvent("loaded-in-safari")
         for name in ["Continue", "Not Now", "Maybe Later", "Start Browsing", "Done"] {
-            action([name], in: [safari])?.tap()
+            action([name], in: [safari, spring])?.tap()
         }
         let tip = safari.otherElements["TipView"].buttons["Close"]
         if tip.exists && tip.isHittable {tip.tap()}

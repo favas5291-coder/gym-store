@@ -8,7 +8,10 @@ const wait = async predicate => {
   throw new Error("Timed out waiting for worker or saved draft");
 };
 async function check() {
-  if (!standalone) return;
+  if (!standalone) {
+    await send("loaded-in-safari");
+    return;
+  }
   await send("launched-from-icon");
   const phase = new URLSearchParams(location.search).get("deviceDraft");
   if (!phase) {
