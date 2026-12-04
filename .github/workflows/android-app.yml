@@ -10,7 +10,18 @@ concurrency:
   group: android-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 jobs:
+  paired-android-smoke:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'qa/android-paired-draft-dec4'
+    uses: ./.github/workflows/paired-android-emulator.yml
+    with:
+      minutes: 0
+  paired-android-thirty:
+    needs: paired-android-smoke
+    uses: ./.github/workflows/paired-android-emulator.yml
+    with:
+      minutes: 30
   debug-apk:
+    if: github.ref_name != 'qa/android-paired-draft-dec4'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -73,7 +84,7 @@ jobs:
             android/app/build/test-results/
           retention-days: 14
   chrome-draft:
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'stability-recovery-nov25'
+    if: github.ref_name != 'qa/android-paired-draft-dec4' && (github.event_name == 'workflow_dispatch' || github.head_ref == 'stability-recovery-nov25')
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:

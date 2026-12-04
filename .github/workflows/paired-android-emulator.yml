@@ -1,0 +1,96 @@
+name: Paired Android Chrome supplier recovery
+on:
+  workflow_call:
+    inputs:
+      minutes:
+        description: Minutes with Android Settings in the foreground
+        type: number
+        required: true
+permissions:
+  contents: read
+jobs:
+  paired:
+    name: Pixel 6 emulator Chrome, ${{ inputs.minutes }} minutes
+    runs-on: ubuntu-22.04
+    timeout-minutes: 65
+    env:
+      QA_MINUTES: ${{ inputs.minutes }}
+      QA_FRONTEND_SHA: ce73cd4f8c3ac2b2f7bc9e76300e922ba472175e
+      GYMDROBE_MARKETPLACE_BACKEND_SHA: 565b32fa7c79de02bbf86cb6b81ed6e3cf0080d2
+      GYMDROBE_MARKETPLACE_BACKEND_DIR: .qa-marketplace-backend
+      GYMDROBE_TEST_MONGO_URI: mongodb://127.0.0.1:27018/gymdrobe_fixture_paired_android?replicaSet=rs0&directConnection=true
+    steps:
+      - name: Check out pinned storefront
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.QA_FRONTEND_SHA }}
+          persist-credentials: false
+      - name: Read QA harness from the dispatched revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: .qa-harness
+          sparse-checkout: |
+            tests/android-paired-publish-qa.mjs
+            tests/qa-android-driver.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Check out paired backend
+        uses: actions/checkout@v4
+        with:
+          repository: favas5291-coder/gym-drobe-backend
+          ref: ${{ env.GYMDROBE_MARKETPLACE_BACKEND_SHA }}
+          path: .qa-marketplace-backend
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install fixture and record exact source pair
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$QA_FRONTEND_SHA"
+          test "$(git -C "$GYMDROBE_MARKETPLACE_BACKEND_DIR" rev-parse HEAD)" = "$GYMDROBE_MARKETPLACE_BACKEND_SHA"
+          test "$(git -C .qa-harness rev-parse HEAD)" = "$GITHUB_SHA"
+          install -m 644 .qa-harness/tests/{android-paired-publish-qa,qa-android-driver}.mjs tests/
+          mkdir -p test-results/paired-android
+          jq -n --arg front "$QA_FRONTEND_SHA" --arg back "$GYMDROBE_MARKETPLACE_BACKEND_SHA" --arg harness "$GITHUB_SHA" --arg minutes "$QA_MINUTES" '{frontend:$front,backend:$back,harness:$harness,settingsMinutes:($minutes|tonumber),device:"Pixel 6 API 35 x86_64 emulator, Google Play Chrome"}' > test-results/paired-android/revisions.json
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+          npm ci --ignore-scripts
+          npm ci --prefix "$GYMDROBE_MARKETPLACE_BACKEND_DIR"
+          npm install --ignore-scripts --no-audit --no-fund --no-save --package-lock=false playwright@1.62.1
+      - name: Start disposable MongoDB replica set
+        run: |
+          set -euo pipefail
+          docker run --detach --name paired-android-db -p 127.0.0.1:27018:27017 mongo:8.0 --replSet rs0 --bind_ip_all
+          for attempt in $(seq 1 45); do
+            if docker exec paired-android-db mongosh --quiet --eval 'db.adminCommand({ping:1})' >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          docker exec paired-android-db mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:27017"}]})'
+          docker exec paired-android-db mongosh --quiet --eval 'for(let i=0;i<60;i++){if(db.hello().isWritablePrimary)quit(0);sleep(500)}quit(1)'
+      - name: Enable emulator acceleration
+        run: sudo chmod a+rw /dev/kvm
+      - name: Record supplier recovery and verify one publication
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: node tests/android-paired-publish-qa.mjs
+      - name: Upload segmented device recordings and transaction checks
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: paired-android-chrome-${{ inputs.minutes }}m
+          path: test-results/paired-android/
+          retention-days: 30
+      - name: Stop the disposable database
+        if: always()
+        run: docker rm -f paired-android-db || true
