@@ -294,7 +294,9 @@ async function visit(page, route, trial) {
   if (route === "product") {
     await page.waitForFunction(() => shoppingAudit.ready, null, { timeout });
     await page.locator(".main-photo").click({ timeout });
-    await page.waitForFunction(() => shoppingAudit.viewer, null, { timeout });
+    await page.waitForFunction(() => shoppingAudit.viewerPhoto, null, {
+      timeout,
+    });
   } else if (route === "typing") {
     const input = page.locator("input[data-storefront-search]");
     await page.waitForFunction(
