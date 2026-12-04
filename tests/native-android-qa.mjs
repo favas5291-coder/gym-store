@@ -41,7 +41,7 @@ try{
   adb("shell","am","start","-W","-n",pkg+"/.MainActivity");
   await stage("RESTORED");
   if(events[0].pid===events[1].pid)throw Error("Expected a new process");
-  fs.writeFileSync(out+"/result.json",JSON.stringify({platform:"Pixel 6 API35 native Android WebView",candidate:"921ad8010fe51436583e21dcf8125e7f41d23fe6",build:"QA-only marketplace-enabled Capacitor debug APK, bundled synthetic supplier fixture",uploads:1,events},null,2));
+  fs.writeFileSync(out+"/result.json",JSON.stringify({platform:"Pixel 6 API35 native Android WebView",candidate:"ce73cd4f8c3ac2b2f7bc9e76300e922ba472175e",build:"QA-only marketplace-enabled Capacitor debug APK, bundled synthetic supplier fixture",uploads:1,events},null,2));
 }finally{
   fs.writeFileSync(out+"/logcat.txt",adb("logcat","-d","-t","1300","-v","brief"));
   shot("last");

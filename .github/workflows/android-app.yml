@@ -38,6 +38,8 @@ jobs:
       - name: Compile native test APK
         working-directory: android
         run: ./gradlew --no-daemon assembleDebug
+      - name: Install the screen capture encoder
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - run: sudo chmod a+rw /dev/kvm
       - name: Save and recover one product draft after Android force-stop
         uses: reactivecircus/android-emulator-runner@v2
