@@ -12,7 +12,7 @@ final class ShortcutTests: XCTestCase {
         add(attachment)
     }
     func action(_ names: [String], in apps: [XCUIApplication]) -> XCUIElement? {
-        for app in apps {
+        for app in apps where app.state != .notRunning && app.state != .unknown {
             for name in names {
                 let predicate = NSPredicate(format: "label ==[c] %@ OR identifier ==[c] %@", name, name)
                 for element in app.descendants(matching: .any).matching(predicate).allElementsBoundByIndex where element.isHittable {
@@ -74,13 +74,32 @@ final class ShortcutTests: XCTestCase {
             try select(["More","More Options","Page Menu","More Menu","ToolbarMoreButton"], in: [safari])
         }
         try select(["Share","Share…","Share Page"], in: [safari])
-        capture("safari-share-sheet")
-        let containers = [safari, spring, sharing]
-        for _ in 0..<4 {
-            if action(["Add to Home Screen"], in: containers) != nil {break}
-            safari.swipeUp()
+        let containers = [safari, spring, sharing, XCUIApplication(bundleIdentifier:"com.apple.SharingViewService")]
+        // Loading the system controller on a cold simulator can take several
+        // seconds. Wait for its standard actions before operating the sheet.
+        for _ in 0..<45 {
+            if action(["Copy","Add to Bookmarks","Add to Home Screen"], in: containers) != nil {break}
+            Thread.sleep(forTimeInterval: 1)
         }
-        if action(["Add to Home Screen"], in: containers) == nil, let edit = action(["Edit Actions…","Edit Actions","More"], in: containers) {edit.tap()}
+        capture("safari-share-sheet")
+        if action(["Add to Home Screen"], in: containers) == nil {
+            // iOS 26 has two More buttons. The lower row contains webpage
+            // actions; the upper row selects applications to share with.
+            var choices: [XCUIElement] = []
+            for app in containers where app.state != .notRunning && app.state != .unknown {
+                choices += app.descendants(matching: .any).matching(NSPredicate(format:"label ==[c] %@", "More")).allElementsBoundByIndex.filter { $0.isHittable }
+            }
+            if let actionsMenu = choices.max(by: { $0.frame.midY < $1.frame.midY }) {
+                actionsMenu.tap()
+                Thread.sleep(forTimeInterval: 2)
+            }
+        }
+        capture("share-actions")
+        for _ in 0..<5 {
+            if action(["Add to Home Screen"], in: containers) != nil {break}
+            let start = safari.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.86))
+            start.press(forDuration:0.1, thenDragTo:safari.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.32)))
+        }
         try select(["Add to Home Screen"], in: containers)
         capture("shortcut-confirmation")
         try select(["Add"], in: containers)
