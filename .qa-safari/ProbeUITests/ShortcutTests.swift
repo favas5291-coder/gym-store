@@ -15,7 +15,7 @@ final class ShortcutTests: XCTestCase {
         for app in apps where app.state != .notRunning && app.state != .unknown {
             for name in names {
                 let predicate = NSPredicate(format: "label ==[c] %@ OR identifier ==[c] %@", name, name)
-                for element in app.descendants(matching: .any).matching(predicate).allElementsBoundByIndex where element.isHittable {
+                for element in app.descendants(matching: .any).matching(predicate).allElementsBoundByIndex where element.isHittable && element.isEnabled {
                     return element
                 }
             }
@@ -50,14 +50,19 @@ final class ShortcutTests: XCTestCase {
     }
     func launchIcon() {
         XCUIDevice.shared.press(.home)
-        let icon = spring.icons.matching(NSPredicate(format:"label CONTAINS[c] %@", "GymDrobe")).firstMatch
-        for _ in 0..<4 {
-            if icon.exists && icon.isHittable { break }
-            spring.swipeLeft()
+        let icons = spring.icons.matching(NSPredicate(format:"label CONTAINS[c] %@", "GymDrobe"))
+        for page in 0..<5 {
+            for _ in 0..<4 {
+                if let icon = icons.allElementsBoundByIndex.first(where: { $0.isHittable }) {
+                    capture("installed-home-screen-icon")
+                    icon.tap()
+                    return
+                }
+                Thread.sleep(forTimeInterval: 1)
+            }
+            if page < 4 {spring.swipeLeft()}
         }
-        XCTAssertTrue(icon.waitForExistence(timeout: 8), diagnostics())
-        capture("installed-home-screen-icon")
-        icon.tap()
+        XCTFail("Installed icon missing. " + diagnostics())
     }
     func testInstallAndSave() throws {
         continueAfterFailure = false
@@ -101,8 +106,24 @@ final class ShortcutTests: XCTestCase {
             start.press(forDuration:0.1, thenDragTo:safari.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.32)))
         }
         try select(["Add to Home Screen"], in: containers)
+        // Safari first draws a disabled Add button with an empty preview.
+        // Wait for SpringBoard to resolve the web clip title and manifest.
+        var addButton: XCUIElement?
+        for _ in 0..<70 {
+            let fields = safari.textFields.allElementsBoundByIndex.filter { $0.isHittable }
+            let titled = fields.contains { String(describing: $0.value ?? "").localizedCaseInsensitiveContains("GymDrobe") }
+            if titled || safari.staticTexts.matching(NSPredicate(format:"label CONTAINS[c] %@", "GymDrobe")).firstMatch.exists {
+                addButton = action(["Add"], in: containers)
+                if addButton != nil {break}
+            }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        if let mode = safari.switches.matching(NSPredicate(format:"label CONTAINS[c] %@", "Web App")).allElementsBoundByIndex.first(where: { $0.isHittable }),
+           mode.value as? String == "0" {mode.tap()}
         capture("shortcut-confirmation")
-        try select(["Add"], in: containers)
+        guard let add = addButton else {XCTFail("The named web clip never became ready. " + diagnostics());return}
+        add.tap()
+        XCTAssertTrue(add.waitForNonExistence(timeout:30), diagnostics())
         launchIcon()
         waitEvent("updated-with-saved-draft")
         capture("saved-draft-after-worker-upgrade")

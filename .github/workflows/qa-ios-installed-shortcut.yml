@@ -68,6 +68,17 @@ jobs:
       - name: Retain simulator evidence
         if: always()
         run: |
+          python3 - <<'PYCLIPS'
+          import json,os,pathlib,plistlib
+          data=pathlib.Path.home()/"Library/Developer/CoreSimulator/Devices"/os.environ["PHONE"]/"data"
+          clips=[]
+          for f in data.glob("**/*.webclip/Info.plist"):
+              try:
+                  row=plistlib.loads(f.read_bytes())
+                  clips.append({k:row.get(k) for k in ("Title","URL","FullScreen")})
+              except (ValueError,OSError): pass
+          pathlib.Path("evidence/webclips.json").write_text(json.dumps(clips,default=str))
+          PYCLIPS
           for step in install recovery; do
             if [ -d "$RUNNER_TEMP/$step.xcresult" ]; then
               xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$step.xcresult" --output-path "evidence/$step-screens" || true
