@@ -2,7 +2,6 @@ import "../styles/product-gallery-mobile.css";
 import { isNativeApp } from "../native/platform.js";
 import { ArrowRight } from "lucide-react";
 import {
-  useRef,
   useCallback,
   useEffect,
   useLayoutEffect,
