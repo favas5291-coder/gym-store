@@ -1,4 +1,4 @@
-import {execFileSync} from "node:child_process";
+import {execFileSync,spawn} from "node:child_process";
 import fs from "node:fs";
 import {setTimeout as delay} from "node:timers/promises";
 const out="test-results/native-android", pkg="com.gymdrobe.app", events=[];
@@ -28,9 +28,12 @@ async function stage(word) {
   }
   throw new Error("Timed out waiting for "+word);
 }
+let capture;
 try{
   adb("install","-r","android/app/build/outputs/apk/debug/app-debug.apk");
   adb("logcat","-c");
+  capture=spawn("adb",["shell","screenrecord","--size","540x1200","--bit-rate","2000000","/sdcard/native-recovery.mp4"],{stdio:"inherit"});
+  await delay(600);
   adb("shell","am","start","-W","-n",pkg+"/.MainActivity");
   await stage("SAVED");
   await delay(2500);
@@ -42,4 +45,8 @@ try{
 }finally{
   fs.writeFileSync(out+"/logcat.txt",adb("logcat","-d","-t","1300","-v","brief"));
   shot("last");
+  if(capture?.exitCode===null){
+    await delay(1600);const exit=new Promise(resolve=>capture.once("exit",resolve));adb("shell","pkill","-2","screenrecord");await exit;
+    adb("pull","/sdcard/native-recovery.mp4",out+"/add-product-recovery.mp4");
+  }
 }

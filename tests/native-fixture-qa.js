@@ -60,13 +60,20 @@
   async function run() {
     if(!["ios","android"].includes(window.Capacitor?.getPlatform?.()))throw Error("Expected native bridge");
     if(localStorage.getItem(key)==="saved"){
-      (await waitFor(()=>button("Resume draft"),"Resume draft button")).click();
+      const resume=await waitFor(()=>button("Resume draft"),"Resume draft button");
+      resume.scrollIntoView({block:"center"});await delay(1300);resume.click();
+      await waitFor(()=>field("Product name")?.value===expected,"restored name");
+      field("Product name").scrollIntoView({block:"center"});await delay(1200);
       await verify();
       status("RESTORED");
       return;
     }
-    fill(await waitFor(()=>field("Product name"),"Add Product form"),expected);
-    fill(field("Stock quantity"),"3");
+    const name=await waitFor(()=>field("Product name"),"Add Product form");
+    name.scrollIntoView({block:"center"});await delay(700);
+    fill(name,expected);await delay(1300);
+    field("Stock quantity").scrollIntoView({block:"center"});
+    fill(field("Stock quantity"),"3");await delay(1200);
+    field("Upload product photos").scrollIntoView({block:"center"});await delay(650);
     const blob=await (await hostFetch("/brand/gymdrobe-wordmark-green.png")).blob();
     const selection=new DataTransfer();
     selection.items.add(new File([blob],"fixture.png",{type:"image/png"}));
