@@ -33,7 +33,7 @@ import {
 } from "./StorefrontShared.jsx";
 
 import Modal from "./Modal.jsx";
-import ProductOptions from "./ProductOptions.jsx";
+import ProductOptions from "./QuickAddOptions.jsx";
 
 import useProductReviews from "../hooks/useProductReviews.js";
 

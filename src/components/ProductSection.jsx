@@ -611,6 +611,19 @@ export default function ProductSection({ storefrontCollection }) {
     return scoped;
   }, [query, storefrontCollection]);
 
+  // CSS hides this entire sidebar on phones. Avoid rendering its controls and
+  // computing facet counts until the shopper can see one of the filter panels.
+  const [desktopFilters, setDesktopFilters] = useState(
+    () => !window.matchMedia("(max-width: 760px)").matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 760px)");
+    const sync = () => setDesktopFilters(!media.matches);
+    media.addEventListener("change", sync);
+    sync();
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
   const [drawer, setDrawer] =
     useState(false);
 
@@ -621,13 +634,11 @@ export default function ProductSection({ storefrontCollection }) {
     [catalogue, storefrontCollection],
   );
 
-  const searchIndex = useMemo(() => indexForCatalogue(products), [products]);
-
   const searchData = useMemo(() => {
     const term = params.get("search") || "";
     if (!term || ["bestseller", "bestsellers", "new", "new arrivals", "trending", "featured", "top rated"].includes(normalizeCatalogText(term))) return null;
-    return searchCatalogue(searchIndex, term, { strict: params.get("literal") === "1" });
-  }, [searchIndex, params]);
+    return searchCatalogue(indexForCatalogue(products), term, { strict: params.get("literal") === "1" });
+  }, [products, params]);
 
   const result = useMemo(
     () => filterProducts(products, params, searchData),
@@ -1003,7 +1014,7 @@ export default function ProductSection({ storefrontCollection }) {
           onFocusCapture={ensureProducts} onPointerDownCapture={ensureProducts}
           aria-label="Product filters"
         >
-          <Filters {...filters} />
+          {desktopFilters && <Filters {...filters} />}
         </aside>
 
         <div
