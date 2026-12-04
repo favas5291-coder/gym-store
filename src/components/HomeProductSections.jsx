@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useCatalog } from "../context/CatalogContext.jsx";
 import { homeCollections } from "../utils/homeCollections.js";
 import { productDepartment } from "../utils/catalog.js";
+import { homeCategorySizes } from "../utils/responsiveProductImage.js";
 import { ProductImage } from "./StorefrontShared.jsx";
 import ProductRow from "./ProductRow.jsx";
 import "../styles/home-womens-gear.css";
@@ -33,7 +34,7 @@ function CategorySection({ title, products, gender, departments, id }) {
     <h2>{title}</h2>
     <div className="athletic-category-grid">
       {tiles.map(([category, { product, to }]) => <Link key={category} to={to}>
-        <div className="athletic-category-image"><ProductImage product={product} decorative homeGear={womensGear} sizes="(max-width: 700px) 50vw, 25vw" /></div>
+        <div className="athletic-category-image"><ProductImage product={product} decorative sizes={homeCategorySizes} /></div>
         <span>{(womensGear && categoryCaptions.get(category)) || category}</span>
       </Link>)}
     </div>

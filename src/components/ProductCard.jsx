@@ -5,6 +5,7 @@ import {
 
 import { Link } from "react-router-dom";
 import { Heart as HeartIcon } from "lucide-react";
+import { featuredProductSizes, productGridSizes } from "../utils/responsiveProductImage.js";
 import { PremiumButton, TextLink, IconButton } from "./PremiumControls.jsx";
 
 import {
@@ -120,9 +121,7 @@ export default function ProductCard({
     count,
   } = useProductReviews(item);
 
-  const photoSizes = featured
-    ? "(max-width: 700px) calc(50vw - 16px), (max-width: 1100px) 31vw, 19vw"
-    : "(max-width: 600px) 50vw, (max-width: 1100px) 33vw, 300px";
+  const photoSizes = featured ? featuredProductSizes : productGridSizes;
   const previewProduct = { ...item, selectedColor: initialQuickColor };
   const hasColourPhoto = item.colorImages?.some(row => row.color === initialQuickColor && row.images?.length);
   const colourDescription = hasColourPhoto || item.colors?.length === 1
@@ -153,14 +152,14 @@ export default function ProductCard({
           to={path} state={photoState}
           aria-label={`View ${item.name}`}
         >
-          {loadPhoto && <ProductImage product={previewProduct} homeGear={featured}
+          {loadPhoto && <ProductImage product={previewProduct}
             onLoad={rememberPhoto} eager={priority} fetchPriority={priority ? "high" : "auto"}
             sizes={photoSizes} />}
 
           {loadPhoto && alternateImage && previewAlternate && (
             <ProductImage
               className="alternate-photo"
-              homeGear={featured}
+
               sizes={photoSizes}
               product={{
                 ...item,

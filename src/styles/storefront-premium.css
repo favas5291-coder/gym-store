@@ -81,7 +81,7 @@
 #app .premium-storefront .gm-category-card { padding:0; min-height:0; background:transparent; border:0; border-radius:0; box-shadow:none; }
 #app .premium-storefront .gm-category-image { width:100%; height:auto; aspect-ratio:4/5; border:0; border-radius:2px; overflow:hidden; background:#f0f0eb; }
 #app .premium-storefront .gm-category-image img { width:100%; height:100%; object-fit:contain; transition:transform .35s; }
-#app .premium-storefront .gm-category-card:hover .gm-category-image img { transform:scale(1.025); }
+#app .premium-storefront .gm-category-card:hover .gm-category-image img { transform:none; }
 #app .premium-storefront .gm-category-copy { display:flex; justify-content:space-between; align-items:center; gap:10px; min-height:52px; padding:12px 0; text-align:left; background:none; }
 #app .premium-storefront .gm-category-copy h3 { font-size:12px; line-height:1.5; font-weight:500; color:var(--ink); margin:0; text-transform:capitalize; }
 #app .premium-storefront .gm-category-copy>span:not(.category-arrow),#app .premium-storefront .gm-category-copy>strong { display:none; }

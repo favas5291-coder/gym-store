@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { useCatalog } from "../context/CatalogContext.jsx";
 import { productDepartment } from "../utils/catalog.js";
 import { homeCollections } from "../utils/homeCollections.js";
-import { responsiveProductImage } from "../utils/responsiveProductImage.js";
+import { productPhotoAttributes } from "../utils/responsiveProductImage.js";
 import { productImageSources } from "../utils/productImages.js";
 import { priceDetails, productPath, ProductImage, resolveProductImage } from "./StorefrontShared.jsx";
 import "./HomeProductCarousel.css";
@@ -78,9 +78,10 @@ export default function HomeProductCarousel() {
     if (!prepared.current.has(source)) {
       const image = new Image();
       image.fetchPriority = "low";
-      image.sizes = photoSizes;
-      image.srcset = responsiveProductImage(source) || "";
-      image.src = source;
+      const attributes = productPhotoAttributes(source, photoSizes);
+      image.sizes = attributes.sizes || "";
+      image.srcset = attributes.srcSet || "";
+      image.src = attributes.src;
       prepared.current.set(source, image.decode().catch(() => {}));
     }
     return prepared.current.get(source);
