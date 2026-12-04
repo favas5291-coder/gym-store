@@ -750,7 +750,9 @@ export default function Navbar({
           </Link>
         </nav>
 
-        <Suspense fallback={null}><NavigationSearch storefront={storefront} webSearch={webSearch}
+        <Suspense fallback={storefront ? null : (
+          <div className="gn-search gn-form" aria-hidden="true" style={{ visibility: "hidden" }} />
+        )}><NavigationSearch storefront={storefront} webSearch={webSearch}
           placeholder={webSearch ? "Search GymDrobe" : storefront ? "Search T-shirts, gym bags and more." : undefined}
           onSubmit={performSearch}
           onDismiss={() => {
