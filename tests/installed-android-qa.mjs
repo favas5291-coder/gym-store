@@ -45,7 +45,7 @@ const labels = re => n => re.test(n.text) || re.test(n["content-desc"]);
 let browser;
 async function connect(){
   for(let n=0;n<25;n++){
-    try{browser=await chromium.connectOverCDP("http://127.0.0.1:9245",{timeout:2000});return;}catch(error){if(n===24)throw error;await delay(500);}
+    try{browser=await chromium.connectOverCDP("http://127.0.0.1:9245",{timeout:6000});return;}catch(error){if(n===24)throw error;await delay(500);}
   }
 }
 async function standalonePage() {
@@ -64,6 +64,7 @@ try {
   adb("shell","am","set-debug-app","--persistent",pkg);
   adb("shell","echo 'chrome --no-first-run --disable-fre --disable-default-browser-promo' > /data/local/tmp/chrome-command-line");
   adb("shell","am","start","-W","-a","android.intent.action.VIEW","-p",pkg,"-d",url+"/install");
+  await tap(labels(/^No thanks$/i),"dismiss Chrome notification onboarding",2);
   await connect();
   const page=browser.contexts()[0].pages()[0]||await browser.contexts()[0].newPage();
   await page.goto(url+"/install");
