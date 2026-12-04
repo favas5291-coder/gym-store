@@ -3,6 +3,41 @@ import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { STOREFRONT_COLLECTIONS } from "./src/utils/storefrontCollections.js";
 
+// A direct navigation can fetch its route chunk while the main app starts.
+function directShoppingRoutes(mode) {
+  return {
+    name: "preload-direct-shopping-route",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html, { bundle }) {
+        if (!bundle || ["ios", "android"].includes(mode)) return;
+        const pages = {};
+        for (const chunk of Object.values(bundle)) {
+          const page = chunk.facadeModuleId?.match(/\/src\/pages\/(Shop|ProductPage)\.jsx$/)?.[1];
+          if (!page) continue;
+          const modules = [chunk.fileName, ...chunk.imports].filter(file =>
+            !html.includes('"/' + file + '"'));
+          const styles = modules.flatMap(file => [...(bundle[file]?.viteMetadata?.importedCss || [])]);
+          pages[page] = [...new Set([...modules, ...styles])];
+        }
+        return [{ tag: "script", injectTo: "head-prepend", children: `(() => {
+          const path = location.pathname.replace(/\\/+$/, "");
+          const page = path === "/shop" ? "Shop" : path.startsWith("/product/") ? "ProductPage" : "";
+          for (const file of ${JSON.stringify(pages)}[page] || []) {
+            const link = document.createElement("link");
+            link.rel = file.endsWith(".css") ? "preload" : "modulepreload";
+            if (link.rel === "preload") link.as = "style";
+            link.crossOrigin = "anonymous";
+            link.href = "/" + file;
+            document.head.append(link);
+          }
+        })();` }];
+      },
+    },
+  };
+}
+
 function publicCatalogueStartup(env, mode) {
   const api = URL.parse(env.VITE_API_URL || "");
   const site = URL.parse(env.VITE_SITE_URL || "");
@@ -16,7 +51,7 @@ function publicCatalogueStartup(env, mode) {
       const url = api.href.replace(/\/+$/, "") + "/products";
       const tags = [{
         tag: "script",
-        injectTo: "head",
+        injectTo: "head-prepend",
         children: `(() => {
           const path = location.pathname.replace(/\\/+$/, "") || "/";
           if (!${JSON.stringify(paths)}.includes(path)) return;
@@ -89,7 +124,7 @@ export default defineConfig(({ mode }) => ({
           });
       },
     },
-  }, publicCatalogueStartup(loadEnv(mode, process.cwd()), mode)],
+  }, directShoppingRoutes(mode), publicCatalogueStartup(loadEnv(mode, process.cwd()), mode)],
   server: {
     allowedHosts: ["terminal.local"],
     port: 5173,

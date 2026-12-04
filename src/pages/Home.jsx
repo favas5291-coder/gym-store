@@ -6,22 +6,21 @@ import { isNativeApp } from "../native/platform.js";
 const HomeProductSections = lazy(() => import("../components/HomeProductSections.jsx"));
 
 export default function Home() {
-  const { ensureProducts, loaded } = useCatalog();
+  const { loaded } = useCatalog();
   const grid = useRef(null);
   const [nearProducts, setNearProducts] = useState(false);
   useEffect(() => {
     if (loaded) return;
-    if (!window.IntersectionObserver) { setNearProducts(true); ensureProducts(); return; }
+    if (!window.IntersectionObserver) { setNearProducts(true); return; }
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) {
         observer.disconnect();
         setNearProducts(true);
-        ensureProducts();
       }
     }, { rootMargin: "0px" });
     observer.observe(grid.current);
     return () => observer.disconnect();
-  }, [ensureProducts, loaded]);
+  }, [loaded]);
   const fallback = <section id="featured" className="gm-section catalog-status home-catalog-loading" role="status">Loading products…</section>;
   return <div className="cinematic-home">
     <HomeEditorial />

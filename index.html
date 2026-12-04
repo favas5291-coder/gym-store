@@ -285,7 +285,8 @@
         const shell = document.getElementById("home-boot-shell");
         const app = document.getElementById("app");
         const logo = screen.querySelector("img");
-        let opening = root.hasAttribute("data-opening-active");
+        const firstVisit = root.hasAttribute("data-opening-active");
+        let opening = firstVisit;
         let marked = false;
         let frame;
         app.inert = true;
@@ -329,7 +330,7 @@
               root.hasAttribute("data-home-style-error")) return;
           const tile = app.querySelector('a[data-home-lead][href="/shop?gender=Women"]');
           if (tile && tile.textContent.trim() && tile.getBoundingClientRect().width &&
-              (!opening || tile.dataset.homePhoto === "ready")) {
+              (!firstVisit || tile.dataset.homePhoto === "ready" || tile.dataset.homePhoto === "error")) {
             handoff();
           } else if (app.querySelector(".page-error")) {
             handoff();
@@ -369,6 +370,9 @@
           check();
         }, Math.max(0, 6000 - (performance.now() - Number(root.dataset.homeBoot))));
 
+        // The static links and search work before React loads. Show them as soon
+        // as their lead photo settles, including a failed photo on a poor connection.
+        if (opening) shell.querySelector("nav img").decode().then(uncover, uncover);
         if (opening) logo.decode().then(() => {
           if (!opening) return;
           document.addEventListener("visibilitychange", visible);

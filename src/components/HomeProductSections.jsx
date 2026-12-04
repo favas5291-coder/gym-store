@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useCatalog } from "../context/CatalogContext.jsx";
 import { homeCollections } from "../utils/homeCollections.js";
@@ -41,7 +41,21 @@ function CategorySection({ title, products, gender, departments, id }) {
 }
 
 export default function HomeProductSections() {
-  const { products, loading, error, refreshProducts } = useCatalog();
+  const { products: fullCatalogue, homeProducts, loaded, loading, error, ensureProducts, refreshProducts } = useCatalog();
+  const products = loaded ? fullCatalogue : homeProducts;
+  const categoriesStart = useRef(null);
+  useEffect(() => {
+    if (loaded || !homeProducts.length) return;
+    if (!window.IntersectionObserver) { ensureProducts(); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        ensureProducts();
+      }
+    });
+    observer.observe(categoriesStart.current);
+    return () => observer.disconnect();
+  }, [loaded, homeProducts, ensureProducts]);
   const { lead, available } = useMemo(() => homeCollections(products), [products]);
   // Keep the existing lead selection, then fill the desktop rail with distinct gear.
   const featuredProducts = useMemo(() => {
@@ -57,6 +71,7 @@ export default function HomeProductSections() {
       </section>;
   return <>
     {featured}
+    <div ref={categoriesStart} aria-hidden="true" />
     <CategorySection title="Women’s workout gear" products={available} gender="Women" id="categories" />
     <CategorySection title="Men’s workout gear" products={available} gender="Men" />
     <CategorySection title="Accessories & essentials" products={available} departments={["accessories", "hydration"]} />

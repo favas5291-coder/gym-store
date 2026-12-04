@@ -603,7 +603,7 @@ function Layout() {
 
       <main
         id="main-content"
-        className="gd-storefront"
+        className={currentPath.startsWith("/product/") ? "gd-storefront product-detail-main" : "gd-storefront"}
         tabIndex={-1}
       >
         <ErrorBoundary

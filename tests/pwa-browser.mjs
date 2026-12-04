@@ -241,7 +241,7 @@ try {
     await standalone.c.close();
   });
 
-  await check("downloaded campaign waits for decoding before the first tap", async () => {
+  await check("first visit exposes shopping while the app photo is still decoding", async () => {
     const home = await context({ serviceWorkers: "block" });
     try {
       await home.page.addInitScript(() => {
@@ -256,14 +256,13 @@ try {
       });
       await home.page.goto(origin, { waitUntil: "domcontentloaded" });
       const tile = home.page.locator('#app .department-tile[href="/shop?gender=Women"]');
-      await home.page.waitForFunction(() => {
-        const mark = performance.getEntriesByName("gymdrobe-logo-visible")[0];
-        const image = document.querySelector("#app .department-tile img");
-        return mark && performance.now() - mark.startTime >= 3100 && image?.complete && image.naturalWidth > 0;
-      });
-      assert.ok(await home.page.locator("#gymdrobe-opening").isVisible());
+      await home.page.locator("#gymdrobe-opening").waitFor({state: "detached"});
+      const shellInput = home.page.locator("[data-boot-search] input");
+      await shellInput.fill("black gym tee");
       await home.page.evaluate(() => window.releaseCampaignDecode());
-      await home.page.locator("#gymdrobe-opening").waitFor({ state: "detached", timeout: 1500 });
+      await home.page.locator("#home-boot-shell").waitFor({state: "detached"});
+      assert.equal(await home.page.locator("input[data-storefront-search]").inputValue(), "black gym tee");
+      await home.page.locator("input[data-storefront-search]").press("Escape");
       await tile.tap();
       await home.page.waitForURL("**/shop?gender=Women");
     } finally {
@@ -293,6 +292,44 @@ try {
       await page.waitForURL(url => url.pathname === "/shop" && url.searchParams.get("search") === "black gym tee");
     } finally {
       start();
+      await c.close();
+    }
+  });
+
+  await check("Home fetches past its preview on search intent and ranks the latest query", async () => {
+    const { c, page } = await context({ viewport: { width: 390, height: 960 }, serviceWorkers: "block" });
+    const products = Array.from({ length: 9 }, (_, i) => ({
+      id: String(i + 1).padStart(24, "0"),
+      name: i === 8 ? "Obsidian black gym tee" : "Training mat " + (i + 1),
+      price: i === 8 ? 599 : 399, stock: 3, colors: ["Black"], category: i === 8 ? "T-shirts" : "Mats",
+    }));
+    const requests = [];
+    let release;
+    const continuation = new Promise(resolve => { release = resolve; });
+    try {
+      await c.route("**/api/products?**", async route => {
+        const query = new URL(route.request().url()).searchParams;
+        requests.push(query.toString());
+        const more = Boolean(query.get("after"));
+        if (more) await continuation;
+        await route.fulfill({ json: { success: true,
+          products: more ? products.slice(8) : products.slice(0, 8), nextCursor: more ? null : products[7].id } });
+      });
+      await page.goto(origin);
+      await page.locator("#featured .gm-product-card").first().waitFor();
+      assert.deepEqual(requests, ["view=page&limit=8"]);
+      const search = page.locator("input[data-storefront-search]");
+      await search.fill("training mat");
+      await page.locator(".gs-product").first().waitFor();
+      await search.fill("black gym tee");
+      release();
+      const found = page.locator(".gs-product").filter({ hasText: "Obsidian black gym tee" });
+      await found.waitFor();
+      assert.match(await found.innerText(), /₹599/);
+      assert.equal(await page.locator(".gs-product").filter({ hasText: "Training mat" }).count(), 0);
+      assert.deepEqual(requests, ["view=page&limit=8", "view=page&limit=40&after=" + products[7].id]);
+    } finally {
+      release();
       await c.close();
     }
   });
