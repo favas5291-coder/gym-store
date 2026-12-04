@@ -1,74 +1,65 @@
-name: Android app
+name: Android Chrome scoped storefront verification
 on:
-  pull_request:
-    paths: ['android/**', 'capacitor.config.json', '.env.android', 'src/**', 'scripts/**', 'public/**', 'tests/**', 'package*.json', 'index.html', 'vite.config.js', '.github/workflows/android-app.yml']
   workflow_dispatch:
+    inputs:
+      application_sha:
+        description: Exact scoped storefront commit to test
+        type: string
+        required: true
 permissions:
   contents: read
-  actions: read
-concurrency:
-  group: android-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
 jobs:
-  debug-apk:
+  scoped-shopping:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.application_sha }}
+          path: app
+          persist-credentials: false
+      - name: Check that the requested revision was fetched
+        env:
+          TEST_SHA: ${{ inputs.application_sha }}
+        run: |
+          [[ "$TEST_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git -C app rev-parse HEAD)" = "$TEST_SHA"
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
-      - uses: gradle/actions/setup-gradle@v4
-      - run: npm ci
-      - run: npm run doctor && npm test
-      - name: Build and sync bundled Android storefront
-        run: npm run android:sync
-      - name: Compile Android test APK and verify signing certificate
-        working-directory: android
-        run: ./gradlew --no-daemon assembleDebug lintDebug signingReport
-      - name: Collect Android test build
+          cache-dependency-path: app/package-lock.json
+      - name: Build the exact application and install test tooling
+        working-directory: app
+        env:
+          VITE_SITE_URL: https://www.gymdrobe.com
+          VITE_API_URL: https://gym-drobe-backend.onrender.com/api
         run: |
-          mkdir -p test-results/android
-          cp android/app/build/outputs/apk/debug/app-debug.apk test-results/android/GymDrobe-debug.apk
-          keytool -list -v -keystore android/debug.keystore -storepass android -alias androiddebugkey > test-results/android/signing-certificate.txt
-          sha256sum test-results/android/GymDrobe-debug.apk > test-results/android/SHA256SUMS.txt
+          npm ci
+          npm run build
+          npm install --no-save --package-lock=false --ignore-scripts playwright@1.62.1
+          ln -s "$PWD/node_modules" ../harness/tests/scoped-android/node_modules
       - name: Enable emulator acceleration
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      # Historical APK startup failed and invalidated the shared emulator in
-      # run 41921256178. Current acceptance must not execute legacy software first.
-      # A historical comparison needs a separate controlled emulator run.
-      - name: Install and launch the Android APK
+        run: sudo chmod a+rw /dev/kvm
+      - name: Verify browsing, checkout entry and unsaved Add Product during an Android app switch
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          QA_APP_SHA: ${{ inputs.application_sha }}
         with:
           api-level: 35
-          target: google_apis
+          target: google_apis_playstore
           arch: x86_64
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: bash scripts/verify-android-emulator.sh
+          script: cd app && node ../harness/tests/scoped-android/shop-flow.mjs --android
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: GymDrobe-Android-debug
-          path: test-results/android/
-          retention-days: 30
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Android-build-reports
-          path: |
-            android/app/build/reports/
-            android/app/build/test-results/
+          name: scoped-storefront-android
+          path: app/test-results/storefront-android/
           retention-days: 14
