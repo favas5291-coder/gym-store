@@ -44,15 +44,12 @@ function publicCatalogueStartup(env, mode) {
   return {
     name: "public-catalogue-startup",
     apply: "build",
-    transformIndexHtml() {
+    transformIndexHtml(html) {
       if (["ios", "android"].includes(mode) || api?.protocol !== "https:" ||
           api.username || api.password || api.search || api.hash || !/\/api\/?$/.test(api.pathname)) return;
       const paths = ["/", "/shop", ...Object.keys(STOREFRONT_COLLECTIONS)];
       const url = api.href.replace(/\/+$/, "") + "/products";
-      const tags = [{
-        tag: "script",
-        injectTo: "head-prepend",
-        children: `(() => {
+      const startup = `<script>(() => {
           const path = location.pathname.replace(/\\/+$/, "") || "/";
           if (!${JSON.stringify(paths)}.includes(path)) return;
           const url = ${JSON.stringify(url)} + (path === "/" ? "?view=page&limit=8" : "");
@@ -66,12 +63,14 @@ function publicCatalogueStartup(env, mode) {
           }).finally(() => clearTimeout(timer));
           response.catch(() => {});
           window.__gymdrobeCatalogueRequest = { url, response, controller };
-        })();`,
-      }];
+        })();</script>`;
+      const tags = [];
       if (api.origin !== site?.origin) {
         tags.unshift({ tag: "link", attrs: { rel: "preconnect", href: api.origin, crossorigin: true }, injectTo: "head-prepend" });
       }
-      return tags;
+      // Start before the main stylesheet blocks the parser. On Home the lead
+      // image must already be queued before the catalogue competes for bandwidth.
+      return { html: html.replace("<!-- public-catalogue-startup -->", () => startup), tags };
     },
   };
 }

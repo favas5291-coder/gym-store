@@ -2,6 +2,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -648,6 +649,24 @@ export default function ProductSection({ storefrontCollection }) {
     ),
   );
 
+  const gridRef = useRef(null);
+  const [nearbyPhotos, setNearbyPhotos] = useState(() => new Set());
+  useEffect(() => {
+    if (!gridRef.current || !window.IntersectionObserver) return;
+    const observer = new IntersectionObserver(entries => {
+      const visible = entries.filter(entry => entry.isIntersecting);
+      if (!visible.length) return;
+      for (const { target } of visible) observer.unobserve(target);
+      setNearbyPhotos(previous => {
+        const next = new Set(previous);
+        for (const { target } of visible) next.add(target.dataset.productId);
+        return next;
+      });
+    }, { rootMargin: "200px 0px" });
+    for (const card of Array.from(gridRef.current.children).slice(2)) observer.observe(card);
+    return () => observer.disconnect();
+  }, [page, result, loading, loadError]);
+
   const startIndex = result.length
     ? (page - 1) * PAGE_SIZE + 1
     : 0;
@@ -1085,7 +1104,7 @@ export default function ProductSection({ storefrontCollection }) {
                   </span>
                 </div>
 
-                <div className="product-grid">
+                <div className="product-grid" ref={gridRef}>
                   {result
                     .slice(
                       (page - 1) * PAGE_SIZE,
@@ -1093,7 +1112,8 @@ export default function ProductSection({ storefrontCollection }) {
                     )
                     .map((product, index) => (
                       <ProductCard
-                        priority={index < 2}
+                        priority={index === 0}
+                        loadPhoto={index < 2 || !window.IntersectionObserver || nearbyPhotos.has(String(product.id || product._id))}
                         key={
                           product.id ||
                           product._id

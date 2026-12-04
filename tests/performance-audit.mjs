@@ -86,6 +86,13 @@ try {
     }
     if (process.env.PERFORMANCE_ASSERT === '1' && route === '/shop') {
       assert.equal(metrics.alternateImages, 0, 'Hidden alternate photos must not load without intent');
+      const last = page.locator(".product-grid .gm-product-card").last();
+      if (width === 390 && await last.evaluate(card => card.getBoundingClientRect().top > innerHeight + 200)) {
+        assert.equal(await last.locator(".gm-product-image img").count(), 0, "Distant catalogue photos wait for scrolling");
+        await last.scrollIntoViewIfNeeded();
+        await last.locator(".gm-product-image img").first().waitFor();
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      }
       if (width === 1440) {
         await page.locator('.gm-product-card').first().hover();
         await page.locator('.gm-product-card').first().locator('.alternate-photo').waitFor();

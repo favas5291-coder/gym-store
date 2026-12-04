@@ -138,7 +138,7 @@ export default function ProductCard({
       : initialQuickColor;
 
   return (
-    <article className="gm-product-card" onMouseEnter={warmAlternate} onFocus={warmAlternate}>
+    <article className="gm-product-card" data-product-id={item.id || item._id} onMouseEnter={warmAlternate} onFocus={warmAlternate}>
       <div className="gm-product-visual">
         <Link
           className="gm-product-image"

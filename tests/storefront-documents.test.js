@@ -206,3 +206,15 @@ test("no-script Shop includes canonical links for products outside curated colle
     assert.doesNotMatch(fallback, /hidden-slug|private-source-marker/);
   } finally { await fs.rm(directory, { recursive: true, force: true }); }
 });
+
+
+test("direct public documents omit Home's inline opening and preserve the application mount", async () => {
+  const source = await fs.readFile(new URL("../index.html", import.meta.url), "utf8");
+  const home = metadataHtml(source, { ...productMetadata(product, origin), homepage: true });
+  const detail = metadataHtml(source, productMetadata(product, origin));
+  assert.match(home, /id="gymdrobe-opening"/);
+  assert.match(home, /id="home-boot-template"/);
+  assert.doesNotMatch(detail, /gymdrobe-opening|home-boot-template|women-hoodie/);
+  assert.match(detail, /id="app"/);
+  assert.match(detail, /src="\/src\/main.js"/);
+});
