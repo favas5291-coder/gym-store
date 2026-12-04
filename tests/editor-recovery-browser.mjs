@@ -104,6 +104,21 @@ try {
       await page.goForward();
       await page.getByRole("button",{name:"Resume draft"}).click();
       assert.equal(await name.inputValue(),"Existing edited fixture");
+      const editedName = "Existing edited fixture";
+      const writes = [];
+      await context.route("**/api/products/" + product.id, route => {
+        if (route.request().method() !== "PUT") return route.fallback();
+        const update = route.request().postDataJSON();
+        writes.push(update);
+        Object.assign(product, update);
+        return route.fulfill({json: {success: true, product}});
+      });
+      await page.getByRole("button", {name: "Save changes", exact: true}).click();
+      await page.getByText("Product changes saved.", {exact: true}).waitFor();
+      assert.deepEqual(writes.map(update => update.name), [editedName]);
+      await page.waitForURL(url => !url.searchParams.has("editor"));
+      await page.locator(".ap-product").last().getByRole("heading", {name: editedName, exact: true}).waitFor();
+      await page.waitForFunction(y => Math.abs(window.scrollY - y) <= 2, listY);
       console.log("PASS",engine.name(),"existing edit survives reload; Back restores the list position and Forward recovers the same item");
 
       let shippingVersion = 1;

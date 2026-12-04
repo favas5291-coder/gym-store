@@ -1473,6 +1473,9 @@ function AdminProductsWorkspace({ token }) {
     useState(false);
 
   const location = useLocation();
+  const returningAfterSave = useRef(false);
+  const activeEntry = useRef(location.key);
+  activeEntry.current = location.key;
   const navigate = useNavigate();
   const requestedEditor = new URLSearchParams(location.search).get("editor");
   const [editorSlot, setEditorSlot] = useState(requestedEditor || "new");
@@ -1494,6 +1497,18 @@ function AdminProductsWorkspace({ token }) {
       setCreateUncertain(Boolean(saved.createUncertain));
     },
   });
+
+  useEffect(() => {
+    if (!returningAfterSave.current || requestedEditor || loading || optionsLoading || busy || draft) return;
+    // Restore after the editor has left the DOM and refreshed list rows exist.
+    // The router's initial scroll restoration can run before both commits.
+    const y = window.history.state?.gymdrobeScrollY;
+    const frame = requestAnimationFrame(() => {
+      returningAfterSave.current = false;
+      if (Number.isFinite(y)) window.scrollTo({top: y, behavior: "instant"});
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [requestedEditor, loading, optionsLoading, busy, draft]);
 
   function rememberEditor(id) {
     if (id === requestedEditor) return;
@@ -2056,9 +2071,12 @@ function AdminProductsWorkspace({ token }) {
         return;
       }
 
-      await recovery.clear().catch(() => {});
-      setEditor(product);
-      setCreateUncertain(false);
+      const returnToList = !creating && location.state?.fromProductList;
+      if (activeEntry.current === location.key) {
+        await recovery.clear().catch(() => {});
+        if (!returnToList && activeEntry.current === location.key) setEditor(product);
+        setCreateUncertain(false);
+      }
 
       setSuccess(
         creating
@@ -2066,8 +2084,13 @@ function AdminProductsWorkspace({ token }) {
           : "Product changes saved.",
       );
 
-      await loadProducts();
-      await loadOptions();
+      await Promise.all([loadProducts(), loadOptions()]);
+      if (mounted.current && returnToList && activeEntry.current === location.key) {
+        returningAfterSave.current = true;
+        setDraft(null);
+        baseline.current = null;
+        navigate(-1);
+      }
       await refreshStorefront();
     } catch (failure) {
       if (mounted.current) {
