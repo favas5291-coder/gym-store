@@ -41,7 +41,7 @@ function quoteFor(body, products) {
   const now = body.paymentMethod === "cod" ? 0 : cod ? Math.round(subtotal * 10) / 100 : finalTotal;
   const ready = /^[1-9]\d{5}$/.test(body.pincode || '');
   const validUntil = new Date(Date.now()+600000).toISOString();
-  return {previewOnly:true, purchaseEnabled:ready, inventoryReserved:false, shippingIsEstimate:!ready, reviewKey:'a'.repeat(64), items, kitSnapshots:[], method:body.deliveryMethod,
+  return {previewOnly:true, purchaseEnabled:ready, standardCodAvailable:ready && body.paymentMethod === "cod", inventoryReserved:false, shippingIsEstimate:!ready, reviewKey:'a'.repeat(64), items, kitSnapshots:[], method:body.deliveryMethod,
     pricing:{currency:'INR', subtotal, kitDiscount:0, couponDiscount:0, totalAfterCoupon:subtotal, shipping, finalTotal},
     payment:{method:body.paymentMethod, amountToPayNow:now, amountDue:Math.round((finalTotal-now)*100)/100, advancePercentage:cod?10:0},
     deliveryReview:{ready, validUntil, pincode:body.pincode, items:[]},

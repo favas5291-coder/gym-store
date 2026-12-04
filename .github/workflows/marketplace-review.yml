@@ -65,7 +65,9 @@ jobs:
           GYMDROBE_TEST_MONGO_URI: mongodb://127.0.0.1:27018/gymdrobe_fixture_marketplace_browser_ci?replicaSet=rs0&directConnection=true
           GYMDROBE_MARKETPLACE_BACKEND_DIR: .qa-marketplace-backend
           GYMDROBE_MARKETPLACE_BACKEND_SHA: e46dc5ef1cb8d0fc49a65df6033d2c946111ac33
-        run: node tests/marketplace-browser.mjs
+        run: |
+          node tests/marketplace-browser.mjs
+          node tests/paired-checkout-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

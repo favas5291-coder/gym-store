@@ -708,7 +708,7 @@ function Checkout({ auth, mode }) {
     review.canCheckout &&
     review.rows.length <= 50 &&
     Number.isSafeInteger(amounts?.paise) &&
-    (paymentMethod === "cod" ? amounts.due > 0 && kitQuote?.purchaseEnabled === true : amounts.paise >= 100) &&
+    (paymentMethod === "cod" ? amounts.due > 0 && kitQuote?.standardCodAvailable === true : amounts.paise >= 100) &&
     Number.isSafeInteger(
       Math.round(
         pricing?.finalTotal * 100,
@@ -2344,7 +2344,7 @@ function Checkout({ auth, mode }) {
             latestQuote.reviewKey !==
               kitQuote.reviewKey
           : latestQuote.payment?.amountToPayNow !== kitQuote?.payment?.amountToPayNow ||
-            (paymentMethod === "cod" && latestQuote.purchaseEnabled !== true) || latestQuote.deliveryReview
+            (paymentMethod === "cod" && latestQuote.standardCodAvailable !== true) || latestQuote.deliveryReview
               ?.ready !== true ||
             JSON.stringify(
               latestQuote.pricing,
