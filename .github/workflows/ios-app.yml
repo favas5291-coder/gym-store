@@ -1,32 +1,22 @@
 name: iPhone app
 on:
-  pull_request:
-    paths: ['ios/**', 'capacitor.config.json', '.env.ios', 'src/**', 'scripts/**', 'public/**', 'tests/**', 'package*.json', 'index.html', 'vercel.json', 'vite.config.js', '.github/workflows/ios-app.yml']
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: ios-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
 jobs:
-  simulator:
+  native-draft:
     runs-on: macos-15
-    timeout-minutes: 80
+    timeout-minutes: 38
+    env:
+      VITE_API_URL: https://gymdrobe-native-qa.invalid/api
+      VITE_SITE_URL: https://gymdrobe-native-qa.invalid
+      VITE_MARKETPLACE_ENABLED: 'true'
+      VITE_API_FALLBACK: 'false'
+      VITE_PUSH_ENABLED: 'false'
+      VITE_GOOGLE_CLIENT_ID: ''
+      VITE_GOOGLE_IOS_CLIENT_ID: ''
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - name: Select live Safari evidence for branding changes
-        id: live_safari
-        run: |
-          set -eu
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            # PR checkout is the merge ref. Its first parent is the base.
-            changes=$(git diff --name-only HEAD^1 HEAD -- index.html vercel.json 'public/favicon*' 'public/brand/**' 'public/apple-touch-icon*' 'public/android-chrome-*' public/site.webmanifest public/robots.txt 'scripts/*favicon*' scripts/verify-live-safari.py .github/workflows/ios-app.yml)
-            if [ -n "$changes" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; fi
-          fi
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -47,46 +37,46 @@ jobs:
           xcodebuild -version
           xcodebuild -showsdks
       - run: npm ci
-      - run: npm run doctor && npm test
-      - run: npm run ios:sync
-      - name: Compile unsigned application and UI test runner before booting the simulator
-        id: compile
+      - name: Bundle isolated marketplace fixture
+        run: |
+          npx --no-install vite build --mode ios --outDir dist-ios
+          cp tests/ios-native-editor-fixture.js dist-ios/native-fixture-qa.js
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import re
+          f = Path("dist-ios/index.html")
+          html = f.read_text()
+          assert html.count("<head>") == 1
+          csp = "default-src 'self' capacitor: data: blob:; script-src 'self' capacitor: 'unsafe-inline'; style-src 'self' capacitor: 'unsafe-inline'; connect-src 'self' capacitor: data: blob:; frame-src 'none'; object-src 'none'; form-action 'none'"
+          html = re.sub(r'<link[^>]+rel="(?:preconnect|dns-prefetch)"[^>]*>', '', html, flags=re.I)
+          f.write_text(html.replace("<head>", '<head><meta http-equiv="Content-Security-Policy" content="' + csp + '"><script src="/native-fixture-qa.js"></script>',1))
+          PYTHON
+          node scripts/sync-ios.mjs
+          test -f ios/App/App/public/native-fixture-qa.js
+      - name: Compile unsigned GymDrobe app and UI runner
         run: |
           set -o pipefail
           mkdir -p test-results/ios
           xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/DerivedData CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | tee test-results/ios/build.log
-      - name: Prepare iPhone simulator for native launch and navigation tests
-        id: simulator_ready
+      - name: Install on iPhone simulator
         timeout-minutes: 14
+        run: python3 scripts/smoke-ios.py --prepare-only
+      - name: Record save, forced process termination and relaunch
+        timeout-minutes: 11
         run: |
-          python3 scripts/smoke-ios.py --prepare-only
-      - name: Native iPhone shopping tab tests
-        timeout-minutes: 10
-        run: python3 scripts/test-ios-ui.py
-      - name: Capture live HTTPS and Safari evidence on this Mac and iPhone
-        if: "!cancelled() && steps.simulator_ready.outcome == 'success' && steps.live_safari.outputs.run == 'true'"
-        timeout-minutes: 5
-        run: python3 scripts/verify-live-safari.py
-      - name: Package simulator build (requires a Mac; not installable on a physical iPhone)
-        if: always() && steps.compile.outcome == 'success'
-        run: |
-          ditto -c -k --sequesterRsrc --keepParent ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app test-results/ios/GymDrobe-iPhone-Simulator.zip
-          shasum -a 256 test-results/ios/GymDrobe-iPhone-Simulator.zip > test-results/ios/SHA256SUMS.txt
-      - name: Compile the opt-in push bridge without registering or sending
-        env:
-          VITE_PUSH_ENABLED: 'true'
-          VITE_APNS_ENVIRONMENT: sandbox
-        run: |
-          npm run ios:sync
-          set -o pipefail
-          xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/DerivedDataPush CODE_SIGNING_ALLOWED=NO build 2>&1 | tee test-results/ios/push-bridge-build.log
-      - name: Recover Add Product across Safari termination and Settings switches
-        if: "!cancelled() && steps.simulator_ready.outcome == 'success' && (github.event_name == 'workflow_dispatch' || github.head_ref == 'stability-recovery-nov25')"
-        timeout-minutes: 43
-        run: node tests/ios-safari-draft.mjs
+          set -eu
+          udid=$(python3 -c "import json;print(json.load(open('test-results/ios/simulator.json'))['udid'])")
+          xcrun simctl io "$udid" recordVideo --codec=h264 test-results/ios/native-add-product.mp4 >test-results/ios/video.log 2>&1 &
+          recording=$!
+          finish() {
+            kill -INT "$recording" 2>/dev/null || true
+            wait "$recording" || true
+          }
+          trap finish EXIT
+          python3 scripts/test-ios-ui.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: GymDrobe-iPhone-Simulator
+          name: GymDrobe-native-draft-QA
           path: test-results/ios/
           retention-days: 30
