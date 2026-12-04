@@ -14,9 +14,22 @@ const adb = (...args) => execFileSync("adb", args, {encoding:"utf8", timeout:220
 const shot = name => fs.writeFileSync(out+"/"+name+".png",execFileSync("adb",["exec-out","screencap","-p"],{maxBuffer:16000000}));
 const types = {"":"text/html",".txt":"text/plain",".js":"application/javascript",".css":"text/css",".html":"text/html",".png":"image/png",".json":"application/json",".svg":"image/svg+xml",".webmanifest":"application/manifest+json",".woff2":"font/woff2",".webp":"image/webp"};
 let updatedWorker=false;
+const stages=[];
+const driver=fs.readFileSync("tests/installed-android-driver.js","utf8");
 const fixture = await startSupplierFixture(port, (req,res) => {
   const pathname = new URL(req.url,"http://localhost").pathname;
   if (pathname.startsWith("/api/")) return false;
+  if(pathname === "/__installed_event" && req.method === "POST"){
+    let data=""; req.on("data",chunk=>data+=chunk); req.on("end",()=>{
+      const event=JSON.parse(data); stages.push(event); console.log("Installed app",event);
+      fs.writeFileSync(out+"/events.json",JSON.stringify(stages,null,2));
+      if(event.stage === "saved")updatedWorker=true;
+      res.writeHead(200,{"Cache-Control":"no-store"}); res.end("ok");
+    }); return true;
+  }
+  if (pathname==="/__installed_driver.js") {
+    res.setHeader("Content-Type","application/javascript"); res.end(driver); return true;
+  }
   if (updatedWorker && pathname==="/sw.js") {
     res.setHeader("Content-Type","application/javascript");
     res.setHeader("Cache-Control","no-store");
@@ -28,7 +41,10 @@ const fixture = await startSupplierFixture(port, (req,res) => {
   if (!file.startsWith(dist+"/") || !fs.existsSync(file) || !fs.statSync(file).isFile()) file = path.join(dist,"index.html");
   res.setHeader("Content-Type",types[path.extname(file)]||"application/octet-stream");
   res.setHeader("Cache-Control","no-cache");
-  fs.createReadStream(file).pipe(res); return true;
+  if(["",".html"].includes(path.extname(file))){
+    res.end(fs.readFileSync(file,"utf8").replace("</body>",'<script type="module" src="/__installed_driver.js"></script></body>'));
+  }else fs.createReadStream(file).pipe(res);
+  return true;
 });
 const production = process.env.PWA_INSTALL_TARGET === "production";
 const url=production ? "https://www.gymdrobe.com" : fixture.url;
@@ -46,6 +62,11 @@ async function ui(){
 async function tap(match, label, tries=4) {
   for(let i=0;i<tries;i++){
     const nodes=await ui();
+    const frozenLauncher=nodes.find(n => n.text?.includes("Launcher isn't responding"));
+    if(frozenLauncher){
+      const close=nodes.find(n=>n.text==="Close app");
+      if(close){const [x,y,r,b]=close.bounds.match(/\d+/g).map(Number);adb("shell","input","tap",String((x+r)>>1),String((y+b)>>1));await delay(1500);continue;}
+    }
     const n=nodes.find(match);
     if(n){const [left,top,right,bottom]=n.bounds.match(/\d+/g).map(Number);adb("shell","input","tap",String(Math.round((left+right)/2)),String(Math.round((top+bottom)/2)));console.log("Tapped",label,n.text,n["content-desc"]);await delay(800);return true;}
     await delay(550);
@@ -118,36 +139,20 @@ try {
     assert.ok(webapk, "No GymDrobe shortcut or WebAPK after waiting for installation");
     adb("shell","am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-p",webapk.slice(8));
   }
-  let app=await standalonePage();
-  shot("04-standalone");
   if (production) {
+    await standalonePage();
+    shot("04-standalone");
     fs.writeFileSync(out+"/result.json",JSON.stringify({success:true,origin:url,chrome:browser.version(),standalone:true,homeIcon:found},null,2));
   } else {
-  await app.evaluate(()=>localStorage.setItem("gymdrobe-auth-token","fixture-install-user"));
-  await app.evaluate(()=>setTimeout(()=>location.assign("/supplier/new"),20));
-  app=await standalonePage("/supplier/new");
-  const name=app.getByLabel("Product name",{exact:true});
-  await name.fill("Black training tee installed PWA test");
-  await app.getByLabel("Upload product photos").setInputFiles({name:"fixture.png",mimeType:"image/png",buffer:fs.readFileSync("public/brand/gymdrobe-wordmark-green.png")});
-  await app.getByAltText("Product photo 1",{exact:true}).waitFor();
-  await app.getByText("Draft saved on this device.",{exact:true}).waitFor();
-  await app.evaluate(()=>setTimeout(()=>location.assign("/install"),20));
-  app=await standalonePage("/install");
-  await app.getByRole("heading",{name:"Your next workout. One tap away."}).waitFor();
-  updatedWorker=true;
-  await app.evaluate(async()=>{await (await navigator.serviceWorker.getRegistration()).update();});
-  await app.waitForFunction(async()=>Boolean((await navigator.serviceWorker.getRegistration()).waiting));
-  await app.getByRole("button",{name:"Update GymDrobe"}).click();
-  await app.waitForFunction(async()=>(await caches.keys()).some(key=>key.endsWith("-android-update-test")));
-  await app.evaluate(()=>setTimeout(()=>location.assign("/supplier/new"),20));
-  app=await standalonePage("/supplier/new");
-  await app.getByRole("button",{name:"Resume draft"}).click();
-  assert.equal(await name.inputValue(),"Black training tee installed PWA test");
-  assert.equal(await app.locator(".mp-gallery figure").count(),1);
-  assert.ok(await app.evaluate(()=>matchMedia("(display-mode: standalone)").matches));
-  assert.equal(fixture.uploadCount(),1);
-  fs.writeFileSync(out+"/result.json",JSON.stringify({success:true,chrome:browser.version(),standalone:true,uploaded:1,test:"Confirmed Home icon, standalone display, saved draft recovered after explicit service-worker update"},null,2));
-  shot("05-recovered");
+    const deadline=Date.now()+145000;
+    while(Date.now()<deadline && !stages.some(event=>["restored","failed"].includes(event.stage)))await delay(250);
+    const failed=stages.find(event=>event.stage==="failed");
+    assert.ok(!failed,failed?.detail);
+    assert.deepEqual(stages.map(event=>event.stage),["launched","saved","update-button","updated","restored"]);
+    assert.ok(stages.every(event=>event.standalone));
+    assert.equal(fixture.uploadCount(),1);
+    fs.writeFileSync(out+"/result.json",JSON.stringify({success:true,chrome:browser.version(),standalone:true,uploaded:1,homeIcon:found,events:stages},null,2));
+    shot("05-recovered");
   }
 }catch(error){
   console.error("Install probe failed",error);
