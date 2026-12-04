@@ -58,6 +58,20 @@ jobs:
           set -o pipefail
           mkdir -p test-results/ios
           xcodebuild -quiet -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/DerivedData CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | tee test-results/ios/build.log
+      - name: Attach a simulator-local identity for native Keychain storage
+        run: |
+          python3 - <<'PYTHON'
+          import plistlib
+          with open('test-results/ios/simulator-identity.plist', 'wb') as output:
+              app_id = 'GYMDROBEQA.com.gymdrobe.app'
+              plistlib.dump({'application-identifier': app_id,
+                             'keychain-access-groups': [app_id],
+                             'com.apple.developer.team-identifier': 'GYMDROBEQA',
+                             'get-task-allow': True}, output)
+          PYTHON
+          app=ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app
+          codesign -fs - --entitlements test-results/ios/simulator-identity.plist --generate-entitlement-der "$app"
+          codesign --verify "$app"
       - name: Install on iPhone simulator
         timeout-minutes: 14
         run: python3 scripts/smoke-ios.py --prepare-only

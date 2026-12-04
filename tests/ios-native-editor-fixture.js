@@ -1,6 +1,7 @@
 // Injected only into disposable simulator/emulator QA bundles, before the app.
 (() => {
   const media = "507f1f77bcf86cd799439012", account = "507f1f77bcf86cd799439011";
+  const calls = [];
   const hostFetch = window.fetch.bind(window), key = "gym-native-test-phase";
   window.fetch = async (resource, options) => {
     const url = new URL(typeof resource === "string" ? resource : resource.url || resource, location.href);
@@ -8,6 +9,7 @@
       if(url.origin !== location.origin) throw new Error("QA blocked external request");
       return hostFetch(resource, options);
     }
+    calls.push(url.pathname);
     let body = {};
     const method = options?.method || resource?.method || "GET";
     switch (url.pathname) {
@@ -16,8 +18,10 @@
       case "/api/marketplace/me": body = { account:{id:account,status:"active",business:{displayName:"Fixture supplier",brands:["Fixture"],categories:["Clothing"]}} }; break;
       case "/api/marketplace/media":
         if (method === "POST") {
+          const input=JSON.parse(options.body);
+          if(!input.base64 || !input.mime.startsWith("image/"))throw Error("Expected compressed photo bytes");
           localStorage.setItem("native-qa-uploads", String(1 + Number(localStorage.getItem("native-qa-uploads") || 0)));
-          body = { media:{id:media,url:"/api/marketplace/media/"+media,preview:"/brand/gymdrobe-wordmark-green.png"} };
+          body = { media:{id:media,url:"/api/marketplace/media/"+media,preview:"data:"+input.mime+";base64,"+input.base64} };
         } break;
       case "/api/products": body = {products:[],total:0}; break;
     }
@@ -55,9 +59,18 @@
     const photo=await waitFor(()=>document.querySelector('img[alt="Product photo 1"]'),"one photo");
     if(document.querySelectorAll(".mp-gallery figure").length!==1 || localStorage.getItem("native-qa-uploads")!=="1")throw Error("Expected one gallery entry and one upload");
     photo.scrollIntoView({block:"center"});
+    await waitFor(()=>photo.complete && photo.naturalWidth>0,"decoded gallery photo");
   }
   async function run() {
     if(window.Capacitor?.getPlatform?.() !== "ios")throw Error("Expected iOS Capacitor bridge");
+    try {
+      await waitFor(()=>window.Capacitor.isPluginAvailable("GymDrobeSecureSession"),"native session plugin");
+      const current=await window.Capacitor.nativePromise("GymDrobeSecureSession","read",{});
+      if(!current?.token && localStorage.getItem(key)!=="saved"){
+        await window.Capacitor.nativePromise("GymDrobeSecureSession","write",{token:"fixture-native-user"});
+        window.dispatchEvent(new Event("focus"));
+      } else if(!current?.token)throw Error("No native token after process termination");
+    } catch(error){throw Error("Native session: "+(error.code||error.message));}
     if(localStorage.getItem(key)==="saved"){
       (await waitFor(()=>button("Resume draft"),"Resume draft button")).click();
       await verify();
@@ -76,5 +89,5 @@
     localStorage.setItem(key,"saved");
     status("SAVED");
   }
-  addEventListener("load",()=>run().catch(error=>status("FAILED",error.message)),{once:true});
+  addEventListener("load",()=>run().catch(error=>status("FAILED",error.message+" | "+calls.join(","))),{once:true});
 })();
