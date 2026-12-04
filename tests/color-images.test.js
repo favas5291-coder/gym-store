@@ -8,6 +8,7 @@ import * as images from "../src/utils/productImages.js";
 import * as cart from "../src/utils/cartUtils.js";
 import * as purchase from "../src/utils/productPurchase.js";
 import * as pricing from "../src/utils/productPricing.js";
+import { productGridSizes, featuredProductSizes } from "../src/utils/responsiveProductImage.js";
 import * as information from "../src/utils/productInformation.js";
 
 import {
@@ -124,7 +125,8 @@ async function compiled(
   return module.exports;
 }
 
-function hooks() {
+function hooks(search = "") {
+  const location = { pathname: "/product/" + id, search: search ? "?" + search : "", hash: "", state: null };
   const states = [];
   const refs = [];
   const effects = [];
@@ -133,7 +135,18 @@ function hooks() {
   let ri = 0;
   let ei = 0;
 
-  return {
+  const state = {
+    window: {...common.window, location},
+    useLocation: () => location,
+    useSearchParams: () => [
+      new URLSearchParams(location.search),
+      (value, options = {}) => {
+        const current = new URLSearchParams(location.search);
+        const params = new URLSearchParams(typeof value === "function" ? value(current) : value);
+        location.search = params.size ? "?" + params.toString() : "";
+        location.state = options.state ?? null;
+      },
+    ],
     reset() {
       si = 0;
       ri = 0;
@@ -202,6 +215,7 @@ function hooks() {
       }
     },
   };
+  return {...state, useLayoutEffect: state.useEffect};
 }
 
 const publicRoute = { lookup() {}, readError() {}, load() {}, direct: false };
@@ -211,6 +225,8 @@ const common = {
   ...cart,
   ...purchase,
   ...pricing,
+  productGridSizes,
+  featuredProductSizes,
   ...information,
 
   h,
@@ -866,7 +882,7 @@ test(
 test(
   "a refreshed colour URL restores the gallery and does not silently select an unavailable size",
   async () => {
-    const state = hooks();
+    const state = hooks("colour=Blue");
     const product = fixture();
 
     const module = await compiled(
@@ -875,11 +891,6 @@ test(
       {
         ...common,
         ...state,
-
-        useSearchParams: () => [
-          new URLSearchParams("colour=Blue"),
-          () => {},
-        ],
 
         useShoppingTools: () => ({
           compared: [],
