@@ -204,7 +204,9 @@ function hooks() {
   };
 }
 
+const publicRoute = { lookup() {}, readError() {}, load() {}, direct: false };
 const common = {
+  useCatalog: () => ({ publicRoute }),
   ...images,
   ...cart,
   ...purchase,
@@ -302,6 +304,7 @@ async function optionsHarness(
       }),
 
       useCatalog: () => ({
+        publicRoute,
         products: [product],
         catalogReady: true,
         getLatestProducts: () => [product],

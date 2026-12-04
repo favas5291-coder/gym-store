@@ -58,6 +58,7 @@ export default function ProductCard({
   const [quickColor, setQuickColor] =
     useState(null);
 
+  const [loadedPhoto, setLoadedPhoto] = useState(null);
   const [quick, setQuick] =
     useState(false);
 
@@ -130,7 +131,14 @@ export default function ProductCard({
   const alternateImage =
     productImageSources(previewProduct)[1] || null;
 
-  const path = productPath(item.id);
+  const selectedSource = productImageSources(previewProduct)[0];
+  const path = productPath(item.id) + (cardColor ? "?colour=" + encodeURIComponent(cardColor) : "");
+  const photoState = loadedPhoto?.source === selectedSource ? {gymdrobeCardPhoto: loadedPhoto} : undefined;
+  const rememberPhoto = event => {
+    const currentSrc = event.currentTarget.currentSrc || event.currentTarget.src;
+    setLoadedPhoto(previous => previous?.source === selectedSource && previous.currentSrc === currentSrc
+      ? previous : {id: String(item.id), source: selectedSource, currentSrc});
+  };
 
   const quickSelectedColor =
     quickColor?.id === item.id
@@ -138,15 +146,15 @@ export default function ProductCard({
       : initialQuickColor;
 
   return (
-    <article className="gm-product-card" onMouseEnter={warmAlternate} onFocus={warmAlternate}>
+    <article className="gm-product-card" data-product-id={item.id ?? item._id} onMouseEnter={warmAlternate} onFocus={warmAlternate}>
       <div className="gm-product-visual">
         <Link
           className="gm-product-image"
-          to={path}
+          to={path} state={photoState}
           aria-label={`View ${item.name}`}
         >
           {loadPhoto && <ProductImage product={previewProduct} homeGear={featured}
-            eager={priority} fetchPriority={priority ? "high" : "auto"}
+            onLoad={rememberPhoto} eager={priority} fetchPriority={priority ? "high" : "auto"}
             sizes={photoSizes} />}
 
           {loadPhoto && alternateImage && previewAlternate && (
@@ -208,7 +216,7 @@ export default function ProductCard({
 
 
         <Link
-          to={path}
+          to={path} state={photoState}
           className="gm-product-info-link"
           title={featured ? item.name : undefined}
         >

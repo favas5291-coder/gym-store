@@ -10,11 +10,20 @@
 
     <meta name="theme-color" content="#0F3D3A" />
 
+    <!-- home-only:start -->
     <script>
       (() => {
         if (location.pathname !== "/" || location.hash || ["android", "ios"].includes("%MODE%") ||
             window.Capacitor?.isNativePlatform?.()) return;
         document.documentElement.dataset.homeBoot = String(performance.now());
+        const lead = document.createElement("link");
+        lead.rel = "preload";
+        lead.as = "image";
+        lead.fetchPriority = "high";
+        lead.imageSrcset = "/media/campaign/women-hoodie-432.webp?v=3 432w, /media/campaign/women-hoodie-736.webp?v=3 736w";
+        lead.imageSizes = "(max-width: 700px) calc(100vw - 26px), (max-width: 1466px) calc((100vw - 34px) / 2), 716px";
+        lead.href = "/media/campaign/women-hoodie-736.webp?v=3";
+        document.head.append(lead);
         try {
           const seen = "gymdrobe.web-opening.seen.v1";
           if (!localStorage.getItem(seen)) {
@@ -74,6 +83,8 @@
       }
       @media (min-width: 701px) { #home-boot-shell nav { grid-template-columns: repeat(2,minmax(0,1fr)); } }
     </style>
+    <!-- home-only:end -->
+    <!-- public-catalogue-startup -->
     <meta
       name="description"
       content="Shop gym clothing, workout apparel and fitness accessories at GymDrobe. Find the right gear for every workout. Explore GymDrobe online."
@@ -244,11 +255,12 @@
   </head>
 
   <body>
+    <!-- home-only:start -->
     <div id="gymdrobe-opening" aria-hidden="true"><div><img src="/brand/gymdrobe-wordmark-cream.png" alt="" width="720" height="134" /></div></div>
     <template id="home-boot-template">
       <div id="home-boot-shell">
         <header>
-          <img src="/brand/gymdrobe-wordmark-green.png" alt="GymDrobe" width="720" height="134" />
+          <img srcset="/brand/gymdrobe-wordmark-green.webp 1x" src="/brand/gymdrobe-wordmark-green.png" alt="GymDrobe" width="720" height="134" />
           <form data-boot-search role="search" action="/shop" method="get">
             <input type="search" name="search" aria-label="Search products" placeholder="Search GymDrobe" enterkeyhint="search" autocomplete="off" />
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
@@ -261,7 +273,9 @@
         </nav>
       </div>
     </template>
+    <!-- home-only:end -->
     <div id="app"></div>
+    <!-- home-only:start -->
     <script>
       (() => {
         const root = document.documentElement;
@@ -277,12 +291,8 @@
         const shell = document.getElementById("home-boot-shell");
         const app = document.getElementById("app");
         const logo = screen.querySelector("img");
-        let opening = root.hasAttribute("data-opening-active");
-        let minimumMet = !opening;
-        let expired = false;
-        let minimumTimer;
-        let visibleSince;
-        let minimumLeft = 3000;
+        const firstVisit = root.hasAttribute("data-opening-active");
+        let opening = firstVisit;
         let marked = false;
         let frame;
         app.inert = true;
@@ -304,7 +314,6 @@
           const focused = document.activeElement === search;
           uncover();
           observer.disconnect();
-          clearTimeout(minimumTimer);
           clearTimeout(deadlineTimer);
           cancelAnimationFrame(frame);
           window.removeEventListener("pagehide", leave);
@@ -323,11 +332,11 @@
 
         function check() {
           if (location.pathname !== "/" || location.hash) return handoff();
-          if ((!minimumMet && !expired) || root.hasAttribute("data-style-pending") ||
+          if (root.hasAttribute("data-style-pending") ||
               root.hasAttribute("data-home-style-error")) return;
           const tile = app.querySelector('a[data-home-lead][href="/shop?gender=Women"]');
           if (tile && tile.textContent.trim() && tile.getBoundingClientRect().width &&
-              (!opening || tile.dataset.homePhoto === "ready")) {
+              (!firstVisit || tile.dataset.homePhoto === "ready" || tile.dataset.homePhoto === "error")) {
             handoff();
           } else if (app.querySelector(".page-error")) {
             handoff();
@@ -336,33 +345,21 @@
 
         function leave() {
           // A restored history entry should resume shopping, even if the intro was interrupted.
-          minimumMet = true;
           uncover();
           check();
         }
 
         function visible() {
           cancelAnimationFrame(frame);
-          if (!opening || minimumMet) return;
-          if (document.hidden) {
-            if (visibleSince !== undefined) {
-              minimumLeft = Math.max(0, minimumLeft - (performance.now() - visibleSince));
-              visibleSince = undefined;
-              clearTimeout(minimumTimer);
-            }
-            return;
-          }
-          if (visibleSince !== undefined) return;
+          if (!opening || marked || document.hidden) return;
           // The second frame follows a paint opportunity for the decoded inline wordmark.
           frame = requestAnimationFrame(() => {
             frame = requestAnimationFrame(() => {
               if (document.hidden || !opening) return;
-              visibleSince = performance.now();
               if (!marked) {
                 marked = true;
                 performance.mark("gymdrobe-logo-visible");
               }
-              minimumTimer = setTimeout(() => { minimumMet = true; check(); }, minimumLeft);
             });
           });
         }
@@ -374,12 +371,14 @@
         window.addEventListener("popstate", check);
         // Keep this independent of logo decode, paint scheduling, and the React bundle.
         const deadlineTimer = setTimeout(() => {
-          expired = true;
           uncover();
           shell.querySelector("[data-boot-reload]").hidden = false;
           check();
         }, Math.max(0, 6000 - (performance.now() - Number(root.dataset.homeBoot))));
 
+        // The static links and search work before React loads. Show them as soon
+        // as their lead photo settles, including a failed photo on a poor connection.
+        if (opening) shell.querySelector("nav img").decode().then(uncover, uncover);
         if (opening) logo.decode().then(() => {
           if (!opening) return;
           document.addEventListener("visibilitychange", visible);
@@ -390,6 +389,7 @@
         check();
       })();
     </script>
+    <!-- home-only:end -->
 
 
     <script

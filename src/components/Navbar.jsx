@@ -272,7 +272,29 @@ function Icon({ name, size = 22 }) {
 }
 
 export function Brand() {
-  return <img className="gn-wordmark" src="/brand/gymdrobe-wordmark-green.png" alt="GymDrobe" />;
+  return <img className="gn-wordmark" srcSet="/brand/gymdrobe-wordmark-green.webp 1x" src="/brand/gymdrobe-wordmark-green.png" alt="GymDrobe" />;
+}
+
+function NavigationSearch({ storefront, webSearch, onSubmit, onClear, ...props }) {
+  const location = useLocation();
+  const previousRoute = useRef(location.key);
+  const restore = allowDraft => (allowDraft && window.history.state?.gymdrobeSearchDraft) ||
+    new URLSearchParams(location.search).get("search") || "";
+  const [value, setValue] = useState(() => restore(storefront));
+  useEffect(() => {
+    if (previousRoute.current === location.key) return;
+    previousRoute.current = location.key;
+    setValue(restore(webSearch));
+  }, [location.key, location.search, webSearch]);
+
+  const SearchBox = webSearch ? StorefrontSearch : LegacySearchBox;
+  return <SearchBox {...props} value={value} onChange={setValue} routeKey={location.key}
+    onSubmit={next => {
+      const clean = String(next ?? "").trim().slice(0, 120);
+      setValue(clean);
+      onSubmit(clean);
+    }}
+    onClear={() => { setValue(""); onClear(); }} />;
 }
 
 export default function Navbar({
@@ -283,7 +305,6 @@ export default function Navbar({
   const navigate = useNavigate();
   const location = useLocation();
   const webSearch = storefront && !isNativeApp();
-  const SearchBox = webSearch ? StorefrontSearch : LegacySearchBox;
 
   const { products } = useCatalog();
 
@@ -306,15 +327,7 @@ export default function Navbar({
 
   const [mobileSearch, setMobileSearch] = useState(false);
   const searchToggle = useRef(null);
-  const previousSearchRoute = useRef(location.key);
   useEffect(() => { setMobileSearch(false); }, [location.pathname, location.search]);
-
-  const [search, setSearch] = useState(
-    () =>
-      new URLSearchParams(location.search).get(
-        "search",
-      ) || "",
-  );
 
   const [recent, setRecent] = useState(
     getRecentSearches,
@@ -367,11 +380,6 @@ export default function Navbar({
   );
 
   useEffect(() => {
-    if (previousSearchRoute.current !== location.key) {
-      previousSearchRoute.current = location.key;
-      setSearch((webSearch && window.history.state?.gymdrobeSearchDraft) || new URLSearchParams(location.search).get("search") || "");
-    }
-
     setActiveMenu(null);
     setDrawerOpen(false);
     setMobileGroup(null);
@@ -510,12 +518,7 @@ export default function Navbar({
     }
   }
 
-  function performSearch(value) {
-    const clean = String(value ?? "")
-      .trim()
-      .slice(0, 120);
-
-    setSearch(clean);
+  function performSearch(clean) {
     closeMenus();
 
     if (clean) {
@@ -532,7 +535,6 @@ export default function Navbar({
   }
 
   function clearSearch() {
-    setSearch("");
 
     if (location.pathname === "/shop") {
       const params = new URLSearchParams(
@@ -748,10 +750,10 @@ export default function Navbar({
           </Link>
         </nav>
 
-        <Suspense fallback={null}><SearchBox
+        <Suspense fallback={storefront ? null : (
+          <div className="gn-search gn-form" aria-hidden="true" style={{ visibility: "hidden" }} />
+        )}><NavigationSearch storefront={storefront} webSearch={webSearch}
           placeholder={webSearch ? "Search GymDrobe" : storefront ? "Search T-shirts, gym bags and more." : undefined}
-          value={search}
-          onChange={setSearch}
           onSubmit={performSearch}
           onDismiss={() => {
             if (mobileSearch) {
@@ -764,7 +766,6 @@ export default function Navbar({
           onRemoveRecent={forgetSearch}
           onClearHistory={clearHistory}
           onClear={clearSearch}
-          routeKey={location.key}
           onOpen={() =>
             setActiveMenu(null)
           }

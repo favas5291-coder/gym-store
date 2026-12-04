@@ -1,6 +1,7 @@
 import { isNativeApp } from "../native/platform.js";
 import { ArrowRight } from "lucide-react";
 import {
+  useRef,
   useCallback,
   useEffect,
   useState,
@@ -106,6 +107,23 @@ function ProductDetail({
     count,
   } = useProductReviews(product);
 
+  const {publicRoute} = useCatalog();
+  const relatedStart = useRef(null);
+  const [nearReviews, setNearReviews] = useState(false);
+  useEffect(() => {
+    const node = relatedStart.current;
+    if (!node) return;
+    const load = () => {
+      setNearReviews(true);
+      publicRoute.load("/products?view=cards&limit=8");
+    };
+    if (!window.IntersectionObserver) { load(); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { observer.disconnect(); load(); }
+    }, {rootMargin: "250px"});
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [publicRoute.load]);
   const productId =
     product.id ?? product._id;
 
@@ -832,7 +850,8 @@ function ProductDetail({
         </div>
       </div>
 
-      <ProductReviews product={product} />
+      <div ref={relatedStart} aria-hidden="true" />
+      {nearReviews ? <ProductReviews product={product} /> : <div id="product-reviews" />}
 
       {related.length > 0 && (
         <ProductRow
@@ -890,41 +909,15 @@ export default function ProductPage() {
     shoppingKey,
   } = useStore();
 
-  const {
-    products,
-    loading,
-    loaded,
-    error,
-    refreshProducts,
-  } = useCatalog();
+  const { products, publicRoute } = useCatalog();
+  const known = publicRoute.lookup(id)?.row;
+  const catalog = products.length ? products : publicRoute.allKnown();
+  const product = publicRoute.error?.status === 404 ? null : publicRoute.rows[0] || known ||
+    catalog.find(item => [item.id, item._id, item.legacyId, item.slug].some(key => key != null && String(key) === String(id)));
+  const error = publicRoute.error?.status === 404 ? "" : publicRoute.error?.message;
+  const refreshProducts = publicRoute.refresh;
 
-  const catalog = Array.isArray(products)
-    ? products
-    : [];
-
-  const product = catalog.find(
-    (item) =>
-      item &&
-      item.isActive !== false &&
-      [
-        item.id,
-        item._id,
-        item.legacyId,
-        item.slug,
-      ].some(
-        (value) =>
-          value != null &&
-          String(value) === String(id),
-      ),
-  );
-
-  if (
-    loading ||
-    (
-      loaded === false &&
-      !error
-    )
-  ) {
+  if (!product && !publicRoute.ready && !error) {
     return (
       <div role="status">
         <EmptyState title="Loading product…">

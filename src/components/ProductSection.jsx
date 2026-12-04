@@ -2,6 +2,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
@@ -29,7 +30,7 @@ import {
 
 import { STOREFRONT_COLLECTIONS, collectionMatchesProduct } from "../utils/storefrontCollections.js";
 import ProductCard from "./ProductCard.jsx";
-import { createSearchIndex, searchCatalogue } from "../utils/smartSearch.js";
+import { indexForCatalogue, searchCatalogue } from "../utils/smartSearch.js";
 import { ProductImage } from "./StorefrontShared.jsx";
 import Modal from "./Modal.jsx";
 import { isNativeApp } from "../native/platform.js";
@@ -573,6 +574,7 @@ function Filters({
 export default function ProductSection({ storefrontCollection }) {
   const {
     products: catalogue,
+    loaded, publicRoute, ensureProducts,
     loading,
     error: loadError,
     refreshProducts,
@@ -619,7 +621,7 @@ export default function ProductSection({ storefrontCollection }) {
     [catalogue, storefrontCollection],
   );
 
-  const searchIndex = useMemo(() => createSearchIndex(products), [products]);
+  const searchIndex = useMemo(() => indexForCatalogue(products), [products]);
 
   const searchData = useMemo(() => {
     const term = params.get("search") || "";
@@ -632,9 +634,10 @@ export default function ProductSection({ storefrontCollection }) {
     [products, params, searchData],
   );
 
+  const total = !loaded && publicRoute.cardPage ? Math.max(result.length, publicRoute.total) : result.length;
   const pages = Math.max(
     1,
-    Math.ceil(result.length / PAGE_SIZE),
+    Math.ceil(total / PAGE_SIZE),
   );
 
   const page = Math.min(
@@ -647,6 +650,24 @@ export default function ProductSection({ storefrontCollection }) {
       ) || 1,
     ),
   );
+
+  const gridRef = useRef(null);
+  const [nearbyPhotos, setNearbyPhotos] = useState(() => new Set());
+  useEffect(() => {
+    if (!gridRef.current || !window.IntersectionObserver) return;
+    const observer = new IntersectionObserver(entries => {
+      const visible = entries.filter(entry => entry.isIntersecting);
+      if (!visible.length) return;
+      for (const { target } of visible) observer.unobserve(target);
+      setNearbyPhotos(previous => {
+        const next = new Set(previous);
+        for (const { target } of visible) next.add(target.dataset.productId);
+        return next;
+      });
+    }, { rootMargin: "200px 0px" });
+    for (const card of Array.from(gridRef.current.children).slice(2)) observer.observe(card);
+    return () => observer.disconnect();
+  }, [page, result, loading, loadError]);
 
   const startIndex = result.length
     ? (page - 1) * PAGE_SIZE + 1
@@ -836,13 +857,13 @@ export default function ProductSection({ storefrontCollection }) {
             >
               {result.length === 0
                 ? "No matching products"
-                : result.length <= PAGE_SIZE
-                  ? `${result.length} ${
-                      result.length === 1
+                : total <= PAGE_SIZE
+                  ? `${total} ${
+                      total === 1
                         ? "product"
                         : "products"
                     }`
-                  : `Showing ${startIndex}–${endIndex} of ${result.length} products`}
+                  : `Showing ${startIndex}–${endIndex} of ${total} products`}
             </p>
           )}
         </div>
@@ -878,7 +899,7 @@ export default function ProductSection({ storefrontCollection }) {
           <div className="notice">
             <strong>
               {result.length}{" "}
-              {result.length === 1
+              {total === 1
                 ? "match"
                 : "matches"}{" "}
               found
@@ -902,7 +923,7 @@ export default function ProductSection({ storefrontCollection }) {
         <button
           type="button"
           className="button secondary mobile-filter"
-          onClick={() => setDrawer(true)}
+          onClick={() => { ensureProducts(); setDrawer(true); }}
         >
           Filters
           {activeFilterCount > 0
@@ -979,6 +1000,7 @@ export default function ProductSection({ storefrontCollection }) {
       <div className="shop-layout">
         <aside
           className="desktop-filters"
+          onFocusCapture={ensureProducts} onPointerDownCapture={ensureProducts}
           aria-label="Product filters"
         >
           <Filters {...filters} />
@@ -1067,7 +1089,7 @@ export default function ProductSection({ storefrontCollection }) {
               <button
                 type="button"
                 className="button"
-                onClick={() => refreshProducts()}
+                onClick={publicRoute.active ? publicRoute.refresh : refreshProducts}
               >
                 Try again
               </button>
@@ -1081,11 +1103,11 @@ export default function ProductSection({ storefrontCollection }) {
                 <div className="shop-results-head">
                   <span className="muted">
                     {startIndex}–{endIndex} of{" "}
-                    {result.length}
+                    {total}
                   </span>
                 </div>
 
-                <div className="product-grid">
+                <div className="product-grid" ref={gridRef}>
                   {result
                     .slice(
                       (page - 1) * PAGE_SIZE,
@@ -1093,7 +1115,8 @@ export default function ProductSection({ storefrontCollection }) {
                     )
                     .map((product, index) => (
                       <ProductCard
-                        priority={index < 2}
+                        priority={index === 0}
+                        loadPhoto={index < 2 || !window.IntersectionObserver || nearbyPhotos.has(String(product.id || product._id))}
                         key={
                           product.id ||
                           product._id
@@ -1239,7 +1262,7 @@ export default function ProductSection({ storefrontCollection }) {
               onClick={() => setDrawer(false)}
             >
               Show {result.length}{" "}
-              {result.length === 1
+              {total === 1
                 ? "product"
                 : "products"}
             </button>
