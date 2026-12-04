@@ -24,8 +24,10 @@ const fixture = await startSupplierFixture(port, (req,res) => {
 });
 const url=fixture.url;
 async function ui(){
-  adb("shell","uiautomator","dump","--compressed","/sdcard/gym-pwa.xml");
-  const xml=adb("shell","cat","/sdcard/gym-pwa.xml");
+  const file="/sdcard/gym-pwa-"+(++counter)+".xml";
+  const result=adb("shell","uiautomator","dump","--compressed",file);
+  if (!result.includes("dumped to")) { console.log("Android UI starting:",result);return []; }
+  const xml=adb("shell","cat",file);
   fs.writeFileSync(out+"/"+(++counter)+".xml",xml);
   const flat=[];
   function walk(nodes){for(const node of nodes||[]){flat.push(node.$);walk(node.node);}}
@@ -45,7 +47,9 @@ const labels = re => n => re.test(n.text) || re.test(n["content-desc"]);
 let browser;
 async function connect(){
   for(let n=0;n<25;n++){
-    try{browser=await chromium.connectOverCDP("http://127.0.0.1:9245",{timeout:6000});return;}catch(error){if(n===24)throw error;await delay(500);}
+    try{browser=await chromium.connectOverCDP("http://127.0.0.1:9245",{timeout:6000});return;}catch(error){if(n===24)throw error;
+      await tap(labels(/^No thanks$/i),"dismiss Chrome onboarding while attaching",1);
+      await delay(500);}
   }
 }
 async function standalonePage() {
@@ -64,7 +68,8 @@ try {
   adb("shell","am","set-debug-app","--persistent",pkg);
   adb("shell","echo 'chrome --no-first-run --disable-fre --disable-default-browser-promo' > /data/local/tmp/chrome-command-line");
   adb("shell","am","start","-W","-a","android.intent.action.VIEW","-p",pkg,"-d",url+"/install");
-  await tap(labels(/^No thanks$/i),"dismiss Chrome notification onboarding",2);
+  await delay(2500);
+  await tap(labels(/^No thanks$/i),"dismiss Chrome notification onboarding",3);
   await connect();
   const page=browser.contexts()[0].pages()[0]||await browser.contexts()[0].newPage();
   await page.goto(url+"/install");
