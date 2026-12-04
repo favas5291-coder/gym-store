@@ -32,7 +32,7 @@ let capture;
 try{
   adb("install","-r","android/app/build/outputs/apk/debug/app-debug.apk");
   adb("logcat","-c");
-  capture=spawn("adb",["shell","screenrecord","--size","540x1200","--bit-rate","2000000","/sdcard/native-recovery.mp4"],{stdio:"inherit"});
+  capture=spawn(process.execPath,["tests/capture-native-emulator.mjs"],{stdio:"inherit"});
   await delay(600);
   adb("shell","am","start","-W","-n",pkg+"/.MainActivity");
   await stage("SAVED");
@@ -45,8 +45,10 @@ try{
 }finally{
   fs.writeFileSync(out+"/logcat.txt",adb("logcat","-d","-t","1300","-v","brief"));
   shot("last");
-  if(capture?.exitCode===null){
-    await delay(1600);const exit=new Promise(resolve=>capture.once("exit",resolve));adb("shell","pkill","-2","screenrecord");await exit;
-    adb("pull","/sdcard/native-recovery.mp4",out+"/add-product-recovery.mp4");
+  if(capture){
+    await delay(1600);
+    const exit=capture.exitCode===null?new Promise(resolve=>capture.once("exit",resolve)):capture.exitCode;
+    fs.writeFileSync(out+"/stop-capture","done");
+    if(await exit!==0 || !fs.existsSync(out+"/add-product-recovery.mp4"))throw Error("Native screen recording unavailable");
   }
 }
