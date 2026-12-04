@@ -46,6 +46,9 @@ function samples(row) {
   const photoRequest = card && r.resources.find((e) => e.url === card.src);
   return {
     firstCard: card ? card.at - r.start : null,
+    firstShoppableProduct: r.cards.length
+      ? Math.min(...r.cards.map((item) => item.at)) - r.start
+      : null,
     firstRow: rowEnd === null ? null : rowEnd - r.start,
     routeReady: r.ready?.at,
     viewerResponse: r.viewer ? r.viewer.at - r.viewerTap : null,
@@ -56,7 +59,10 @@ function samples(row) {
     blackTeePrice: ordinary.price,
     lcp: r.lcp,
     cls: r.cls,
-    ttfb: r.ttfb,
+    // CDP document headers include its 150ms applied link delay. Chromium's
+    // NavigationTiming may expose the localhost origin wait without that delay.
+    ttfb: wire?.headers ? (wire.headers - wire.start) * 1000 : r.ttfb,
+    navigationResponseStart: r.ttfb,
     // ResourceTiming on WebKit can hide cross-origin bytes; publish null instead of guessing.
     bytes: completed?.reduce((sum, e) => sum + (e.bytes || 0), 0),
     imageBytes: completedSize("Image"),
@@ -145,7 +151,7 @@ for (const [key, buckets] of groups) {
       percent: from && to !== null ? ((to - from) * 100) / from : null,
     };
   }
-  for (const name of ["firstCard", "firstRow"]) {
+  for (const name of ["firstShoppableProduct", "firstCard", "firstRow"]) {
     const v = metrics[name];
     if (v?.change > 250 && v.percent > 15)
       failures.push([key, name, "relative regression", v.change, v.percent]);
