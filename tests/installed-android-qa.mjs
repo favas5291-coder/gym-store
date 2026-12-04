@@ -61,11 +61,11 @@ async function connect(){
       await delay(500);}
   }
 }
-async function standalonePage() {
+async function standalonePage(route) {
   if(!browser?.isConnected())await connect();
   for(let i=0;i<30;i++){
     for(const ctx of browser.contexts())for(const page of ctx.pages()){
-      try{if(page.url().startsWith(url) && await page.evaluate(()=>matchMedia("(display-mode: standalone)").matches))return page;}catch{}
+      try{if(await page.evaluate(({url,route})=>location.origin === url && (!route || location.pathname === route) && matchMedia("(display-mode: standalone)").matches,{url,route}))return page;}catch{}
     }
     await delay(400);
   }
@@ -95,8 +95,8 @@ try {
   shot("02-install");
   const installed=await tap(n => n.clickable === "true" && (n["resource-id"]?.endsWith("/positive_button") || (n.class === "android.widget.Button" && /^(Install|Add)$/i.test(n.text))), "confirm installation");
   assert.ok(installed,"No installation confirmation control");
-  await tap(n => n.clickable === "true" && /^(Add automatically|Add to Home screen)$/i.test(n.text) && n.package !== pkg,"pin home icon",2);
-  for (let attempt=0; attempt<18; attempt++) {
+  const pinned=await tap(n => n.clickable === "true" && /^(Add automatically|Add to Home screen)$/i.test(n.text) && n.package !== pkg,"pin home icon",2);
+  for (let attempt=0; attempt<(pinned ? 1 : 18); attempt++) {
     await delay(5000);
     if (adb("shell","pm","list","packages").includes("org.chromium.webapk")) break;
   }
@@ -118,26 +118,29 @@ try {
     assert.ok(webapk, "No GymDrobe shortcut or WebAPK after waiting for installation");
     adb("shell","am","start","-W","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-p",webapk.slice(8));
   }
-  const app=await standalonePage();
+  let app=await standalonePage();
   shot("04-standalone");
   if (production) {
     fs.writeFileSync(out+"/result.json",JSON.stringify({success:true,origin:url,chrome:browser.version(),standalone:true,homeIcon:found},null,2));
   } else {
   await app.evaluate(()=>localStorage.setItem("gymdrobe-auth-token","fixture-install-user"));
-  await app.goto(url+"/supplier/new",{waitUntil:"commit"});
+  await app.evaluate(()=>setTimeout(()=>location.assign("/supplier/new"),20));
+  app=await standalonePage("/supplier/new");
   const name=app.getByLabel("Product name",{exact:true});
   await name.fill("Black training tee installed PWA test");
   await app.getByLabel("Upload product photos").setInputFiles({name:"fixture.png",mimeType:"image/png",buffer:fs.readFileSync("public/brand/gymdrobe-wordmark-green.png")});
   await app.getByAltText("Product photo 1",{exact:true}).waitFor();
   await app.getByText("Draft saved on this device.",{exact:true}).waitFor();
-  await app.goto(url+"/install",{waitUntil:"commit"});
+  await app.evaluate(()=>setTimeout(()=>location.assign("/install"),20));
+  app=await standalonePage("/install");
   await app.getByRole("heading",{name:"Your next workout. One tap away."}).waitFor();
   updatedWorker=true;
   await app.evaluate(async()=>{await (await navigator.serviceWorker.getRegistration()).update();});
   await app.waitForFunction(async()=>Boolean((await navigator.serviceWorker.getRegistration()).waiting));
   await app.getByRole("button",{name:"Update GymDrobe"}).click();
   await app.waitForFunction(async()=>(await caches.keys()).some(key=>key.endsWith("-android-update-test")));
-  await app.goto(url+"/supplier/new",{waitUntil:"commit"});
+  await app.evaluate(()=>setTimeout(()=>location.assign("/supplier/new"),20));
+  app=await standalonePage("/supplier/new");
   await app.getByRole("button",{name:"Resume draft"}).click();
   assert.equal(await name.inputValue(),"Black training tee installed PWA test");
   assert.equal(await app.locator(".mp-gallery figure").count(),1);
