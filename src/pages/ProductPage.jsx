@@ -555,7 +555,7 @@ function ProductDetail({
                         source,
                       )}
                       decorative
-                      sizes="86px"
+                      sizes="(max-width: 700px) 66px, 86px"
                     />
                   </button>
                 ),
