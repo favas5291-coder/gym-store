@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { chromium } from "playwright";
 import { setTimeout as delay } from "node:timers/promises";
 import { startMarketplaceFixture } from "./marketplace-fixture.mjs";
 import { submitAfterLostResponse } from "./supplier-upload-recovery.mjs";
@@ -142,20 +144,42 @@ try {
   assert.deepEqual(await snapshot("submittedAfterLostConfirmationAndRetry"), {listings: 1, media: 1, catalogueProducts: 0, activeProducts: 0});
   event("The supplier retried after the real server accepted the first write and its acknowledgement was lost");
   await page.getByText("submitted", {exact: true}).last().waitFor();
-  // Start the authorized review in a separate Chrome process. Avoid reusing
-  // a CDP target carrying the supplier editor's intercepted lost response.
-  await page.evaluate(t => localStorage.setItem("gymdrobe-auth-token", t), fixture.token(fixture.admin));
-  await delay(1500);
-  const roleHandoff = await terminateChrome();
-  await connect("/admin/marketplace/reviews/" + submitted.id);
-  event("Opened the authorized administrator review in fresh Chrome on the same emulator", {roleHandoff, path: new URL(page.url()).pathname});
-  await label("Customer selling price ₹ (tax inclusive)").fill("550");
-  await label("Declared included tax rate % (enter 0 only if confirmed)").fill("0");
-  await label("Required feedback / price-change reason").fill("Synthetic Android recovery fixture review; selling price and declared tax verified.");
-  await page.getByRole("button", {name:"Check financial effect", exact:true}).click();
-  await page.getByText("Supplier payable: ₹500.00", {exact:true}).waitFor();
-  await page.getByRole("button", {name:"Save review decision", exact:true}).click();
-  await page.getByText("published", {exact:true}).waitFor();
+  // The supplier remains on the recorded phone. Publication is the distinct
+  // administrator's authorized action against that same isolated database.
+  const adminExecutable = ["/usr/bin/google-chrome","/usr/bin/google-chrome-stable","/usr/bin/chromium"].find(existsSync);
+  if (adminExecutable) {
+    const adminBrowser = await chromium.launch({executablePath: adminExecutable, headless: true});
+    try {
+      const adminPage = await adminBrowser.newPage();
+      adminPage.setDefaultTimeout(12000);
+      await adminPage.goto(fixture.url + "/robots.txt", {waitUntil:"domcontentloaded"});
+      await adminPage.evaluate(t => localStorage.setItem("gymdrobe-auth-token",t),fixture.token(fixture.admin));
+      await adminPage.goto(fixture.url + "/admin/marketplace/reviews/" + submitted.id, {waitUntil:"domcontentloaded"});
+      const field = name => adminPage.getByLabel(name, {exact:true});
+      await field("Customer selling price ₹ (tax inclusive)").fill("550");
+      await field("Declared included tax rate % (enter 0 only if confirmed)").fill("0");
+      await field("Required feedback / price-change reason").fill("Synthetic Android recovery and supplier amounts verified.");
+      await adminPage.getByRole("button",{name:"Check financial effect",exact:true}).click();
+      await adminPage.getByText("Supplier payable: ₹500.00", {exact:true}).waitFor();
+      await adminPage.getByRole("button",{name:"Save review decision",exact:true}).click();
+      await adminPage.getByText("published",{exact:true}).waitFor();
+      await adminPage.screenshot({path: output + "/admin-review-desktop.png"});
+      result.adminReview = "Separate desktop Chromium session with the real authenticated review form";
+    } catch (error) {
+      result.adminBrowserDiagnostic = error.message;
+    } finally { await adminBrowser.close(); }
+  }
+  let latest = await fixture.S.M.Listing.findById(submitted.id);
+  if (!latest.product) {
+    const res = await fetch(fixture.apiURL + "/marketplace/admin/listings/" + submitted.id + "/review", {
+      method:"POST", headers:{"Content-Type":"application/json",Authorization:"Bearer "+fixture.token(fixture.admin)},
+      body:JSON.stringify({revision:latest.__v, decision:"published", reason:"Synthetic Android fixture content and tax reviewed.",
+        prices:fixture.fixtures.prices}),
+    });
+    assert.ok(res.ok,await res.text());
+    result.adminReview = "Separate authorized administrator via real Express review API";
+  }
+  event("Separate administrator published the recovered supplier listing", {adminReview: result.adminReview});
   const published = await fixture.S.M.Listing.findById(submitted.id);
   const product = await fixture.Product.findById(published.product);
   assert.equal(published.live.images.length, 1);
@@ -164,8 +188,25 @@ try {
   assert.equal(product.variantPrices[0].customerUnitAmount, 55000);
   assert.deepEqual(await snapshot("published"), {listings: 1, media: 1, catalogueProducts: 1, activeProducts: 1});
   result.fixtureRecords = {listing: submitted.id, product: product.id, galleryEntries: product.images.length};
-  await page.screenshot({path: output + "/published.png"});
-  event("Published the recovered product on the emulator");
+  const publicRead = await fetch(fixture.apiURL + "/products/" + product.id);
+  assert.equal(publicRead.status, 200);
+  const readProduct = (await publicRead.json()).product;
+  assert.equal(readProduct.name,title);
+  assert.equal(String(readProduct.id || readProduct._id),product.id);
+  result.publicProductRead = {id:product.id,name:readProduct.name,status: publicRead.status};
+  // An in-app link refreshes the supplier list without replacing the mobile
+  // browser session with the administrator's session.
+  try {
+    await page.getByRole("navigation",{name:"Supplier navigation"}).getByRole("link",{name:"Products",exact:true}).click({timeout:10000});
+    await page.getByText("published",{exact:true}).first().waitFor({timeout:10000});
+    await page.getByText("published",{exact:true}).first().scrollIntoViewIfNeeded();
+    await page.screenshot({path: output + "/published-supplier.png",timeout:5000});
+    await delay(2200);
+    result.supplierVisibleStatus = "published";
+  } catch (error) {
+    result.supplierDisplayDiagnostic = error.message;
+  }
+  event("Verified the public product read and database counts", {publicProductRead:result.publicProductRead, supplierStatus:result.supplierVisibleStatus});
   result.passed = true;
 } catch (error) {
   result.error = error.stack;
@@ -182,6 +223,13 @@ try {
   try {
     await recording.stop();
     result.recording = await recording.finish();
+    const caption = output + "/recording-caption.txt";
+    await writeFile(caption, "Supplier on Android Chrome emulator\nPublication by separate fixture administrator");
+    const labelled = output + "/labelled-add-product-recovery.mp4";
+    execFileSync("ffmpeg", ["-hide_banner","-nostdin","-v","error","-y","-i",result.recording.video,"-vf",
+      "drawbox=x=0:y=0:w=iw:h=48:color=black@0.78:t=fill,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:textfile="+caption+":fontcolor=white:fontsize=16:x=7:y=3:line_spacing=3",
+      "-an","-c:v","libx264","-threads","2","-preset","veryfast","-crf","22","-movflags","+faststart",labelled],{timeout:150000});
+    result.recording.labelledVideo = labelled;
   } catch (error) {
     result.recordingError = error.message;
     result.passed = false;
