@@ -73,12 +73,25 @@ final class ShortcutTests: XCTestCase {
             action([name], in: [safari, spring])?.tap()
         }
         let tip = safari.otherElements["TipView"].buttons["Close"]
-        if tip.exists && tip.isHittable {tip.tap()}
+        let shareNames = ["Share", "Share…", "Share Page"]
         capture("opened-in-safari")
-        if action(["Share", "Share…", "Share Page"], in: [safari]) == nil {
-            try select(["More","More Options","Page Menu","More Menu","ToolbarMoreButton"], in: [safari])
+        var share: XCUIElement?
+        for attempt in 0..<30 {
+            // A first-launch coaching tip can arrive after tapping More and
+            // cover the whole menu. Give it priority whenever it appears.
+            if tip.exists && tip.isHittable {
+                tip.tap()
+                Thread.sleep(forTimeInterval: 1)
+            }
+            if let button = action(shareNames, in: [safari]) {share = button;break}
+            if attempt.isMultiple(of: 4),
+               let more = action(["More", "More Options", "ToolbarMoreButton"], in: [safari]) {
+                more.tap()
+            }
+            Thread.sleep(forTimeInterval: 1)
         }
-        try select(["Share","Share…","Share Page"], in: [safari])
+        guard let shareButton = share else {XCTFail("Safari Share remained unavailable. " + diagnostics());return}
+        shareButton.tap()
         let containers = [safari, spring, sharing, XCUIApplication(bundleIdentifier:"com.apple.SharingViewService")]
         // Loading the system controller on a cold simulator can take several
         // seconds. Wait for its standard actions before operating the sheet.
