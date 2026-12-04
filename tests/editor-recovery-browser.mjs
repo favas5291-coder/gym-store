@@ -106,6 +106,53 @@ try {
       assert.equal(await name.inputValue(),"Existing edited fixture");
       console.log("PASS",engine.name(),"existing edit survives reload; Back restores the list position and Forward recovers the same item");
 
+      let shippingVersion = 1;
+      const freeShipping = {
+        enabled: true, minimumSubtotalPaise: 50000, additionalChargesNotice: "",
+        eligibleProductIds: [], excludedProductIds: [], eligibleCategories: [],
+        excludedCategories: [], eligiblePincodes: [], excludedPincodes: [],
+      };
+      const shippingWrites = [];
+      await context.route("**/api/shipping-settings", route => {
+        if (route.request().method() !== "GET") shippingWrites.push(route.request().method());
+        return route.fulfill({ json: {success: true, settings: {version: shippingVersion, freeShipping}} });
+      });
+      await page.goto(fixture.url + "/admin/shipping-settings");
+      const amount = page.getByLabel(/Minimum qualifying purchase/);
+      await amount.fill("600.00");
+      const saved = page.getByText("Draft saved on this device.", {exact: true});
+      await saved.waitFor();
+      shippingVersion++;
+      for (let restart = 0; restart < 2; restart++) {
+        await page.reload();
+        await page.getByRole("button", {name: "Resume draft"}).click();
+        assert.equal(await amount.inputValue(), "600.00");
+        await saved.waitFor();
+        assert.equal(await page.getByRole("button", {name: "Save shipping offer"}).isDisabled(), true);
+      }
+      await page.getByRole("button", {name: "Discard draft and reload saved settings"}).click();
+      await page.waitForFunction(() => document.querySelector('input[inputmode="decimal"]').value === "500.00");
+      await page.reload();
+      await amount.waitFor();
+      const draftBytes = await page.evaluate(async owner => {
+        const db = await new Promise((resolve, reject) => {
+          const request = indexedDB.open("gymdrobe-editor-drafts");
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        try {
+          return await new Promise((resolve, reject) => {
+            const key = JSON.stringify([owner, "admin", "shipping-settings"]);
+            const read = db.transaction("entries").objectStore("entries").get(key);
+            read.onsuccess = () => resolve(read.result?.bytes?.byteLength ?? 0);
+            read.onerror = () => reject(read.error);
+          });
+        } finally { db.close(); }
+      }, owner);
+      assert.equal(draftBytes, 0);
+      assert.equal(await page.getByRole("button", {name: "Resume draft"}).count(), 0);
+      assert.deepEqual(shippingWrites, []);
+      console.log("PASS", engine.name(), "shipping conflict survives two restarts and explicit discard clears it");
     } finally { await browser.close(); }
   }
 } finally { await fixture.server.close(); }

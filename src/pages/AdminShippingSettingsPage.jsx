@@ -461,6 +461,7 @@ export default function AdminShippingSettingsPage() {
 
   const [revision, setRevision] =
     useState(0);
+  const [draftVersion, setDraftVersion] = useState(null);
 
   const lock = useRef(false);
   const controller = useRef(null);
@@ -469,15 +470,17 @@ export default function AdminShippingSettingsPage() {
   session.current = token;
 
   const original = useRef(null);
-  const recoveryValue = useMemo(() => ({ draft, amount, eligiblePins, excludedPins, version: saved?.version }), [draft, amount, eligiblePins, excludedPins, saved?.version]);
+  const recoveryValue = useMemo(() => ({ draft, amount, eligiblePins, excludedPins, version: draftVersion }), [draft, amount, eligiblePins, excludedPins, draftVersion]);
   const recovery = useEditorRecovery({user, token, entity: saved ? ["shipping-settings"] : null, value: recoveryValue,
     dirty: Boolean(draft && original.current !== JSON.stringify(recoveryValue)), restore(data) {
       if (data.version !== saved.version) { setError("Shipping settings changed since this draft. Review the current offer before saving."); setReloadRequired(true); }
+      setDraftVersion(data.version);
       setDraft(data.draft); setAmount(data.amount); setEligiblePins(data.eligiblePins); setExcludedPins(data.excludedPins);
     },
   });
 
   function install(value) {
+    setDraftVersion(value.version);
     original.current = JSON.stringify({ draft: value.freeShipping, amount: (value.freeShipping.minimumSubtotalPaise / 100).toFixed(2),
       eligiblePins: value.freeShipping.eligiblePincodes.join("\n"), excludedPins: value.freeShipping.excludedPincodes.join("\n"), version: value.version });
     setSaved(value);
@@ -606,7 +609,7 @@ export default function AdminShippingSettingsPage() {
 
     try {
       body = validateShippingSettings({
-        version: saved.version,
+        version: draftVersion,
 
         freeShipping: {
           ...draft,
@@ -714,6 +717,21 @@ export default function AdminShippingSettingsPage() {
     loading ||
     reloadRequired;
 
+  async function reload() {
+    if (lock.current || loading) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      if (saved) await recovery.clear();
+      setRevision(value => value + 1);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
   const offer = draft;
 
   return (
@@ -766,11 +784,7 @@ export default function AdminShippingSettingsPage() {
         type="button"
         className="button secondary compact"
         disabled={busy || loading}
-        onClick={() =>
-          setRevision(
-            (value) => value + 1,
-          )
-        }
+        onClick={reload}
       >
         {draft
           ? "Discard draft and reload saved settings"

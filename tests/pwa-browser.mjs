@@ -11,7 +11,8 @@ let server = await startServer();
 const origin = "http://127.0.0.1:4215";
 const output = path.resolve("test-results/pwa");
 await fs.mkdir(output, { recursive: true });
-const browser = await chromium.launch({ headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"], ...(process.env.GYMDROBE_CHROMIUM_PATH ? { executablePath: process.env.GYMDROBE_CHROMIUM_PATH } : {}) });
+const launchOptions = { headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"], ...(process.env.GYMDROBE_CHROMIUM_PATH ? { executablePath: process.env.GYMDROBE_CHROMIUM_PATH } : {}) };
+const browser = await chromium.launch(launchOptions);
 const errors = [];
 const results = [];
 const workerPath = path.resolve("dist/sw.js");
@@ -21,8 +22,13 @@ const check = async (name, run) => {
   catch (error) { results.push({ name, passed: false, error: error.stack }); console.error("FAIL", name, error.stack); }
 };
 
-async function context(options = {}) {
-  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce", ...(options.isMobile === false ? {} : { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36" }), ...options });
+async function context({ persistent = false, ...options } = {}) {
+  const contextOptions = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce", ...(options.isMobile === false ? {} : { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36" }), ...options };
+  // Chromium disables installation in an incognito context. A fresh temporary
+  // profile allows the installability check to exercise a regular session.
+  const c = persistent
+    ? await chromium.launchPersistentContext("", { ...launchOptions, ...contextOptions })
+    : await browser.newContext(contextOptions);
   // Leave same-origin documents/assets unrouted so offline emulation reaches
   // the real worker/network. Mock only APIs and block other remote services.
   await c.route("https://**/*", (route) => route.abort());
@@ -75,7 +81,7 @@ try {
       await c.close();
     }
   });
-  const mobile = await context();
+  const mobile = await context({ persistent: true });
   await check("production manifest, versioned worker and real installability", async () => {
     await visit(mobile.page);
     assert.ok(!originalWorker.includes("__GYMDROBE_PWA_VERSION__"));
@@ -161,8 +167,32 @@ try {
     assert.deepEqual(entries[0].urls.sort(), ["/brand/external/gymdrobe-maskable-512.png", "/favicon-96x96.png", "/offline.html", "/offline.js"]);
   });
 
-  await check("updates wait for an explicit action instead of reloading a session", async () => {
+  await check("explicit worker update preserves an authorized unpublished Add Product draft", async () => {
     await visit(mobile.page);
+    const user = { id: "507f1f77bcf86cd799439011", role: "admin", name: "Fixture administrator" };
+    await mobile.c.route("**/api/auth/me", route => route.fulfill({ json: { success: true, user } }));
+    let authorizedKeyReads = 0;
+    await mobile.c.route("**/api/auth/draft-key", route => {
+      if (route.request().headers().authorization !== "Bearer pwa-fixture-session") {
+        return route.fulfill({ status: 401, json: { success: false } });
+      }
+      authorizedKeyReads++;
+      return route.fulfill({ json: { success: true, key: Buffer.alloc(32, 7).toString("base64") } });
+    });
+    const writes = [];
+    await mobile.c.route("**/api/products/admin**", route => {
+      if (route.request().method() !== "GET") writes.push(route.request().method());
+      return route.fulfill({ json: { success: true, products: [], total: 0, pages: 1, categories: ["Clothing"], brands: [], subcategories: {}, suppliers: [] } });
+    });
+    await mobile.page.evaluate(() => localStorage.setItem("gymdrobe-auth-token", "pwa-fixture-session"));
+    const editor = await mobile.c.newPage();
+    const editorUrl = origin + "/admin/products?editor=new";
+    const productName = "Unpublished PWA update fixture";
+    await editor.goto(editorUrl);
+    const name = editor.getByLabel(/^Product name/);
+    await name.fill(productName);
+    await editor.getByText("Draft saved on this device.", { exact: true }).waitFor();
+    assert.ok(authorizedKeyReads > 0);
     const updated = originalWorker.replace(/gymdrobe-offline-([a-f0-9]+)/, "gymdrobe-offline-$1-test");
     await mobile.page.evaluate(() => { window.__sessionPreserved = "active-shopping-session"; });
     await fs.writeFile(workerPath, updated);
@@ -178,6 +208,16 @@ try {
     assert.equal(await mobile.page.evaluate(() => window.__sessionPreserved), undefined);
     await mobile.page.waitForFunction(async () => (await caches.keys()).some((key) => key.endsWith("-test")));
     assert.equal(await mobile.page.getByRole("button", { name: "Update GymDrobe" }).count(), 0);
+    assert.equal(await name.inputValue(), productName);
+    await editor.close();
+    const readsBeforeReopen = authorizedKeyReads;
+    const reopened = await mobile.c.newPage();
+    await reopened.goto(editorUrl);
+    await reopened.getByRole("button", { name: "Resume draft" }).click();
+    assert.ok(authorizedKeyReads > readsBeforeReopen);
+    assert.equal(await reopened.getByLabel(/^Product name/).inputValue(), productName);
+    assert.deepEqual(writes, []);
+    await reopened.close();
   });
   await mobile.c.close();
 
