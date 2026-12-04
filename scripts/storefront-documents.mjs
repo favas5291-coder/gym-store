@@ -2,11 +2,44 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PAGES, STOREFRONT_DOCUMENT_ROUTES, DEFAULT_SHARE_IMAGE, cleanText, getImages, productBreadcrumbs, productMetadata } from "../src/utils/seoMetadata.js";
+import { firstOptions } from "../src/utils/cartUtils.js";
+import { productImageSources } from "../src/utils/productImages.js";
+import { productGridSizes, productPhotoAttributes } from "../src/utils/responsiveProductImage.js";
 import { filterProducts } from "../src/utils/catalog.js";
 import { STOREFRONT_COLLECTIONS, collectionBreadcrumbs, collectionMatchesProduct } from "../src/utils/storefrontCollections.js";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const snapshotFile = path.join(root, "node_modules/.cache/gymdrobe-public-catalogue.json");
 const escape = value => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+// Only photos are hinted. Names, prices, availability and links come from the current API.
+function firstPhotos(products, sizes = productGridSizes) {
+  return products.slice(0, 2).flatMap(product => {
+    const source = productImageSources(product, firstOptions(product).selectedColor)[0];
+    if (!source || !/^https:\/\//.test(source)) return [];
+    const { src, srcSet, sizes: responsiveSizes } = productPhotoAttributes(source, sizes);
+    return srcSet ? [{ src, srcSet, sizes: responsiveSizes }] : [];
+  });
+}
+
+function photoPreloads(groups) {
+  if (!groups || !Object.values(groups).some(group => group.length)) return "";
+  const json = JSON.stringify(groups).replace(/</g, "\\u003c");
+  return `<script>(() => {
+    const groups = ${json};
+    const params = new URLSearchParams(location.search);
+    const key = params.size === 0 ? "" : params.size === 1 && params.has("gender") ? params.get("gender") : null;
+    if (key === null || !Object.hasOwn(groups, key)) return;
+    for (const photo of groups[key]) {
+      const link = document.createElement("link");
+      link.rel = "preload";
+      link.as = "image";
+      link.imageSizes = photo.sizes;
+      link.imageSrcset = photo.srcSet;
+      link.href = photo.src;
+      link.fetchPriority = "high";
+      document.head.append(link);
+    }
+  })();</script>`;
+}
 export function metadataHtml(template, metadata) {
   if (!metadata.homepage) {
     // Direct Shop, collection and product URLs never activate the Home opening.
@@ -22,6 +55,9 @@ export function metadataHtml(template, metadata) {
     .replace(/<meta\b[^>]*>/gi, tag => /\b(?:name|property)\s*=\s*["'](?:description|robots|og:[^"']+|twitter:[^"']+)["']/i.test(tag) ? "" : tag);
   if (!metadata.homepage) {
     head = head.replace(/<script\b[^>]*\bid=["']gymdrobe-site-schema["'][^>]*>[\s\S]*?<\/script>/gi, "");
+  }
+  if (metadata.photoGroups) {
+    head = head.replace(/<meta\b[^>]*name=["']viewport["'][^>]*>/i, tag => tag + photoPreloads(metadata.photoGroups));
   }
   const meta = (name, value, property = false) => `<meta ${property ? "property" : "name"}="${name}" content="${escape(value)}" />`;
   const tags = [`<title>${escape(metadata.title)}</title>`, meta("description", metadata.description),
@@ -70,20 +106,24 @@ export function publicCatalogueSnapshot(origin, products) {
     for (const alias of [product.slug, product.legacyId]) {
       if (alias != null && /^[A-Za-z0-9_-]{1,200}$/.test(String(alias))) routes.add(String(alias));
     }
+    const photoGroups = { "": firstPhotos([product], "(max-width: 700px) 100vw, (max-width: 1100px) 54vw, 48vw") };
     const breadcrumbs = productBreadcrumbs(origin, metadata.canonical, product);
     for (const route of routes) {
       if (aliases.has(route) && aliases.get(route) !== id) throw new Error("Two products share a public route");
       if (aliases.has(route)) continue;
-      aliases.set(route, id); entries.push({ route: `/product/${route}`, metadata: { ...metadata, breadcrumbs } });
+      aliases.set(route, id); entries.push({ route: `/product/${route}`, metadata: { ...metadata, breadcrumbs, photoGroups } });
     }
   }
   const collections = Object.entries(STOREFRONT_COLLECTIONS).flatMap(([route, collection]) => {
-    const links = products.filter(product => collectionMatchesProduct(collection, product)).map(product => ({
+    const members = products.filter(product => collectionMatchesProduct(collection, product));
+    const links = members.map(product => ({
       route: `/product/${encodeURIComponent(String(product.id ?? product._id))}`,
       heading: cleanText(product.name) || "Product",
     }));
-    return links.length ? [{ route, ...collection, links }] : [];
+    return links.length ? [{ route, ...collection, links, photoGroups: { "": firstPhotos(filterProducts(members)) } }] : [];
   });
+  const shopPhotos = { "": firstPhotos(filterProducts(products)) };
+  for (const gender of ["Men", "Women", "Unisex"]) shopPhotos[gender] = firstPhotos(filterProducts(products, {gender}));
   const shopPreview = filterProducts(products).slice(0, 4).map(product => ({
     name: cleanText(product.name) || "Product",
     path: `/product/${encodeURIComponent(String(product.id ?? product._id))}`,
@@ -95,7 +135,7 @@ export function publicCatalogueSnapshot(origin, products) {
     .filter(({ route, metadata }) => origin + route === metadata.canonical)
     .slice(0, 48)
     .map(({ route, metadata }) => ({ route, heading: metadata.schema.name }));
-  return { version: 1, origin, observedAt: new Date().toISOString(), entries, collections, shopPreview, shopLinks };
+  return { version: 1, origin, observedAt: new Date().toISOString(), entries, collections, shopPhotos, shopPreview, shopLinks };
 }
 export async function writeStorefrontDocuments({ directory = path.join(root, "dist"), snapshot, template } = {}) {
   if (snapshot?.version !== 1 || !Array.isArray(snapshot.entries)) throw new Error("Regenerate the public catalogue before the website build");
@@ -124,14 +164,14 @@ export async function writeStorefrontDocuments({ directory = path.join(root, "di
     documents.set(route, {
       ...PAGES[route], ...defaultPreview, canonical: snapshot.origin + route,
       robots: "index, follow", homepage: route === "/", fallback: `<main>${fallbacks[route]}</main>`,
-      ...(route === "/shop" && { shopPreview: { observedAt: snapshot.observedAt, items: snapshot.shopPreview } }),
+      ...(route === "/shop" && { photoGroups: snapshot.shopPhotos, shopPreview: { observedAt: snapshot.observedAt, items: snapshot.shopPreview } }),
     });
   }
   for (const collection of collectionDocs) {
     const { route, heading, description, title, links } = collection;
     if (!Object.hasOwn(STOREFRONT_COLLECTIONS, route)) throw new Error("Invalid collection document path");
     documents.set(route, {
-      ...defaultPreview, title, description, canonical: snapshot.origin + route,
+      ...defaultPreview, title, description, photoGroups: collection.photoGroups, canonical: snapshot.origin + route,
       robots: "index, follow", breadcrumbs: collectionBreadcrumbs(snapshot.origin, route, collection),
       fallback: `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/shop">Shop</a></nav><h1>${escape(heading)}</h1><p>${escape(description)}</p>${collectionLinks(links)}</main>`,
     });
