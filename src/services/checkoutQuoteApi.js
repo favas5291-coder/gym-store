@@ -170,6 +170,7 @@ function verify(
     quote.payment.amountDue,
   );
 
+  const fixedAdvance = paymentMethod === "cod-partial" && quote.payment.advanceBasis === "product";
   const expectedNow = paymentMethod === "cod" ? 0 :
     paymentMethod === "cod-partial"
       ? Math.round(totals[3] / 10)
@@ -178,9 +179,9 @@ function verify(
   if (
     (paymentMethod === "cod" ? totals[5] <= 0 : now < 100) ||
     now + due !== totals[5] ||
-    now !== expectedNow ||
+    (!fixedAdvance && now !== expectedNow) ||
     quote.payment.advancePercentage !==
-      (paymentMethod === "cod-partial" ? 10 : 0)
+      (paymentMethod === "cod-partial" && !fixedAdvance ? 10 : 0)
   ) {
     throw new Error(
       "The payment estimate could not be verified.",

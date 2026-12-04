@@ -340,3 +340,11 @@ test(
     assert.equal(sent, null);
   },
 );
+test("a fixed COD advance accepts the server split only when every shipment and the total reconcile", () => {
+  const quote = fixture();
+  Object.assign(quote.payment, { advanceBasis: "product", advancePercentage: 0, amountToPayNow: 99, amountDue: 195 });
+  quote.shippingReview.shipments[0].amountDueOnDelivery = 195;
+  assert.equal(api.verify(quote, "cod-partial", "standard"), quote);
+  quote.payment.amountToPayNow = 98;
+  assert.throws(() => api.verify(quote, "cod-partial", "standard"));
+});

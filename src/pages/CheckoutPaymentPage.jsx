@@ -611,16 +611,10 @@ function Checkout({ auth, mode }) {
 
   const hasKits = containsKit(items);
   const savedCodMethod = pending?.payload?.paymentMethod;
-  const standardCodOption = savedCodMethod === "cod" ||
-    (standardCodEnabled && savedCodMethod !== "cod-partial");
-
+  const offerStandardCod = savedCodMethod === "cod" || (standardCodEnabled && !hasKits);
   useEffect(() => {
-    if (pending || paymentMethod === "razorpay") return;
-    const eligibleMethod = standardCodEnabled
-      ? (hasKits ? "razorpay" : "cod")
-      : "cod-partial";
-    if (paymentMethod !== eligibleMethod) setPaymentMethod(eligibleMethod);
-  }, [pending, paymentMethod, hasKits]);
+    if (!pending && paymentMethod === "cod" && !offerStandardCod) setPaymentMethod("razorpay");
+  }, [pending, paymentMethod, offerStandardCod]);
 
   const kitIssue = kitSelectionIssue(
     items,
@@ -664,6 +658,7 @@ function Checkout({ auth, mode }) {
     ? paymentAmounts(
         pricing,
         paymentMethod,
+        kitQuote.payment?.amountToPayNow,
       )
     : null;
 
@@ -731,6 +726,7 @@ function Checkout({ auth, mode }) {
           pending?.payload
             ?.paymentMethod ||
             paymentMethod,
+          pending ? pending.payload?.expectedAdvanceAmount : kitQuote?.payment?.amountToPayNow,
         )
       : null;
 
@@ -1652,6 +1648,7 @@ function Checkout({ auth, mode }) {
           ? coupon.code
           : null,
 
+      ...(paymentMethod === "cod-partial" && { expectedAdvanceAmount: quote?.payment?.amountToPayNow }),
       expectedTotal:
         latestPricing.finalTotal,
     };
@@ -1892,7 +1889,7 @@ function Checkout({ auth, mode }) {
           description:
             record.payload.paymentMethod ===
             "cod-partial"
-              ? "10% COD advance"
+              ? "COD advance"
               : "Order payment",
 
           prefill: {
@@ -2346,7 +2343,8 @@ function Checkout({ auth, mode }) {
             ) ||
             latestQuote.reviewKey !==
               kitQuote.reviewKey
-          : (paymentMethod === "cod" && latestQuote.purchaseEnabled !== true) || latestQuote.deliveryReview
+          : latestQuote.payment?.amountToPayNow !== kitQuote?.payment?.amountToPayNow ||
+            (paymentMethod === "cod" && latestQuote.purchaseEnabled !== true) || latestQuote.deliveryReview
               ?.ready !== true ||
             JSON.stringify(
               latestQuote.pricing,
@@ -3345,29 +3343,17 @@ function Checkout({ auth, mode }) {
               </span>
             </label>
 
-            {(!standardCodEnabled || !hasKits || pending?.payload?.paymentMethod === "cod-partial") && <label className="check">
-              <input
-                type="radio"
-                name="payment"
-                checked={["cod", "cod-partial"].includes(paymentMethod)}
-                onChange={() =>
-                  setPaymentMethod(
-                    standardCodOption ? "cod" : "cod-partial",
-                  )
-                }
-              />
-
-              <span>
-                <strong>
-                  {standardCodOption ? "Cash on delivery" : "COD with 10% advance"}
-                </strong>
-
-                <br />
-
-                {standardCodOption
-                  ? "₹0 upfront. Pay the full order total on delivery where available."
-                  : "Pay 10% of products after coupons now. Pay the balance, including delivery, on arrival."}
-              </span>
+            {offerStandardCod && <label className="check">
+              <input type="radio" name="payment" checked={paymentMethod === "cod"}
+                onChange={() => setPaymentMethod("cod")} />
+              <span><strong>Cash on delivery</strong><br />
+                ₹0 upfront for eligible products and pincodes.</span>
+            </label>}
+            {(!standardCodEnabled || !hasKits || savedCodMethod === "cod-partial") && <label className="check">
+              <input type="radio" name="payment" checked={paymentMethod === "cod-partial"}
+                onChange={() => setPaymentMethod("cod-partial")} />
+              <span><strong>COD with an advance</strong><br />
+                Review the advance and delivery balance before paying.</span>
             </label>}
             {standardCodEnabled && hasKits && !pending && <p className="muted">Kits currently require online payment.</p>}
 

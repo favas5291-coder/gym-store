@@ -1238,7 +1238,7 @@ function Builder({
                   </option>
 
                   {!standardCodEnabled && <option value="cod-partial">
-                    COD with 10% advance
+                    COD with an advance
                   </option>}
                 </select>
               </label>

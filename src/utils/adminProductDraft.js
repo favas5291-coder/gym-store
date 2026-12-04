@@ -38,6 +38,7 @@ const EMPTY = {
   brand: "",
   gender: "Unisex",
   price: "",
+  codAdvance: "",
   discount: "0",
   badge: "",
   description: "",
@@ -242,6 +243,7 @@ function draftFor(product) {
     gender:
       product.gender || "Unisex",
 
+    codAdvance: product.codAdvancePaise == null ? "" : String(product.codAdvancePaise / 100),
     price: String(
       product.price ?? "",
     ),
@@ -677,6 +679,10 @@ function validateBasicDraft(draft) {
     return (
       "Enter an original price from ₹0 to ₹10,00,00,000."
     );
+  }
+
+  if (draft.codAdvance && (!/^\d+(?:\.\d{1,2})?$/.test(draft.codAdvance) || Number(draft.codAdvance) < 1 || Number(draft.codAdvance) > 100000000)) {
+    return "Enter a COD advance of at least ₹1 with at most two decimal places, or leave it blank.";
   }
 
   if (
@@ -1688,6 +1694,10 @@ export function payloadFor(
       "colorsText",
     ],
   );
+
+  if (draft.codAdvance || original?.codAdvance) {
+    put("codAdvancePaise", draft.codAdvance ? Math.round(Number(draft.codAdvance) * 100) : null, ["codAdvance"]);
+  }
 
   put(
     "price",

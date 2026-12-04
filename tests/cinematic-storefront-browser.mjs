@@ -410,7 +410,7 @@ try{
   await x.p.reload();
   await x.p.waitForFunction(()=>document.querySelector('input[name="fullName"]')?.value==='Preview Customer' &&
     document.querySelector('input[name="state"]')?.value==='Kerala', undefined, {timeout:8000});
-  await x.p.getByRole('radio',{name:/COD with 10% advance/}).check();await x.p.waitForTimeout(550);assert.match(await x.p.locator('.price-summary').innerText(),/₹143\.80/);
+  await x.p.getByRole('radio',{name:/COD with an advance/}).check();await x.p.waitForTimeout(550);assert.match(await x.p.locator('.price-summary').innerText(),/₹143\.80/);
   assert.ok(await x.p.locator('.gd-checkout-coupon summary').count());await capture(x.p,'checkout-desktop');
   assert.equal(x.mock.requests.filter(r=>r.path==='/api/payments/razorpay/order'||r.path==='/api/payments/razorpay/verify').length,0);
  });

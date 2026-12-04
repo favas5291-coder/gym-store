@@ -120,6 +120,8 @@ async function application({
   local = storage(),
   session = storage(),
   source,
+  productPrice = 1000,
+  fixedAdvance,
 } = {}) {
   const sourceCode = (
     await fs.readFile(
@@ -202,7 +204,7 @@ async function application({
   const product = {
     id: "507f1f77bcf86cd799439011",
     name: "Training T-shirt",
-    price: 1000,
+    price: productPrice,
     discount: 0,
     stock: 5,
     sizes: ["M"],
@@ -221,7 +223,7 @@ async function application({
     {
       id: product.id,
       name: product.name,
-      price: 1000,
+      price: productPrice,
       quantity: 1,
       selectedSize: "M",
       selectedColor: "Black",
@@ -450,6 +452,7 @@ async function application({
       payment.paymentAmounts(
         order.pricing,
         method,
+        fixedAdvance,
       );
 
     return {
@@ -784,6 +787,7 @@ async function application({
         return {
           pricing,
 
+          payment: {amountToPayNow: payment.paymentAmounts(pricing, body.paymentMethod, fixedAdvance).now},
           purchaseEnabled: true,
           deliveryReview: {
             ready: true,
@@ -851,6 +855,7 @@ async function application({
           payment.paymentAmounts(
             pricing,
             body.paymentMethod,
+            fixedAdvance,
           );
 
         return {
@@ -2111,4 +2116,20 @@ test("retrying COD after a lost response reuses the identical checkout request",
   assert.deepEqual(attempts[0].body, attempts[1].body);
   assert.equal(app.pending(), null);
   app.unmount();
+});
+
+test("guest and account checkout use the reviewed ₹99 advance for a ₹599 product", async () => {
+  for (const user of [null, {id: "account-a", email: "guest@example.test"}]) {
+    const app = await application({user, method: "cod-partial", productPrice: 599, fixedAdvance: 99});
+    try {
+      await app.quote();
+      app.settings.completePopup = true;
+      await app.submit();
+      const order = app.events.find(event => event.name === "order");
+      assert.equal(order.body.expectedTotal, 599);
+      assert.equal(order.body.expectedAdvanceAmount, 99);
+      assert.equal(app.events.find(event => event.name === "popup").options.amount, 9900);
+      assert.ok(app.events.some(event => event.name === "navigate"));
+    } finally { app.unmount(); }
+  }
 });

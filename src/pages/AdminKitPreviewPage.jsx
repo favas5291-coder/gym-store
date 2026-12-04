@@ -445,7 +445,7 @@ function Preview({ token }) {
                 </option>
 
                 {!standardCodEnabled && <option value="cod-partial">
-                  COD with 10% advance
+                  COD with an advance
                 </option>}
               </select>
             </label>
@@ -645,8 +645,7 @@ function Preview({ token }) {
           {quote.payment.method ===
             "cod-partial" && (
               <p>
-                The advance is 10% of items after
-                discounts. Shipping is included
+                The quoted advance is due online. Shipping is included
                 in the remaining delivery balance.
               </p>
             )}

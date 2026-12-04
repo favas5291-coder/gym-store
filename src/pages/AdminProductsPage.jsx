@@ -89,6 +89,14 @@ const SECTIONS = [
         100000000,
       ],
       [
+        "codAdvance",
+        "Fixed COD advance per unit (₹, optional)",
+        "Default advance",
+        "number",
+        false,
+        100000000,
+      ],
+      [
         "discount",
         "Discount (%)",
         "0",
@@ -553,7 +561,7 @@ function ProductEditor({
 
     const props = {
       name,
-      value: draft[name],
+      value: draft[name] ?? "",
       required,
       placeholder,
 
