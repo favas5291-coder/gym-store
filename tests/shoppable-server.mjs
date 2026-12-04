@@ -16,7 +16,7 @@ const contentTypes = {
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
   '.avif': 'image/avif', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.txt': 'text/plain',
 };
-const allowedParams = new Set(['view', 'limit', 'after', 'category', 'gender']);
+const allowedParams = new Set(['view', 'limit', 'after', 'category', 'gender', 'placement']);
 const allowedCategories = new Set(['compression t-shirt', 'joggers', 'bag', 'creatine', 'hygiene', 'fish oil', 'pre-workout', 'sneakers', 'tumbler']);
 const allowedGenders = new Set(['men', 'women', 'unisex']);
 
@@ -25,7 +25,9 @@ function cardRank(card) {
 }
 
 function cardResponse(params) {
-  const rawLimit = params.get('limit') ?? '8';
+  const placement = params.get('placement');
+  const fixed = placement && Object.hasOwn(fixture.placements, placement) ? fixture.placements[placement] : null;
+  const rawLimit = params.get('limit') ?? (placement === 'categories' ? '12' : '8');
   const limit = Number(rawLimit);
   const category = params.get('category')?.toLowerCase();
   const gender = params.get('gender')?.toLowerCase();
@@ -35,8 +37,16 @@ function cardResponse(params) {
     || !/^[1-9]\d?$/.test(rawLimit) || limit > 24
     || (category !== undefined && !allowedCategories.has(category))
     || (gender !== undefined && !allowedGenders.has(gender))
-    || (after !== null && !cursor);
+    || (after !== null && !cursor)
+    || (placement !== null && (!fixed || category !== undefined || gender !== undefined || after !== null
+      || limit > (placement === 'home' ? 8 : 12)));
   if (invalid) return [400, {success: false, message: 'Invalid catalogue card filters or cursor.'}];
+
+  if (fixed) {
+    // The API owns curation. Replay its captured IDs in the original order.
+    const products = fixed.ids.slice(0, limit).map(id => fixture.cards.find(card => card.id === id));
+    return [200, {success: true, view: 'cards', placement, count: products.length, total: fixed.total, products, nextCursor: null}];
+  }
 
   const scoped = fixture.cards.filter(card =>
     (!category || card.category.toLowerCase() === category) && (!gender || card.gender.toLowerCase() === gender));
