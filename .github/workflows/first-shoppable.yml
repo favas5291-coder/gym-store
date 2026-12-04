@@ -1,0 +1,76 @@
+name: First shoppable products
+on:
+  pull_request:
+    paths: ['src/**', 'public/**', 'scripts/**', 'index.html', 'vite.config.js', 'tests/shoppable-*.mjs', 'tests/compare-shoppable.mjs', 'tests/fixtures/shoppable/**', '.github/workflows/first-shoppable.yml']
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Baseline ref for the paired measurement
+        default: origin/main
+        required: true
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      VITE_SITE_URL: https://www.gymdrobe.com
+      VITE_API_URL: https://127.0.0.1:4550/api
+      SHOPPABLE_TLS_CERT: /tmp/shoppable-localhost.crt
+      SHOPPABLE_TLS_KEY: /tmp/shoppable-localhost.key
+      NODE_EXTRA_CA_CERTS: /tmp/shoppable-localhost.crt
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Prepare isolated builds with the same catalogue
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha || inputs.baseline }}
+        run: |
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -addext subjectAltName=IP:127.0.0.1 -keyout "$SHOPPABLE_TLS_KEY" -out "$SHOPPABLE_TLS_CERT"
+          npm ci --ignore-scripts
+          npm install --no-save --package-lock=false playwright@1.62.1
+          npx playwright install --with-deps chromium webkit
+          base=$(git rev-parse --verify --end-of-options "$BASE_REF^{commit}")
+          echo "BASE_SHA=$base" >> "$GITHUB_ENV"
+          echo "HEAD_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          git worktree add --detach /tmp/shoppable-base "$base"
+          node tests/shoppable-server.mjs 4550 > /tmp/shoppable-api.log 2>&1 &
+          for i in {1..30}; do curl --silent --cacert "$SHOPPABLE_TLS_CERT" "$VITE_API_URL/products?view=cards&limit=2" -o /dev/null && break; sleep 1; done
+          (cd /tmp/shoppable-base && npm ci --ignore-scripts && npm run build)
+          npm run build
+      - name: Verify cold and warm first rows with the same products and browsers
+        env:
+          SHOPPABLE_OUTPUT: test-results/shoppable
+          SHOPPABLE_ROUTES: shop,home,department
+          SHOPPABLE_TRIALS: 1
+        run: |
+          node tests/shoppable-server.mjs 4551 /tmp/shoppable-base/dist &
+          node tests/shoppable-server.mjs 4552 dist &
+          failed=0
+          for profile in mobile390 webkit390; do
+            for trial in 1 2 3; do
+              arms=(base head)
+              if [[ "$trial" == 2 ]]; then arms=(head base); fi
+              for arm in "${arms[@]}"; do
+                if [[ "$arm" == base ]]; then sha="$BASE_SHA"; port=4551; else sha="$HEAD_SHA"; port=4552; fi
+                SHOPPABLE_PROFILE=$profile SHOPPABLE_FIRST_TRIAL=$trial SHOPPABLE_REVISION="$arm-$sha" SHOPPABLE_ORIGIN="https://127.0.0.1:$port" node tests/shoppable-browser.mjs || failed=1
+              done
+            done
+          done
+          exit "$failed"
+      - name: Compare medians and enforce budgets
+        if: always()
+        run: SHOPPABLE_ASSERT=1 node tests/compare-shoppable.mjs test-results/shoppable "base-$BASE_SHA" "head-$HEAD_SHA"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: first-shoppable-products
+          path: test-results/shoppable
+          retention-days: 30
