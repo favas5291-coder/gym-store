@@ -194,10 +194,21 @@ function ProductDetail({
     ),
   ];
 
-  const [photo, setPhoto] = useState({
-    color: selectedColor,
-    source: images[0] || "",
-  });
+  // Keep the public gallery position alongside colour and size. WebKit can
+  // reload the document on Forward with only the URL of the product entry.
+  const requestedPhoto = Number(searchParams.get("photo"));
+  const photoIndex = Number.isSafeInteger(requestedPhoto) &&
+    requestedPhoto >= 1 && requestedPhoto <= images.length ? requestedPhoto - 1 : 0;
+  const activePhoto = images[photoIndex] || "";
+
+  function choosePhoto(index) {
+    setSearchParams(current => {
+      const next = new URLSearchParams(current);
+      if (index === 0) next.delete("photo");
+      else next.set("photo", String(index + 1));
+      return next;
+    }, { replace: true, preventScrollReset: true });
+  }
 
   const [zoom, setZoom] =
     useState(false);
@@ -211,12 +222,6 @@ function ProductDetail({
     (color, size) => {
       setSelectedColor(color);
 
-      // Reset to the new colour's first photo.
-      setPhoto({
-        color,
-        source: "",
-      });
-
       setZoom(false);
 
       // Preserve the colour when refreshing or sharing.
@@ -225,6 +230,7 @@ function ProductDetail({
           const next =
             new URLSearchParams(current);
 
+          next.delete("photo");
           if (size) next.set("size", size);
           else next.delete("size");
           if (color) {
@@ -239,17 +245,6 @@ function ProductDetail({
       );
     },
     [setSearchParams],
-  );
-
-  const activePhoto =
-    photo.color === selectedColor &&
-    images.includes(photo.source)
-      ? photo.source
-      : images[0] || "";
-
-  const photoIndex = Math.max(
-    0,
-    images.indexOf(activePhoto),
   );
 
   const mainPhotoAspect =
@@ -313,10 +308,7 @@ function ProductDetail({
         images.length
       ) % images.length;
 
-    setPhoto({
-      color: selectedColor,
-      source: images[nextIndex],
-    });
+    choosePhoto(nextIndex);
   }
 
   const isCompared = (
@@ -499,12 +491,7 @@ function ProductDetail({
                     aria-pressed={
                       activePhoto === source
                     }
-                    onClick={() =>
-                      setPhoto({
-                        color: selectedColor,
-                        source,
-                      })
-                    }
+                    onClick={() => choosePhoto(index)}
                   >
                     <ProductImage
                       product={galleryProduct(

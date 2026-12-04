@@ -684,6 +684,7 @@ test(
   async () => {
     const state = hooks();
     const product = fixture();
+    let params = new URLSearchParams();
 
     const module = await compiled(
       "pages/ProductPage.jsx",
@@ -691,6 +692,7 @@ test(
       {
         ...common,
         ...state,
+        useSearchParams: () => [params, update => { params = update(params); }],
 
         useShoppingTools: () => ({
           compared: [],
