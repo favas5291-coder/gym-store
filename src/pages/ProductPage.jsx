@@ -194,10 +194,27 @@ function ProductDetail({
     ),
   ];
 
-  const [photo, setPhoto] = useState({
-    color: selectedColor,
-    source: images[0] || "",
-  });
+  // Keep the public gallery position alongside colour and size. WebKit can
+  // reload the document on Forward with only the URL of the product entry.
+  const requestedPhoto = Number(searchParams.get("photo"));
+  const photoIndex = Number.isSafeInteger(requestedPhoto) &&
+    requestedPhoto >= 1 && requestedPhoto <= images.length ? requestedPhoto - 1 : 0;
+  const activePhoto = images[photoIndex] || "";
+
+  const updateSelection = useCallback(changes => {
+    // Router setters close over the last render. A second tap may arrive after
+    // the browser URL has changed but before that render has caught up.
+    const next = new URLSearchParams(window.location.search);
+    for (const [name, value] of Object.entries(changes)) {
+      if (value == null || value === "") next.delete(name);
+      else next.set(name, value);
+    }
+    setSearchParams(next, { replace: true, preventScrollReset: true });
+  }, [setSearchParams]);
+
+  function choosePhoto(index) {
+    updateSelection({ photo: index === 0 ? null : index + 1 });
+  }
 
   const [zoom, setZoom] =
     useState(false);
@@ -211,45 +228,11 @@ function ProductDetail({
     (color, size) => {
       setSelectedColor(color);
 
-      // Reset to the new colour's first photo.
-      setPhoto({
-        color,
-        source: "",
-      });
-
       setZoom(false);
 
-      // Preserve the colour when refreshing or sharing.
-      setSearchParams(
-        (current) => {
-          const next =
-            new URLSearchParams(current);
-
-          if (size) next.set("size", size);
-          else next.delete("size");
-          if (color) {
-            next.set("colour", color);
-          } else {
-            next.delete("colour");
-          }
-
-          return next;
-        },
-        { replace: true, preventScrollReset: true },
-      );
+      updateSelection({ colour: color, size, photo: null });
     },
-    [setSearchParams],
-  );
-
-  const activePhoto =
-    photo.color === selectedColor &&
-    images.includes(photo.source)
-      ? photo.source
-      : images[0] || "";
-
-  const photoIndex = Math.max(
-    0,
-    images.indexOf(activePhoto),
+    [updateSelection],
   );
 
   const mainPhotoAspect =
@@ -313,10 +296,7 @@ function ProductDetail({
         images.length
       ) % images.length;
 
-    setPhoto({
-      color: selectedColor,
-      source: images[nextIndex],
-    });
+    choosePhoto(nextIndex);
   }
 
   const isCompared = (
@@ -499,12 +479,7 @@ function ProductDetail({
                     aria-pressed={
                       activePhoto === source
                     }
-                    onClick={() =>
-                      setPhoto({
-                        color: selectedColor,
-                        source,
-                      })
-                    }
+                    onClick={() => choosePhoto(index)}
                   >
                     <ProductImage
                       product={galleryProduct(
@@ -581,12 +556,7 @@ function ProductDetail({
 
           <ProductOptions
             showSupporting={false}
-            onSizeChange={size => setSearchParams(current => {
-              const updated = new URLSearchParams(current);
-              if (size) updated.set("size", size);
-              else updated.delete("size");
-              return updated;
-            }, { replace: true, preventScrollReset: true })}
+            onSizeChange={size => updateSelection({ size })}
             onColorChange={
               chooseGalleryColor
             }

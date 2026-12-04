@@ -341,6 +341,11 @@ function ScrollToTop() {
   useLayoutEffect(() => {
     const state = window.history.state;
     const saved = positions.current.get(key) ?? state?.gymdrobeScrollY;
+    // A new document already starts at its initial position. Forcing a scroll
+    // during its first React layout effect can synchronously lay out the page.
+    const freshDocument = previousPath.current === null && navigation === "POP" &&
+      !Number.isFinite(saved) && !window.location.hash &&
+      performance.getEntriesByType?.("navigation")[0]?.type === "navigate";
     const changingVariant = navigation === "REPLACE" && previousPath.current === pathname && pathname.startsWith("/product/");
     previousPath.current = pathname;
     const target = changingVariant ? window.scrollY : navigation === "POP" && Number.isFinite(saved) ? saved : 0;
@@ -367,7 +372,7 @@ function ScrollToTop() {
       observer = new ResizeObserver(restore);
       observer.observe(document.body);
     }
-    restore();
+    if (!freshDocument) restore();
     const timeout = setTimeout(stop, 6000);
     window.addEventListener("scroll", remember, { passive: true });
     window.addEventListener("pagehide", persist);
