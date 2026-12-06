@@ -2,6 +2,10 @@ name: Android Chrome scoped storefront verification
 on:
   workflow_dispatch:
     inputs:
+      rounds:
+        description: Emulator rounds as a JSON array
+        type: string
+        default: '[0,1,2,3]'
       application_sha:
         description: Exact scoped storefront commit to test
         type: string
@@ -15,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        round: [0, 1, 2, 3]
+        round: ${{ fromJSON(inputs.rounds) }}
     steps:
       - uses: actions/checkout@v4
         with:
