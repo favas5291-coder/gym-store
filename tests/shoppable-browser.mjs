@@ -262,12 +262,26 @@ async function visit(page, route, trial) {
     });
   }
   if (listRoutes.has(route)) {
-    await page.waitForFunction(
-      () => shoppingAudit.cards[0] && shoppingAudit.cards[1],
-      null,
-      { timeout },
-    );
+    const rowReady = () => shoppingAudit.cards[0] && shoppingAudit.cards[1];
+    let belowFold = null;
+    try {
+      await page.waitForFunction(rowReady, null, { timeout });
+    } catch (error) {
+      // A price below the fold has no navigation-to-visible time. Record that
+      // separately, then verify the real photos, prices and links after a scroll.
+      if (route !== "search" || error.name !== "TimeoutError") throw error;
+      belowFold = await page.evaluate(() => {
+        const prices = [...document.querySelectorAll(".shop-results .gm-product-price strong")].slice(0, 2);
+        const tops = prices.map(node => node.getBoundingClientRect().top);
+        return tops.length === 2 && tops.some(y => y >= innerHeight)
+          ? { priceTops: tops, viewportHeight: innerHeight, observedUntil: performance.now() } : null;
+      });
+      if (!belowFold) throw error;
+      await page.locator(".shop-results .gm-product-card").first().evaluate(card => card.scrollIntoView({block:"center", behavior:"instant"}));
+      await page.waitForFunction(rowReady, null, { timeout });
+    }
     const before = await collect(page);
+    if (belowFold) before.belowFold = belowFold;
     // Pin identity as well as price so a faster unrelated product cannot pass.
     const secondId =
       route === "home"
@@ -497,12 +511,12 @@ try {
           profile,
           cache,
           route,
-          row.error?.split("\n")[0] ||
+          row.error?.split("\n")[0] || (row.result.belowFold ? "price below fold; verified after scroll" :
             Math.round(
               (row.result.cards[0]?.at ??
                 row.result.ready?.at ??
                 row.result.suggestion?.at) - row.result.start,
-            ),
+            )),
         );
       }
       if (cdpEndpoint) await page.close();
