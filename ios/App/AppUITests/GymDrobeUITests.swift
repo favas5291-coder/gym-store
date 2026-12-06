@@ -10,14 +10,25 @@ final class GymDrobeUITests: XCTestCase {
         XCTAssertTrue(app.links["Categories"].firstMatch.waitForExistence(timeout: 45))
         XCTAssertTrue(app.links["Categories"].firstMatch.isHittable)
         capture("iPhone-home", app: app)
-        app.links["Categories"].firstMatch.tap()
+        tapVisibleTab("Categories", app: app)
         XCTAssertTrue(app.webViews.staticTexts["Shop by category"].firstMatch.waitForExistence(timeout: 15))
         XCTAssertTrue(app.webViews.staticTexts["Workout clothing"].firstMatch.waitForExistence(timeout: 60), "Capture a loaded collection, not the catalogue loading state")
         capture("iPhone-categories", app: app)
         XCTAssertFalse(app.buttons["Search by photo"].firstMatch.exists, "Free release must hide deferred photo search")
-        app.links["Wishlist"].firstMatch.tap()
+        tapVisibleTab("Wishlist", app: app)
         XCTAssertTrue(app.webViews.staticTexts["Your wishlist is waiting"].firstMatch.waitForExistence(timeout: 15))
     }
+    private func tapVisibleTab(_ label: String, app: XCUIApplication) {
+        let link = app.links[label].firstMatch
+        XCTAssertTrue(link.isHittable)
+        // WebKit exposes the label bounds separately from the full tab.
+        // Tap the visible label at its screen location, as a shopper would.
+        let bounds = link.frame
+        XCTAssertTrue(app.frame.contains(CGPoint(x: bounds.midX, y: bounds.midY)))
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: bounds.midX - app.frame.minX, dy: bounds.midY - app.frame.minY)).tap()
+    }
+
     private func capture(_ name: String, app: XCUIApplication) {
         // A WebKit accessibility tree can arrive before its first composited
         // frame. Wait for visible pixels too, with the same nonblank threshold.
