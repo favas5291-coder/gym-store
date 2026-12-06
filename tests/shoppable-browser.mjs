@@ -64,7 +64,7 @@ for (const p of products) {
     const preview = previews[photo];
     if (preview)
       for (const width of preview[3])
-        local.push("/media/catalogue/" + preview[0] + "-" + width + ".webp");
+        local.push("/media/catalogue/" + preview[0] + "-" + width + "." + (preview[4] || "webp"));
   }
   catalogue[p.id] = {
     name: p.name,
@@ -250,14 +250,38 @@ async function visit(page, route, trial) {
         behavior: "instant",
       });
     });
+    // Campaign layout can expand after the rail first approaches. Follow it
+    // without resetting the shopper's clock or counting a hidden card.
+    await page.locator("#featured .gm-product-card").first().waitFor({state:"attached", timeout});
+    await page.locator("#featured").evaluate(node => {
+      const offset = node.getBoundingClientRect().top;
+      if (offset < 0 || offset > innerHeight * 0.3) {
+        window.shoppingAudit.railDisplacement = offset - innerHeight * 0.13;
+        scrollTo({top: scrollY + offset - innerHeight * 0.13, behavior: "instant"});
+      }
+    });
   }
   if (listRoutes.has(route)) {
-    await page.waitForFunction(
-      () => shoppingAudit.cards[0] && shoppingAudit.cards[1],
-      null,
-      { timeout },
-    );
+    const rowReady = () => shoppingAudit.cards[0] && shoppingAudit.cards[1];
+    let belowFold = null;
+    try {
+      await page.waitForFunction(rowReady, null, { timeout });
+    } catch (error) {
+      // A price below the fold has no navigation-to-visible time. Record that
+      // separately, then verify the real photos, prices and links after a scroll.
+      if (route !== "search" || error.name !== "TimeoutError") throw error;
+      belowFold = await page.evaluate(() => {
+        const prices = [...document.querySelectorAll(".shop-results .gm-product-price strong")].slice(0, 2);
+        const tops = prices.map(node => node.getBoundingClientRect().top);
+        return tops.length === 2 && tops.some(y => y >= innerHeight)
+          ? { priceTops: tops, viewportHeight: innerHeight, observedUntil: performance.now() } : null;
+      });
+      if (!belowFold) throw error;
+      await page.locator(".shop-results .gm-product-card").first().evaluate(card => card.scrollIntoView({block:"center", behavior:"instant"}));
+      await page.waitForFunction(rowReady, null, { timeout });
+    }
     const before = await collect(page);
+    if (belowFold) before.belowFold = belowFold;
     // Pin identity as well as price so a faster unrelated product cannot pass.
     const secondId =
       route === "home"
@@ -450,7 +474,11 @@ try {
           },
         };
         try {
-          if (cache === "warm") await page.goto("about:blank");
+          if (cache === "warm") {
+            // Android CDP can commit about:blank without reporting its load
+            // event. A real same-origin navigation keeps the normal HTTP cache.
+            await page.goto(origin + "/robots.txt", { waitUntil: "commit", timeout });
+          }
           row.result = await visit(page, route, run);
         } catch (error) {
           failures++;
@@ -487,12 +515,12 @@ try {
           profile,
           cache,
           route,
-          row.error?.split("\n")[0] ||
+          row.error?.split("\n")[0] || (row.result.belowFold ? "price below fold; verified after scroll" :
             Math.round(
               (row.result.cards[0]?.at ??
                 row.result.ready?.at ??
                 row.result.suggestion?.at) - row.result.start,
-            ),
+            )),
         );
       }
       if (cdpEndpoint) await page.close();

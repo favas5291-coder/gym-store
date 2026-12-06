@@ -1,6 +1,6 @@
 // Run in an Android Chrome CDP session after opening the paired storefront.
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 export async function driveViewer(page, origin, outputDir) {
@@ -49,8 +49,29 @@ export async function driveViewer(page, origin, outputDir) {
   await send("touchMove",[[0,x-70,y]]);
   await send("touchEnd",[]);
   await dialog.getByText(count.replace("Photo 2","Photo 3")).waitFor();
-  await tapControl(dialog.getByRole("button",{name:"Close dialog"}));
-  await dialog.waitFor({state:"detached"});
+  await page.evaluate(() => {
+    window.closeEvents = [];
+    for (const type of ["touchstart","touchend","pointerdown","pointerup","click","popstate"]) {
+      window.addEventListener(type,event=>window.closeEvents.push({type,tag:event.target?.tagName,
+        label:event.target?.closest?.("button")?.getAttribute("aria-label"), trusted:event.isTrusted,
+        x:event.clientX,y:event.clientY,historyIndex:history.state?.idx,
+        viewer:!!history.state?.usr?.gymdrobePhotoViewer}),true);
+    }
+  });
+  const close=dialog.getByRole("button",{name:"Close dialog"});
+  const beforeClose=await close.evaluate(button=>{
+    const rect=button.getBoundingClientRect(), vv=window.visualViewport;
+    return {rect:rect.toJSON(),target:document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)?.outerHTML.slice(0,280),
+      scroll:[scrollX,scrollY],viewport:[vv.width,vv.height,vv.offsetLeft,vv.offsetTop,vv.scale],
+      historyState:history.state};
+  });
+  try {
+    await tapControl(close);
+    await dialog.waitFor({state:"detached", timeout:7500});
+  } finally {
+    const afterClose=await page.evaluate(()=>({events:window.closeEvents,state:history.state,href:location.href}));
+    await writeFile(path.join(outputDir,"close-diagnostic.json"),JSON.stringify({beforeClose,afterClose},null,2));
+  }
   await page.waitForFunction(({src,scroll,query})=>location.search===query &&
     Math.abs(scrollY-scroll)<2 && document.querySelector(".main-photo > img")?.currentSrc===src,saved);
   await tapControl(button);

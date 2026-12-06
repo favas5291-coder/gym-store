@@ -7,7 +7,13 @@ GYMDROBE_TEST_CERT_PIN=$(openssl x509 -in "$SHOPPABLE_TLS_CERT" -pubkey -noout |
 export TEST_ARTIFACTS="$root/results/journey" QA_FROZEN_API=https://127.0.0.1:4474/api
 for port in 4474 4475 4476; do adb reverse "tcp:$port" "tcp:$port"; done
 status=0
-(cd app && node "$root/harness/tests/scoped-android/shop-flow.mjs" --android) || status=1
+if [[ "$QA_ROUND" = 0 ]]; then
+  (cd app && node "$root/harness/tests/scoped-android/shop-flow.mjs" --android)
+  exit $?
+fi
+# Every fresh emulator needs Chrome configured with the fixture certificate
+# and first-launch onboarding dismissed before timed routes begin.
+(cd app && node --input-type=module -e "const d=await import('../harness/tests/scoped-android/qa-android-driver.mjs');const {browser}=await d.launchChrome('http://127.0.0.1:4197/robots.txt');await browser.close()") || exit 1
 
 start_chrome() {
   adb shell am force-stop com.android.chrome || return 1
@@ -39,7 +45,7 @@ for round in "${QA_ROUND:?missing round}"; do
       for attempt in 1 2; do
         export SHOPPABLE_OUTPUT="$base/round-$round-$route-attempt-$attempt"
         mkdir -p "$SHOPPABLE_OUTPUT"
-        if start_chrome && timeout 200 node "$root/app/tests/shoppable-browser.mjs"; then
+        if start_chrome && timeout 200 node "$root/harness/tests/shoppable-browser.mjs"; then
           cat "$SHOPPABLE_OUTPUT/$SHOPPABLE_REVISION-$SHOPPABLE_PROFILE.jsonl" >> "$base/qualified.jsonl"
           ok=1
           break
