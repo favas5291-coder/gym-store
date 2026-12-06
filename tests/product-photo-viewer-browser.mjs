@@ -34,7 +34,13 @@ async function check(engine, executablePath, width) {
     await main.scrollIntoViewIfNeeded();
     const startY = await p.evaluate(() => scrollY);
     const src = await photo.evaluate(img => img.currentSrc);
-    await main.click();
+    if (mobile) {
+      await main.evaluate(button => button.addEventListener("click", e => e.stopImmediatePropagation(),
+        {capture: true, once: true}));
+      await main.tap();
+    } else {
+      await main.click();
+    }
     const dialog = p.getByRole("dialog");
     const stage = dialog.locator(".gd-viewer-stage");
     const visible = stage.locator("img");
@@ -97,7 +103,8 @@ async function check(engine, executablePath, width) {
     assert.equal(new URL(p.url()).search, new URL(route).search, "closing preserves the original variant, size and photo");
     assert.equal(await photo.evaluate(img => img.currentSrc), src);
     await p.waitForFunction(y => Math.abs(scrollY-y) <= 1, startY);
-    await main.click();
+    if (mobile) await main.tap();
+    else await main.click();
     await p.goBack();
     await dialog.waitFor({state:"detached"});
     await p.goForward();

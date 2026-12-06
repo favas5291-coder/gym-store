@@ -1,3 +1,4 @@
+import useTouchTap from "../hooks/useTouchTap.js";
 import "../styles/product-gallery-mobile.css";
 import { isNativeApp } from "../native/platform.js";
 import { ArrowRight } from "lucide-react";
@@ -269,6 +270,8 @@ function ProductDetail({
     });
   }
 
+  const openPhotoTouch = useTouchTap(openViewer);
+
   function closeViewer() {
     if (!closingViewer.current) {
       closingViewer.current = true;
@@ -509,6 +512,7 @@ function ProductDetail({
             }
             style={{ "--gd-gallery-aspect": mainPhotoAspect }}
             onLoadCapture={rememberMainPhotoAspect}
+            {...openPhotoTouch}
             onClick={openViewer}
             aria-label={
               `Enlarge ${product.name} image`
