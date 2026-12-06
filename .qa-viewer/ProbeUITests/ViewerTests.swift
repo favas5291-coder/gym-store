@@ -47,7 +47,8 @@ final class ViewerTests: XCTestCase {
         XCTAssertTrue(main.waitForExistence(timeout:40), "Missing product photo button: " + safari.debugDescription)
         _ = try waitFor("loaded product") { ($0["currentSrc"] as? String)?.isEmpty == false }
         evidence("01-product")
-        main.tap()
+        // Tap the visible upper half of the photo, clear of Safari's bottom tips.
+        safari.coordinate(withNormalizedOffset:CGVector(dx:0.50,dy:0.40)).tap()
         let initial=try waitFor("opened second photo") { ($0["count"] as? String) == "Photo 2 of 5" && ($0["src"] as? String)?.isEmpty == false }
         guard let tap=events().last(where:{($0["step"] as? String) == "tap"}) else {return XCTFail("No trusted product tap")}
         XCTAssertEqual(tap["trusted"] as? Bool,true)
