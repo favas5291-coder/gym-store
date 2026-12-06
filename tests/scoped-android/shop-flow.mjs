@@ -120,10 +120,6 @@ try {
   const element=await field.elementHandle();
   const before=authReads.length;
   if(android){
-    // Playwright emulates a focused tab over CDP. Let Android report the
-    // real lifecycle while the Settings activity covers the browser.
-    const lifecycle=await context.newCDPSession(page);
-    await lifecycle.send('Emulation.setFocusEmulationEnabled',{enabled:false});
     await page.evaluate(()=>{
       window.fixtureLifecycle=[];
       for(const type of ['focus','blur','pageshow','visibilitychange']) {

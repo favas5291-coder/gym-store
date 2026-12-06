@@ -96,7 +96,7 @@ async function clearStartupDialog() {
 async function attach() {
   if(connection?.isConnected())return connection;
   connection=await until("Chrome debugger",async()=>{
-    try {return await chromium.connectOverCDP("http://127.0.0.1:9244",{timeout:1600});}
+    try {return await chromium.connectOverCDP("http://127.0.0.1:9244",{timeout:1600,noDefaults:true});}
     catch {await clearStartupDialog();return false;}
   },45000);
   return connection;
