@@ -4,6 +4,8 @@ import {
   useRef,
 } from "react";
 
+import useTouchTap from "../hooks/useTouchTap.js";
+
 // Support a fit guide opening over a quick-add modal.
 const openDialogs = [];
 
@@ -20,7 +22,7 @@ export default function Modal({
   const dialogRef = useRef(null);
   const closeButtonRef = useRef(null);
   const titleRef = useRef(null);
-  const closeTouch = useRef(null);
+  const closeTouch = useTouchTap(closeOnTouchRelease ? requestClose : null);
   const closeCallback = useRef(onClose);
 
   const titleId = useId();
@@ -96,28 +98,6 @@ export default function Modal({
     closeCallback.current?.();
   }
 
-  function startCloseTouch(event) {
-    const touch = event.touches[0];
-    closeTouch.current = closeOnTouchRelease && event.touches.length === 1
-      ? { id: touch.identifier, x: touch.clientX, y: touch.clientY }
-      : null;
-  }
-
-  function finishCloseTouch(event) {
-    const start = closeTouch.current;
-    closeTouch.current = null;
-    const touch = event.changedTouches[0];
-    if (!start || event.touches.length || touch.identifier !== start.id) return;
-    const button = event.currentTarget;
-    if (Math.hypot(touch.clientX - start.x, touch.clientY - start.y) <= 10 &&
-        button.contains(document.elementFromPoint(touch.clientX, touch.clientY))) {
-      // Android can omit the compatibility click after a swipe. Consume the tap
-      // before removing the dialog so it cannot activate an underlying link.
-      event.preventDefault();
-      requestClose();
-    }
-  }
-
   return (
     <dialog
       ref={dialogRef}
@@ -169,9 +149,7 @@ export default function Modal({
             minWidth: "44px",
             minHeight: "44px",
           }}
-          onTouchStart={startCloseTouch}
-          onTouchCancel={() => { closeTouch.current = null; }}
-          onTouchEnd={finishCloseTouch}
+          {...closeTouch}
           onClick={requestClose}
         >
           <span aria-hidden="true">
