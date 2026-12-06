@@ -903,25 +903,6 @@ export default function ProductSection({ storefrontCollection }) {
         </div>
       )}
 
-      {searchQuery &&
-        !loading &&
-        !loadError &&
-        result.length > 0 && (
-          <div className="notice">
-            <strong>
-              {result.length}{" "}
-              {total === 1
-                ? "match"
-                : "matches"}{" "}
-              found
-            </strong>
-
-            {" for “"}
-            {searchQuery}
-            {"”"}
-          </div>
-        )}
-
       {!storefrontCollection && !query.size && !loading && !loadError && (
         <nav className="shop-category-links" aria-label="Shop by category">
           {Object.entries(STOREFRONT_COLLECTIONS)
