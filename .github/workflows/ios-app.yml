@@ -68,6 +68,7 @@ jobs:
             elif isinstance(x,dict):
               f=x.get('exportedFileName','')
               title=x.get('suggestedHumanReadableName','').split('_')[0]
+              if title.startswith('product-hit-geometry'): shutil.copy(d/f,pathlib.Path('evidence')/'product-hit-geometry.txt')
               if f.endswith('.png') and title.startswith(('01-','02-','03-','04-','05-')):shutil.copy(d/f,pathlib.Path('evidence')/(title+'.png'))
               for value in x.values(): visit(value)
           visit(json.loads((d/'manifest.json').read_text()))

@@ -55,7 +55,13 @@ final class ViewerTests: XCTestCase {
         _ = try waitFor("loaded product") { ($0["currentSrc"] as? String)?.isEmpty == false }
         evidence("01-product")
         // Tap the visible upper half of the photo, clear of Safari's bottom tips.
-        safari.coordinate(withNormalizedOffset:CGVector(dx:0.50,dy:0.40)).tap()
+        let appFrame = safari.frame
+        let target = main.frame.intersection(appFrame)
+        XCTAssertFalse(target.isEmpty)
+        let geometry = XCTAttachment(string: "App frame \(appFrame), product image \(main.frame), target \(target)\n" + safari.debugDescription)
+        geometry.name="product-hit-geometry"; geometry.lifetime = .keepAlways; add(geometry)
+        safari.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: target.midX-appFrame.minX, dy: target.minY+target.height*0.32-appFrame.minY)).tap()
         let initial=try waitFor("opened second photo") { ($0["count"] as? String) == "Photo 2 of 5" && ($0["src"] as? String)?.isEmpty == false }
         guard let tap=events().last(where:{($0["step"] as? String) == "tap"}) else {return XCTFail("No trusted product tap")}
         XCTAssertEqual(tap["trusted"] as? Bool,true)

@@ -24,6 +24,16 @@ function state(){
   const key=JSON.stringify(current);
   if(key!==prior){prior=key;send(current);}
 }
+// Record the browser's actual target and hit-test without generating events.
+for (const type of ["pointerdown","pointerup","touchstart","touchend","click"]) {
+  window.addEventListener(type, event => {
+    const touch = event.changedTouches?.[0] || event;
+    const at = document.elementFromPoint(touch.clientX, touch.clientY);
+    const payload = {step:"input",type, trusted:event.isTrusted, x:touch.clientX,y:touch.clientY,
+      target:event.target?.outerHTML?.slice(0,220),hit:at?.outerHTML?.slice(0,220)};
+    void fetch("/__viewer_state", {method:"POST",body:JSON.stringify({at:Date.now(), ...payload})}).catch(()=>{});
+  }, {capture:true,passive:true});
+}
 addEventListener("click",e=>{
   if(e.target.closest(".gd-color-gallery > .main-photo")){
     const img=document.querySelector(".gd-color-gallery > .main-photo > img");
