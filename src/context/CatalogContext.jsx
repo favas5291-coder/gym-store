@@ -19,9 +19,13 @@ import {
 import {
   createProduct,
   getProducts,
-  getProductPage,
+  clearPublicProductReads,
   updateProduct,
 } from "../services/productApi.js";
+
+import { publicProductRoute } from "../utils/publicProductRoute.js";
+import { STOREFRONT_COLLECTIONS } from "../utils/storefrontCollections.js";
+import { usePublicProductRoute } from "../hooks/usePublicProductRoute.js";
 
 const CatalogContext = createContext(null);
 
@@ -254,9 +258,10 @@ export default function CatalogProvider({
   children,
 }) {
   const { user, token } = useAuth();
-  const { pathname } = useLocation();
-  // These workspaces load their own authoritative records and options.
-  const separateCatalogue = /^\/supplier(?:\/|$)|^\/admin\/marketplace(?:\/|$)/.test(pathname);
+  const { pathname, search } = useLocation();
+  const path = publicProductRoute(pathname, search, STOREFRONT_COLLECTIONS);
+  const page = Math.max(1, Math.min(10000, Number.parseInt(new URLSearchParams(search).get("page"), 10) || 1));
+  const separate = /^\/(?:supplier|admin\/marketplace)(?:\/|$)/.test(pathname);
 
   const [products, setProducts] = useState([]);
 
@@ -278,8 +283,7 @@ export default function CatalogProvider({
   const loadedRef = useRef(false);
   const lastRefresh = useRef(0);
   const previousPath = useRef(null);
-  const preview = useRef(null);
-  const [homeProducts, setHomeProducts] = useState([]);
+  const route = usePublicProductRoute(path, page, normalizeProduct, loaded && Date.now() - lastRefresh.current < CATALOG_REFRESH_MS);
 
   const saveLock = useRef(false);
 
@@ -297,25 +301,7 @@ export default function CatalogProvider({
     };
   }, []);
 
-  // A partial homepage catalogue may suggest categories, but must never
-  // reconcile a cart, mark a wishlist item unavailable or validate a price.
-  const firstPage = useCallback(() => {
-    if (!preview.current) {
-      const pending = getProductPage().then(page => {
-        if (mounted.current && preview.current === pending && !loadedRef.current) {
-          setHomeProducts(page.products.map(normalizeProduct).filter(product => product?.isActive));
-        }
-        return page;
-      }).catch(failure => {
-        if (preview.current === pending) preview.current = null;
-        throw failure;
-      });
-      preview.current = pending;
-    }
-    return preview.current;
-  }, []);
-
-  const refreshProducts = useCallback((continuePreview = false) => {
+  const refreshProducts = useCallback((fresh = true) => {
     // Share a running request instead of starting
     // duplicate catalogue requests.
     if (
@@ -339,20 +325,7 @@ export default function CatalogProvider({
 
     const promise = (async () => {
       try {
-        let data;
-        if (continuePreview === true && !loadedRef.current) {
-          let page = await firstPage();
-          data = [...page.products];
-          let previous = "";
-          while (page.nextCursor) {
-            if (page.nextCursor <= previous) throw new Error("Catalogue changed. Please retry.");
-            previous = page.nextCursor;
-            page = await getProductPage(previous);
-            data.push(...page.products);
-          }
-        } else {
-          data = await getProducts();
-        }
+        const data = await getProducts({ fresh: fresh !== false });
 
         if (!Array.isArray(data)) {
           throw new Error(
@@ -377,8 +350,6 @@ export default function CatalogProvider({
 
         productsRef.current = next;
         loadedRef.current = true;
-        preview.current = null;
-        setHomeProducts([]);
 
         lastRefresh.current = Date.now();
 
@@ -423,25 +394,10 @@ export default function CatalogProvider({
     };
 
     return promise;
-  }, [firstPage]);
+  }, []);
 
-  const ensureProducts = useCallback(() => {
-    if (loadedRef.current || error) return Promise.resolve(productsRef.current);
-    return refreshProducts(pathname === "/" || Boolean(preview.current));
-  }, [pathname, refreshProducts, error]);
-
-  const loadHomePreview = useCallback(() => {
-    firstPage().then(page => {
-      if (mounted.current && !loadedRef.current && page.nextCursor === null) {
-        refreshProducts(true);
-      }
-    }).catch(failure => {
-      if (mounted.current && !loadedRef.current && !inFlight.current) {
-        setError(failure.message || "Unable to load products.");
-        setLoading(false);
-      }
-    });
-  }, [firstPage, refreshProducts]);
+  const ensureProducts = useCallback(() => loadedRef.current && Date.now() - lastRefresh.current < CATALOG_REFRESH_MS
+    ? Promise.resolve(productsRef.current) : refreshProducts(false), [refreshProducts]);
 
   useEffect(() => {
     const before = previousPath.current;
@@ -463,17 +419,16 @@ export default function CatalogProvider({
         )
       );
 
-    if (!separateCatalogue && needsRefresh) {
-      if (pathname === "/" && !loadedRef.current) loadHomePreview();
-      else refreshProducts(Boolean(preview.current) && !availabilityRoute(pathname));
+    if (!route.active && !separate && needsRefresh) {
+      refreshProducts(availabilityRoute(pathname));
     }
-  }, [pathname, separateCatalogue, refreshProducts, loadHomePreview]);
+  }, [pathname, route.active, separate, refreshProducts]);
 
   useEffect(() => {
-    if (separateCatalogue) return;
     let timer;
 
     function scheduleRefresh(event) {
+      if (separate) return;
       if (
         document.visibilityState === "hidden"
       ) {
@@ -500,10 +455,12 @@ export default function CatalogProvider({
       clearTimeout(timer);
 
       timer = setTimeout(() => {
-        if (pathname === "/" && !loadedRef.current && !inFlight.current) {
-          if (force) preview.current = null;
-          loadHomePreview();
-        } else refreshProducts();
+        if (force) {
+          clearPublicProductReads();
+          route.invalidate();
+        }
+        if (route.active && (route.direct || !loadedRef.current)) route.refresh();
+        if (!route.active || loadedRef.current) refreshProducts();
       }, 150);
     }
 
@@ -587,11 +544,27 @@ export default function CatalogProvider({
         scheduleRefresh,
       );
     };
-  }, [pathname, refreshProducts, separateCatalogue, loadHomePreview]);
+  }, [refreshProducts, route.active, route.direct, route.refresh, route.invalidate, separate]);
+
+  useEffect(() => {
+    const warmDestination = event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button > 0) return;
+      const link = event.target.closest?.("a[href]");
+      if (!link || link.origin !== location.origin) return;
+      const target = publicProductRoute(link.pathname, link.search, STOREFRONT_COLLECTIONS);
+      if (target === "/products") ensureProducts();
+      else if (target && (!target.startsWith("/products?") || !loadedRef.current || Date.now() - lastRefresh.current >= CATALOG_REFRESH_MS)) route.load(target);
+    };
+    document.addEventListener("pointerdown", warmDestination, true);
+    return () => document.removeEventListener("pointerdown", warmDestination, true);
+  }, [ensureProducts, route.load]);
 
   const getLatestProducts = useCallback(
-    () => productsRef.current,
-    [],
+    () => loadedRef.current ? productsRef.current.map(row => {
+      const cached = route.lookup(row.id);
+      return cached?.detailed && cached.time > lastRefresh.current ? cached.row : row;
+    }) : route.allKnown(),
+    [route.allKnown, route.lookup],
   );
 
   const saveProduct = useCallback(
@@ -753,15 +726,18 @@ export default function CatalogProvider({
     ],
   );
 
+  const visible = loaded ? products : route.cardPage ? route.rows : route.direct ? route.allKnown() : products;
+  const homeProducts = route.cardPage ? route.rows : [];
   const value = useMemo(
     () => ({
-      products,
+      products: visible,
       homeProducts,
+      publicRoute: route,
       ensureProducts,
-      loading,
+      loading: separate ? false : route.active ? !route.ready && !loaded : loading,
       loaded,
       refreshing,
-      error,
+      error: error || route.error?.message || "",
       saveError,
 
       catalogReady:
@@ -772,9 +748,7 @@ export default function CatalogProvider({
       getLatestProducts,
     }),
     [
-      products,
-      homeProducts,
-      ensureProducts,
+      visible, homeProducts, route, ensureProducts,
       loading,
       loaded,
       refreshing,

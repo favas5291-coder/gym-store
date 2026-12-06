@@ -517,12 +517,6 @@ main:focus {
   max-width: calc(100% - 56px);
   font-size: 8px;
 }
-.gd-storefront .gm-product-image img {
-  transition: transform 0.3s;
-}
-.gd-storefront .gm-product-card:hover .gm-product-image img {
-  transform: scale(1.025);
-}
 .gm-image-fallback {
   display: flex;
   align-items: center;

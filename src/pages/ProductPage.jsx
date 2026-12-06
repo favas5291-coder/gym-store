@@ -4,12 +4,15 @@ import { ArrowRight } from "lucide-react";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
+  useRef,
   useState,
 } from "react";
 
 import {
   Link,
   useLocation,
+  useNavigate,
   useParams,
   useSearchParams,
 } from "react-router-dom";
@@ -30,7 +33,7 @@ import ProductVideo from "../components/ProductVideo.jsx";
 import ProductReviews from "../components/ProductReviews.jsx";
 import ProductRow from "../components/ProductRow.jsx";
 import EmptyState from "../components/EmptyState.jsx";
-import Modal from "../components/Modal.jsx";
+import ProductPhotoViewer from "../components/ProductPhotoViewer.jsx";
 
 import {
   ProductImage,
@@ -107,6 +110,23 @@ function ProductDetail({
     count,
   } = useProductReviews(product);
 
+  const {publicRoute} = useCatalog();
+  const relatedStart = useRef(null);
+  const [nearReviews, setNearReviews] = useState(false);
+  useEffect(() => {
+    const node = relatedStart.current;
+    if (!node) return;
+    const load = () => {
+      setNearReviews(true);
+      publicRoute.load("/products?view=cards&limit=8");
+    };
+    if (!window.IntersectionObserver) { load(); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { observer.disconnect(); load(); }
+    }, {rootMargin: "250px"});
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [publicRoute.load]);
   const productId =
     product.id ?? product._id;
 
@@ -152,6 +172,8 @@ function ProductDetail({
     };
   }, [product.id, product._id]);
 
+  const location = useLocation();
+  const navigate = useNavigate();
   const [
     searchParams,
     setSearchParams,
@@ -215,16 +237,65 @@ function ProductDetail({
       if (value == null || value === "") next.delete(name);
       else next.set(name, value);
     }
-    setSearchParams(next, { replace: true, preventScrollReset: true });
+    setSearchParams(next, { replace: true, preventScrollReset: true, state: location.state });
     setLastSelection(next);
-  }, [setSearchParams]);
+  }, [setSearchParams, location.state]);
 
   function choosePhoto(index) {
     updateSelection({ photo: index === 0 ? null : index + 1 });
   }
 
-  const [zoom, setZoom] =
-    useState(false);
+  const mainPhotoButton = useRef(null);
+  const decodedPhotos = useRef(new Map());
+  const openingScroll = useRef(null);
+  const closingViewer = useRef(false);
+  const viewer = location.state?.gymdrobePhotoViewer;
+  const viewerOpen = viewer?.id === productId;
+  const cardPhoto = location.state?.gymdrobeCardPhoto;
+  const [loadedMain, setLoadedMain] = useState("");
+  const cardPreview = cardPhoto && String(cardPhoto.id) === String(productId) && cardPhoto.source === activePhoto
+    && typeof cardPhoto.currentSrc === "string" && /^https?:\/\//.test(cardPhoto.currentSrc)
+    && loadedMain !== activePhoto ? cardPhoto.currentSrc : "";
+
+  function openViewer() {
+    if (!activePhoto || viewerOpen || openingScroll.current !== null) return;
+    if (cardPreview && !decodedPhotos.current.has(activePhoto)) {
+      decodedPhotos.current.set(activePhoto, {url: cardPreview, thumbnail: true});
+    }
+    openingScroll.current = window.scrollY;
+    navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, {
+      preventScrollReset: true,
+      state: {...location.state, gymdrobePhotoViewer: {id: productId, index: photoIndex, top: window.scrollY}},
+    });
+  }
+
+  function closeViewer() {
+    if (!closingViewer.current) {
+      closingViewer.current = true;
+      navigate(-1);
+    }
+  }
+
+  useLayoutEffect(() => {
+    if (viewerOpen) {
+      closingViewer.current = false;
+      openingScroll.current = viewer.top;
+    } else if (openingScroll.current !== null) {
+      const top = openingScroll.current;
+      openingScroll.current = null;
+      const frame = requestAnimationFrame(() => {
+        window.scrollTo({top, behavior: "instant"});
+        mainPhotoButton.current?.focus({preventScroll: true});
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [viewerOpen, viewer?.top]);
+
+  function rememberThumbnail(source, target) {
+    if (target.tagName === "IMG" && target.naturalWidth && !decodedPhotos.current.has(source)) {
+      decodedPhotos.current.set(source, {url: target.currentSrc, thumbnail: true});
+    }
+  }
 
   // Match the mobile media frame to the original photograph instead of
   // forcing square/landscape packshots into a tall portrait letterbox.
@@ -234,8 +305,6 @@ function ProductDetail({
   const chooseGalleryColor = useCallback(
     (color, size) => {
       setSelectedColor(color);
-
-      setZoom(false);
 
       updateSelection({ colour: color, size, photo: null });
     },
@@ -247,6 +316,7 @@ function ProductDetail({
 
   function rememberMainPhotoAspect(event) {
     const image = event.target;
+    if (image.dataset.cardPreview) return;
 
     if (
       image?.tagName !== "IMG" ||
@@ -259,6 +329,8 @@ function ProductDetail({
 
     // A source with unusual proportions stays fully visible (contain),
     // but very tall assets cannot push thumbnails far below the screen.
+    decodedPhotos.current.set(activePhoto, {url: image.currentSrc, thumbnail: false});
+    setLoadedMain(activePhoto);
     const aspect = Math.round(
       Math.max(0.7, Math.min(1.6, image.naturalWidth / image.naturalHeight)) * 1000,
     ) / 1000;
@@ -289,21 +361,6 @@ function ProductDetail({
       image: source,
       images: [],
     };
-  }
-
-  function movePhoto(direction) {
-    if (!images.length) {
-      return;
-    }
-
-    const nextIndex =
-      (
-        photoIndex +
-        direction +
-        images.length
-      ) % images.length;
-
-    choosePhoto(nextIndex);
   }
 
   const isCompared = (
@@ -440,6 +497,7 @@ function ProductDetail({
         <div className="gallery gd-color-gallery">
           <button
             className="main-photo"
+            ref={mainPhotoButton}
             type="button"
             disabled={!activePhoto}
             data-gallery-orientation={
@@ -451,7 +509,7 @@ function ProductDetail({
             }
             style={{ "--gd-gallery-aspect": mainPhotoAspect }}
             onLoadCapture={rememberMainPhotoAspect}
-            onClick={() => setZoom(true)}
+            onClick={openViewer}
             aria-label={
               `Enlarge ${product.name} image`
             }
@@ -465,6 +523,9 @@ function ProductDetail({
               fetchPriority="high"
               sizes="(max-width: 700px) 100vw, (max-width: 1100px) 54vw, 48vw"
             />
+            {cardPreview && <span className="gd-card-photo-preview" aria-hidden="true">
+              <img src={cardPreview} data-card-preview="true" alt="" />
+            </span>}
           </button>
 
           {images.length > 1 && (
@@ -486,6 +547,7 @@ function ProductDetail({
                     aria-pressed={
                       activePhoto === source
                     }
+                    onLoadCapture={event => rememberThumbnail(source, event.target)}
                     onClick={() => choosePhoto(index)}
                   >
                     <ProductImage
@@ -493,7 +555,7 @@ function ProductDetail({
                         source,
                       )}
                       decorative
-                      sizes="86px"
+                      sizes="(max-width: 700px) 66px, 86px"
                     />
                   </button>
                 ),
@@ -819,7 +881,8 @@ function ProductDetail({
         </div>
       </div>
 
-      <ProductReviews product={product} />
+      <div ref={relatedStart} aria-hidden="true" />
+      {nearReviews ? <ProductReviews product={product} /> : <div id="product-reviews" />}
 
       {related.length > 0 && (
         <ProductRow
@@ -830,41 +893,10 @@ function ProductDetail({
 
       <RecentlyViewed exclude={productId} />
 
-      {zoom && (
-        <Modal
-          title={product.name}
-          onClose={() => setZoom(false)}
-          className="image-modal"
-        >
-          <ProductImage
-            product={galleryProduct(
-              activePhoto,
-            )}
-            eager
-          />
-
-          {images.length > 1 && (
-            <div className="pagination">
-              <button
-                type="button"
-                onClick={() => movePhoto(-1)}
-              >
-                Previous photo
-              </button>
-
-              <span role="status">
-                {photoIndex + 1} / {images.length}
-              </span>
-
-              <button
-                type="button"
-                onClick={() => movePhoto(1)}
-              >
-                Next photo
-              </button>
-            </div>
-          )}
-        </Modal>
+      {viewerOpen && images.length > 0 && (
+        <ProductPhotoViewer name={product.name} color={selectedColor} images={images}
+          initialIndex={viewer.index} previews={decodedPhotos.current}
+          onClose={closeViewer} />
       )}
     </div>
   );
@@ -877,41 +909,15 @@ export default function ProductPage() {
     shoppingKey,
   } = useStore();
 
-  const {
-    products,
-    loading,
-    loaded,
-    error,
-    refreshProducts,
-  } = useCatalog();
+  const { products, publicRoute } = useCatalog();
+  const known = publicRoute.lookup(id)?.row;
+  const catalog = products.length ? products : publicRoute.allKnown();
+  const product = publicRoute.error?.status === 404 ? null : publicRoute.rows[0] || known ||
+    catalog.find(item => [item.id, item._id, item.legacyId, item.slug].some(key => key != null && String(key) === String(id)));
+  const error = publicRoute.error?.status === 404 ? "" : publicRoute.error?.message;
+  const refreshProducts = publicRoute.refresh;
 
-  const catalog = Array.isArray(products)
-    ? products
-    : [];
-
-  const product = catalog.find(
-    (item) =>
-      item &&
-      item.isActive !== false &&
-      [
-        item.id,
-        item._id,
-        item.legacyId,
-        item.slug,
-      ].some(
-        (value) =>
-          value != null &&
-          String(value) === String(id),
-      ),
-  );
-
-  if (
-    loading ||
-    (
-      loaded === false &&
-      !error
-    )
-  ) {
+  if (!product && !publicRoute.ready && !error) {
     return (
       <div role="status">
         <EmptyState title="Loading product…">

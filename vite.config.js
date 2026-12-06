@@ -3,7 +3,8 @@ import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { STOREFRONT_COLLECTIONS } from "./src/utils/storefrontCollections.js";
 
-// A direct navigation can fetch its route chunk while the main app starts.
+import { publicProductRoute } from "./src/utils/publicProductRoute.js";
+
 function directShoppingRoutes(mode) {
   return {
     name: "preload-direct-shopping-route",
@@ -19,19 +20,23 @@ function directShoppingRoutes(mode) {
           const modules = [chunk.fileName, ...chunk.imports].filter(file =>
             !html.includes('"/' + file + '"'));
           const styles = modules.flatMap(file => [...(bundle[file]?.viteMetadata?.importedCss || [])]);
-          pages[page] = [...new Set([...modules, ...styles])];
+          pages[page] = { entry: chunk.fileName, assets: [...new Set([...modules, ...styles])] };
         }
         return [{ tag: "script", injectTo: "head-prepend", children: `(() => {
           const path = location.pathname.replace(/\\/+$/, "");
-          const page = path === "/shop" ? "Shop" : path.startsWith("/product/") ? "ProductPage" : "";
-          for (const file of ${JSON.stringify(pages)}[page] || []) {
+          const page = (path === "/shop" || path.startsWith("/collections/")) ? "Shop" : path.startsWith("/product/") ? "ProductPage" : "";
+          const route = ${JSON.stringify(pages)}[page];
+          if (!route) return;
+          for (const file of route.assets) {
             const link = document.createElement("link");
-            link.rel = file.endsWith(".css") ? "preload" : "modulepreload";
-            if (link.rel === "preload") link.as = "style";
+            link.rel = file.endsWith(".css") ? "stylesheet" : "modulepreload";
             link.crossOrigin = "anonymous";
             link.href = "/" + file;
             document.head.append(link);
           }
+          import("/" + route.entry).then(module => {
+            window.__gymdrobePage = { page, component: module.default };
+          }).catch(() => {});
         })();` }];
       },
     },
@@ -44,15 +49,17 @@ function publicCatalogueStartup(env, mode) {
   return {
     name: "public-catalogue-startup",
     apply: "build",
-    transformIndexHtml(html) {
-      if (["ios", "android"].includes(mode) || api?.protocol !== "https:" ||
+    transformIndexHtml() {
+      if (["ios", "android"].includes(mode) || !api || (api.protocol !== "https:" && !(api.protocol === "http:" && ["localhost", "127.0.0.1"].includes(api.hostname))) ||
           api.username || api.password || api.search || api.hash || !/\/api\/?$/.test(api.pathname)) return;
-      const paths = ["/", "/shop", ...Object.keys(STOREFRONT_COLLECTIONS)];
-      const url = api.href.replace(/\/+$/, "") + "/products";
-      const startup = `<script>(() => {
-          const path = location.pathname.replace(/\\/+$/, "") || "/";
-          if (!${JSON.stringify(paths)}.includes(path)) return;
-          const url = ${JSON.stringify(url)} + (path === "/" ? "?view=page&limit=8" : "");
+      const categories = Object.fromEntries(Object.entries(STOREFRONT_COLLECTIONS).map(([path, { category }]) => [path, { category }]));
+      const tags = [{
+        tag: "script",
+        injectTo: "head-prepend",
+        children: `(() => {
+          const path = (${publicProductRoute.toString()})(location.pathname, location.search, ${JSON.stringify(categories)});
+          if (!path) return;
+          const url = ${JSON.stringify(api.href.replace(/\/+$/, ""))} + path;
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), 60000);
           const response = fetch(url, {
@@ -62,15 +69,21 @@ function publicCatalogueStartup(env, mode) {
             signal: controller.signal
           }).finally(() => clearTimeout(timer));
           response.catch(() => {});
-          window.__gymdrobeCatalogueRequest = { url, response, controller };
-        })();</script>`;
-      const tags = [];
+          const early = { path, url, response, controller };
+          window.__gymdrobeCatalogueRequest = early;
+          if (path.startsWith("/products?") || path.startsWith("/products/")) {
+            early.body = response.then(reply => reply.json()).then(data => {
+              early.receivedAt = Date.now();
+              early.data = data;
+              return data;
+            }).catch(() => null);
+          }
+        })();`,
+      }];
       if (api.origin !== site?.origin) {
         tags.unshift({ tag: "link", attrs: { rel: "preconnect", href: api.origin, crossorigin: true }, injectTo: "head-prepend" });
       }
-      // Start before the main stylesheet blocks the parser. On Home the lead
-      // image must already be queued before the catalogue competes for bandwidth.
-      return { html: html.replace("<!-- public-catalogue-startup -->", () => startup), tags };
+      return tags;
     },
   };
 }

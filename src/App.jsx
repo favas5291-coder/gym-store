@@ -40,11 +40,10 @@ import StoreUtilityBar from "./components/StoreUtilityBar.jsx";
 import PageLoading from "./components/PageLoading.jsx";
 import AnalyticsController from "./components/AnalyticsController.jsx";
 import SEOController from "./components/SEOController.jsx";
-import DeferredFitnessGuide from "./components/DeferredFitnessGuide.jsx";
 
 import Home from "./pages/Home.jsx";
 import { STOREFRONT_COLLECTIONS } from "./utils/storefrontCollections.js";
-import { installRoutePrefetch } from "./utils/routePrefetch.js";
+import { installRoutePrefetch, readyShoppingPage } from "./utils/routePrefetch.js";
 import { NativeShoppingNavigation, NativeCategoriesPage, NativeSearchPage } from "./native/NativeShopping.jsx";
 import { isNativeApp } from "./native/platform.js";
 
@@ -53,15 +52,19 @@ import { isNativeApp } from "./native/platform.js";
 const NativeAppController = lazy(() => import("./native/NativeAppController.jsx"));
 const OrderPushController = lazy(() => import("./native/OrderPushController.jsx"));
 
-const Shop = lazy(
-  () => import("./pages/Shop.jsx"),
-);
+// A directly opened collection or product can finish evaluating before the app
+// mounts. Use the resolved module immediately, including after a link prefetch.
+function shoppingPage(name, loader) {
+  const Deferred = lazy(loader);
+  return function ShoppingPage() {
+    const Page = readyShoppingPage(name) || Deferred;
+    return <Page />;
+  };
+}
 
+const Shop = shoppingPage("Shop", () => import("./pages/Shop.jsx"));
 const InstallAppPage = lazy(() => import("./pages/InstallAppPage.jsx"));
-
-const ProductPage = lazy(
-  () => import("./pages/ProductPage.jsx"),
-);
+const ProductPage = shoppingPage("ProductPage", () => import("./pages/ProductPage.jsx"));
 
 const CartPage = lazy(
   () => import("./pages/CartPage.jsx"),
@@ -603,8 +606,6 @@ function Layout() {
           )}
         </>
       )}
-
-      <DeferredFitnessGuide />
 
       <main
         id="main-content"

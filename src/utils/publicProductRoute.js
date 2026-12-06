@@ -1,0 +1,23 @@
+// Also embedded in the HTML head at build time. Keep this function self-contained.
+export function publicProductRoute(pathname, search, collections) {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const params = new URLSearchParams(search);
+  const detail = /^\/product\/([^/]+)$/.exec(path);
+  if (detail) return "/products/" + detail[1] + "?view=detail";
+  const category = Object.hasOwn(collections, path) ? collections[path].category : "";
+  if (path !== "/" && path !== "/shop" && !category) return null;
+  if (path === "/") return "/products?view=cards&placement=home&limit=8";
+  // Rich, multi-select filters and fuzzy search run over the whole search index.
+  const filters = [...params.keys()].filter(key => !["page", "gender", "category"].includes(key));
+  if (filters.length) return "/products";
+  const gender = params.get("gender");
+  if (gender && !["Men", "Women", "Unisex"].includes(gender)) return "/products";
+  const scope = category || params.get("category");
+  // Shop categories may be aliases or departments. Only a known literal can
+  // safely use equality on the server; other filters retain catalogue semantics.
+  if (scope && !category && !["Compression T-shirt","Joggers","BAG","HYGIENE","CREATINE","Fish Oil","Pre-Workout","SNEAKERS","Tumbler"].includes(scope)) return "/products";
+  const query = new URLSearchParams({view: "cards", limit: "12"});
+  if (scope) query.set("category", scope);
+  if (gender) query.set("gender", gender);
+  return "/products?" + query;
+}

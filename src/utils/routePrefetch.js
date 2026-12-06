@@ -11,9 +11,14 @@ const routeImports = {
   orders: () => import("../pages/OrdersPage.jsx"),
 };
 const warm = new Map();
+const resolved = new Map();
+
+export function readyShoppingPage(name) {
+  return resolved.get(name) || (window.__gymdrobePage?.page === name ? window.__gymdrobePage.component : null);
+}
 
 export function routeForPath(pathname) {
-  if (/^\/shop\/?$/.test(pathname)) return "shop";
+  if (/^\/shop\/?$|^\/collections\//.test(pathname)) return "shop";
   if (/^\/product\/[^/]+/.test(pathname)) return "product";
   if (/^\/cart\/?$/.test(pathname)) return "cart";
   if (/^\/checkout\/?$/.test(pathname)) return "checkout";
@@ -27,7 +32,10 @@ export function prefetchRoute(pathname) {
   if (!key) return null;
   if (navigator.connection?.saveData || /(^|-)2g$/.test(navigator.connection?.effectiveType || "")) return null;
   if (!warm.has(key)) {
-    const promise = routeImports[key]().catch(() => {
+    const promise = routeImports[key]().then(module => {
+      if (key === "shop" || key === "product") resolved.set(key === "shop" ? "Shop" : "ProductPage", module.default);
+      return module;
+    }).catch(() => {
       warm.delete(key); // Let the next navigation retry a transient failure.
     });
     warm.set(key, promise);

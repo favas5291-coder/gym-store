@@ -574,6 +574,7 @@ function Filters({
 export default function ProductSection({ storefrontCollection }) {
   const {
     products: catalogue,
+    loaded, publicRoute, ensureProducts,
     loading,
     error: loadError,
     refreshProducts,
@@ -610,6 +611,19 @@ export default function ProductSection({ storefrontCollection }) {
     return scoped;
   }, [query, storefrontCollection]);
 
+  // CSS hides this entire sidebar on phones. Avoid rendering its controls and
+  // computing facet counts until the shopper can see one of the filter panels.
+  const [desktopFilters, setDesktopFilters] = useState(
+    () => !window.matchMedia("(max-width: 760px)").matches,
+  );
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 760px)");
+    const sync = () => setDesktopFilters(!media.matches);
+    media.addEventListener("change", sync);
+    sync();
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
   const [drawer, setDrawer] =
     useState(false);
 
@@ -620,22 +634,21 @@ export default function ProductSection({ storefrontCollection }) {
     [catalogue, storefrontCollection],
   );
 
-  const searchIndex = useMemo(() => indexForCatalogue(products), [products]);
-
   const searchData = useMemo(() => {
     const term = params.get("search") || "";
     if (!term || ["bestseller", "bestsellers", "new", "new arrivals", "trending", "featured", "top rated"].includes(normalizeCatalogText(term))) return null;
-    return searchCatalogue(searchIndex, term, { strict: params.get("literal") === "1" });
-  }, [searchIndex, params]);
+    return searchCatalogue(indexForCatalogue(products), term, { strict: params.get("literal") === "1" });
+  }, [products, params]);
 
   const result = useMemo(
     () => filterProducts(products, params, searchData),
     [products, params, searchData],
   );
 
+  const total = !loaded && publicRoute.cardPage ? Math.max(result.length, publicRoute.total) : result.length;
   const pages = Math.max(
     1,
-    Math.ceil(result.length / PAGE_SIZE),
+    Math.ceil(total / PAGE_SIZE),
   );
 
   const page = Math.min(
@@ -855,13 +868,13 @@ export default function ProductSection({ storefrontCollection }) {
             >
               {result.length === 0
                 ? "No matching products"
-                : result.length <= PAGE_SIZE
-                  ? `${result.length} ${
-                      result.length === 1
+                : total <= PAGE_SIZE
+                  ? `${total} ${
+                      total === 1
                         ? "product"
                         : "products"
                     }`
-                  : `Showing ${startIndex}–${endIndex} of ${result.length} products`}
+                  : `Showing ${startIndex}–${endIndex} of ${total} products`}
             </p>
           )}
         </div>
@@ -897,7 +910,7 @@ export default function ProductSection({ storefrontCollection }) {
           <div className="notice">
             <strong>
               {result.length}{" "}
-              {result.length === 1
+              {total === 1
                 ? "match"
                 : "matches"}{" "}
               found
@@ -921,7 +934,7 @@ export default function ProductSection({ storefrontCollection }) {
         <button
           type="button"
           className="button secondary mobile-filter"
-          onClick={() => setDrawer(true)}
+          onClick={() => { ensureProducts(); setDrawer(true); }}
         >
           Filters
           {activeFilterCount > 0
@@ -998,9 +1011,10 @@ export default function ProductSection({ storefrontCollection }) {
       <div className="shop-layout">
         <aside
           className="desktop-filters"
+          onFocusCapture={ensureProducts} onPointerDownCapture={ensureProducts}
           aria-label="Product filters"
         >
-          <Filters {...filters} />
+          {desktopFilters && <Filters {...filters} />}
         </aside>
 
         <div
@@ -1086,7 +1100,7 @@ export default function ProductSection({ storefrontCollection }) {
               <button
                 type="button"
                 className="button"
-                onClick={() => refreshProducts()}
+                onClick={publicRoute.active ? publicRoute.refresh : refreshProducts}
               >
                 Try again
               </button>
@@ -1100,7 +1114,7 @@ export default function ProductSection({ storefrontCollection }) {
                 <div className="shop-results-head">
                   <span className="muted">
                     {startIndex}–{endIndex} of{" "}
-                    {result.length}
+                    {total}
                   </span>
                 </div>
 
@@ -1112,7 +1126,7 @@ export default function ProductSection({ storefrontCollection }) {
                     )
                     .map((product, index) => (
                       <ProductCard
-                        priority={index === 0}
+                        priority={index < 2}
                         loadPhoto={index < 2 || !window.IntersectionObserver || nearbyPhotos.has(String(product.id || product._id))}
                         key={
                           product.id ||
@@ -1259,7 +1273,7 @@ export default function ProductSection({ storefrontCollection }) {
               onClick={() => setDrawer(false)}
             >
               Show {result.length}{" "}
-              {result.length === 1
+              {total === 1
                 ? "product"
                 : "products"}
             </button>
