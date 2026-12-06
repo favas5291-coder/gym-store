@@ -881,8 +881,9 @@ function ProductDetail({
         </div>
       </div>
 
-      <div ref={relatedStart} aria-hidden="true" />
-      <ProductReviews product={product} loadReviews={nearReviews} />
+      <div ref={relatedStart} onFocusCapture={() => setNearReviews(true)}>
+        <ProductReviews product={product} loadReviews={nearReviews} />
+      </div>
 
       {related.length > 0 && (
         <ProductRow
