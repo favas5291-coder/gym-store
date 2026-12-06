@@ -13,7 +13,7 @@ if [[ "$QA_ROUND" = 0 ]]; then
 fi
 # Every fresh emulator needs Chrome configured with the fixture certificate
 # and first-launch onboarding dismissed before timed routes begin.
-(cd app && node --input-type=module -e "const d=await import('../harness/tests/scoped-android/qa-android-driver.mjs');const {browser}=await d.launchChrome('http://127.0.0.1:4197/robots.txt');await browser.close()") || exit 1
+(cd app && node --input-type=module -e "const d=await import('../harness/tests/scoped-android/qa-android-driver.mjs');const {browser}=await d.launchChrome('https://127.0.0.1:4476/robots.txt');await browser.close()") || exit 1
 
 start_chrome() {
   adb shell am force-stop com.android.chrome || return 1

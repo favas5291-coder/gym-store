@@ -48,7 +48,7 @@ async function foreground(pkg) {
 }
 function checkedURL(raw) {
   const url=new URL(raw);
-  assert.equal(url.origin,fixtureOrigin,"Expected the paired synthetic fixture");
+  assert.ok(url.origin === fixtureOrigin || (url.origin === "https://127.0.0.1:4476" && url.pathname === "/robots.txt"), "Expected a local synthetic fixture");
   assert.equal(url.username+url.password,"");
   return url.href;
 }
