@@ -22,7 +22,7 @@ final class ViewerTests: XCTestCase {
         let shot=XCTAttachment(screenshot:XCUIScreen.main.screenshot())
         shot.name=name; shot.lifetime = .keepAlways; add(shot)
     }
-    func button(_ label: String) -> XCUIElement { safari.webViews.buttons[label].firstMatch }
+    func button(_ label: String) -> XCUIElement { safari.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch }
     func testPhotoViewer() throws {
         continueAfterFailure=false
         safari.launch()
