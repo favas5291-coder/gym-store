@@ -861,12 +861,12 @@ export default function ProductSection({ storefrontCollection }) {
           <h1>{title}</h1>
           {storefrontCollection && !searchQuery && <p>{storefrontCollection.description}</p>}
 
-          {!loading && !loadError && (
+          {!loadError && (
             <p
               className="muted"
               role="status"
             >
-              {result.length === 0
+              {loading ? "\u00a0" : result.length === 0
                 ? "No matching products"
                 : total <= PAGE_SIZE
                   ? `${total} ${
@@ -998,7 +998,7 @@ export default function ProductSection({ storefrontCollection }) {
           onFocusCapture={ensureProducts} onPointerDownCapture={ensureProducts}
           aria-label="Product filters"
         >
-          {desktopFilters && <Filters {...filters} />}
+          {desktopFilters && (!loading || products.length > 0) && <Filters {...filters} />}
         </aside>
 
         <div
