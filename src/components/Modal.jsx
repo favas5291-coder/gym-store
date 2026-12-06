@@ -4,6 +4,8 @@ import {
   useRef,
 } from "react";
 
+import useTouchTap from "../hooks/useTouchTap.js";
+
 // Support a fit guide opening over a quick-add modal.
 const openDialogs = [];
 
@@ -15,10 +17,12 @@ export default function Modal({
   children,
   className = "",
   focusTitle = false,
+  closeOnTouchRelease = false,
 }) {
   const dialogRef = useRef(null);
   const closeButtonRef = useRef(null);
   const titleRef = useRef(null);
+  const closeTouch = useTouchTap(closeOnTouchRelease ? requestClose : null);
   const closeCallback = useRef(onClose);
 
   const titleId = useId();
@@ -145,6 +149,7 @@ export default function Modal({
             minWidth: "44px",
             minHeight: "44px",
           }}
+          {...closeTouch}
           onClick={requestClose}
         >
           <span aria-hidden="true">

@@ -63,14 +63,9 @@ try {
   await page.locator('.athletic-search-toggle').click();
   await page.getByRole('navigation',{name:'Shopping navigation'}).screenshot({path:path.join(output,'navigation.png')});
   await page.goto(fixture.url+'/shop');
-  await page.getByRole('button',{name:'Help me choose products'}).click();
-  await shot('needs');
-  await page.getByRole('dialog',{name:'Find your workout gear'}).getByRole('button',{name:'Next',exact:true}).click();
-  await shot('budget');
-  await page.locator('.gd-guide-budget input').fill('1500');
-  await page.getByRole('dialog',{name:'Find your workout gear'}).getByRole('button',{name:'Next',exact:true}).click();
-  await shot('goal');
-  await page.locator('.gd-guide-question-actions [type=submit]').click();
+  await page.getByRole('button',{name:'Filters',exact:true}).click();
+  await page.getByRole('dialog',{name:'Filter products'}).waitFor();
+  await shot('catalogue-filters');
 } finally {
   await browser.close();
   await fixture.server.close();

@@ -19,6 +19,10 @@ export function reviewStats(product) {
     product?.id || product?._id || "",
   );
 
+  if ((product?.cardSummary || product?.reviewSummary) && !reviewCache.has(productId)) {
+    return {reviews: [], rating: Number(product.rating) || 0, count: Number(product.reviewCount) || 0};
+  }
+
   const source =
     reviewCache.get(productId) ??
     product?.reviews ??

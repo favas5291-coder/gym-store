@@ -11,7 +11,8 @@ let server = await startServer();
 const origin = "http://127.0.0.1:4215";
 const output = path.resolve("test-results/pwa");
 await fs.mkdir(output, { recursive: true });
-const browser = await chromium.launch({ headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"], ...(process.env.GYMDROBE_CHROMIUM_PATH ? { executablePath: process.env.GYMDROBE_CHROMIUM_PATH } : {}) });
+const launchOptions = { headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"], ...(process.env.GYMDROBE_CHROMIUM_PATH ? { executablePath: process.env.GYMDROBE_CHROMIUM_PATH } : {}) };
+const browser = await chromium.launch(launchOptions);
 const errors = [];
 const results = [];
 const workerPath = path.resolve("dist/sw.js");
@@ -21,8 +22,13 @@ const check = async (name, run) => {
   catch (error) { results.push({ name, passed: false, error: error.stack }); console.error("FAIL", name, error.stack); }
 };
 
-async function context(options = {}) {
-  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce", ...(options.isMobile === false ? {} : { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36" }), ...options });
+async function context({ persistent = false, ...options } = {}) {
+  const contextOptions = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce", ...(options.isMobile === false ? {} : { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36" }), ...options };
+  // Chromium disables installation in an incognito context. A fresh temporary
+  // profile allows the installability check to exercise a regular session.
+  const c = persistent
+    ? await chromium.launchPersistentContext("", { ...launchOptions, ...contextOptions })
+    : await browser.newContext(contextOptions);
   // Leave same-origin documents/assets unrouted so offline emulation reaches
   // the real worker/network. Mock only APIs and block other remote services.
   await c.route("https://**/*", (route) => route.abort());
@@ -75,7 +81,7 @@ try {
       await c.close();
     }
   });
-  const mobile = await context();
+  const mobile = await context({ persistent: true });
   await check("production manifest, versioned worker and real installability", async () => {
     await visit(mobile.page);
     assert.ok(!originalWorker.includes("__GYMDROBE_PWA_VERSION__"));
@@ -201,7 +207,7 @@ try {
     await standalone.c.close();
   });
 
-  await check("downloaded campaign waits for decoding before the first tap", async () => {
+  await check("first visit exposes shopping while the app photo is still decoding", async () => {
     const home = await context({ serviceWorkers: "block" });
     try {
       await home.page.addInitScript(() => {
@@ -216,14 +222,13 @@ try {
       });
       await home.page.goto(origin, { waitUntil: "domcontentloaded" });
       const tile = home.page.locator('#app .department-tile[href="/shop?gender=Women"]');
-      await home.page.waitForFunction(() => {
-        const mark = performance.getEntriesByName("gymdrobe-logo-visible")[0];
-        const image = document.querySelector("#app .department-tile img");
-        return mark && performance.now() - mark.startTime >= 3100 && image?.complete && image.naturalWidth > 0;
-      });
-      assert.ok(await home.page.locator("#gymdrobe-opening").isVisible());
+      await home.page.locator("#gymdrobe-opening").waitFor({state: "detached"});
+      const shellInput = home.page.locator("[data-boot-search] input");
+      await shellInput.fill("black gym tee");
       await home.page.evaluate(() => window.releaseCampaignDecode());
-      await home.page.locator("#gymdrobe-opening").waitFor({ state: "detached", timeout: 1500 });
+      await home.page.locator("#home-boot-shell").waitFor({state: "detached"});
+      assert.equal(await home.page.locator("input[data-storefront-search]").inputValue(), "black gym tee");
+      await home.page.locator("input[data-storefront-search]").press("Escape");
       await tile.tap();
       await home.page.waitForURL("**/shop?gender=Women");
     } finally {

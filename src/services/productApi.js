@@ -129,7 +129,7 @@ async function request(
     let data = null;
 
     try {
-      data = await response.json();
+      data = await (earlyRequest?.body || response.json());
     } catch (failure) {
       if (controller.signal.aborted) {
         throw failure;
@@ -309,32 +309,66 @@ function responseInteger(value, fallback, minimum = 0) {
 // PUBLIC CATALOGUE
 // ======================================================
 
-export async function getProducts(options = {}) {
-  const early = typeof window === "undefined" ? undefined : window.__gymdrobeCatalogueRequest;
-  const canReuse = early?.url === `${API_URL}/products` && Object.keys(options).length === 0;
-  if (early) delete window.__gymdrobeCatalogueRequest;
-  const data = await request("/products", canReuse ? { earlyRequest: early } : options);
+const publicReads = new Map();
+const publicReadLifetime = 30000;
 
-  if (!Array.isArray(data.products)) {
-    throw apiError(
-      "The product catalogue could not be read. Please retry.",
-      {
-        code: "INVALID_PRODUCT_RESPONSE",
-        data,
-      },
-    );
+export function startupProductData(path) {
+  const early = typeof window === "undefined" ? null : window.__gymdrobeCatalogueRequest;
+  if (early?.url === API_URL + path && early.data?.success === true && Date.now() - early.receivedAt < publicReadLifetime) {
+    return early.data;
   }
-
-  return data.products;
+  return null;
 }
 
-export async function getProductById(id, options = {}) {
-  const data = await request(
-    `/products/${productId(id)}`,
-    options,
-  );
+export function clearPublicProductReads() {
+  if (typeof window !== "undefined") delete window.__gymdrobeCatalogueRequest;
+  publicReads.clear();
+}
 
-  return productFrom(data);
+function readPublicProductData(path, {fresh = false, ...options} = {}) {
+  const cacheable = !Object.keys(options).length;
+  const existing = publicReads.get(path);
+  if (cacheable && existing && (!existing.finished || (!fresh && Date.now() - existing.finished < publicReadLifetime))) {
+    return existing.promise;
+  }
+  const early = typeof window === "undefined" ? null : window.__gymdrobeCatalogueRequest;
+  const reuse = cacheable && early?.url === API_URL + path && (!early.receivedAt || (!fresh && Date.now() - early.receivedAt < publicReadLifetime));
+  if (reuse) delete window.__gymdrobeCatalogueRequest;
+  const entry = {finished: 0};
+  entry.promise = request(path, reuse ? {earlyRequest: early} : options).then(data => {
+    entry.finished = Date.now();
+    return data;
+  }).catch(error => {
+    if (publicReads.get(path) === entry) publicReads.delete(path);
+    throw error;
+  });
+  if (cacheable) {
+    if (publicReads.size >= 80) publicReads.delete(publicReads.keys().next().value);
+    publicReads.set(path, entry);
+  }
+  return entry.promise;
+}
+
+export async function readProductPage(path, options) {
+  const data = await readPublicProductData(path, options);
+  if (!Array.isArray(data?.products)) {
+    throw apiError("The product catalogue could not be read. Please retry.", {code: "INVALID_PRODUCT_RESPONSE"});
+  }
+  return data;
+}
+
+export async function getProducts(options) {
+  return (await readProductPage("/products", options)).products;
+}
+
+export async function readProductDetail(path, options) {
+  const data = await readPublicProductData(path, options);
+  const product = productFrom(data);
+  return data.view === "detail" ? {...product, reviewSummary: true} : product;
+}
+
+export async function getProductById(id, options) {
+  return productFrom(await request("/products/" + productId(id), options));
 }
 
 // ======================================================

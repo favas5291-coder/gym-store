@@ -100,9 +100,10 @@ const touchTarget = {
 };
 
 function ProductOptionsContent({
-  product,
+  product: suppliedProduct,
   onAdded,
   onColorChange,
+  onSizeChange,
   showSupporting = true,
 }) {
   const {
@@ -127,9 +128,21 @@ function ProductOptionsContent({
     error: catalogError,
     catalogReady,
     getLatestProducts,
+    publicRoute,
     refreshProducts,
   } = useCatalog();
 
+  const targetId = String(productReference(suppliedProduct));
+  const detailPath = "/products/" + encodeURIComponent(targetId) + "?view=detail";
+  const detail = publicRoute.lookup(targetId);
+  const scoped = Boolean(suppliedProduct.cardSummary || publicRoute.active);
+  const detailError = publicRoute.readError(detailPath);
+  const detailReady = scoped && detail?.detailed && !detailError;
+  const product = detailReady ? {...detail.row, selectedColor: suppliedProduct.selectedColor,
+    selectedSize: suppliedProduct.selectedSize} : suppliedProduct;
+  useEffect(() => {
+    if (suppliedProduct.cardSummary) publicRoute.load(detailPath);
+  }, [suppliedProduct.cardSummary, detailPath, publicRoute.load]);
   const navigate = useNavigate();
   const instanceId = useId();
 
@@ -232,11 +245,11 @@ function ProductOptionsContent({
   ).slice(0, 4);
 
   const ready =
-    typeof catalogReady === "boolean"
+    detailReady || (typeof catalogReady === "boolean"
       ? catalogReady
       : loaded === true &&
         !loading &&
-        !catalogError;
+        !catalogError);
 
   const state = purchaseState(
     product,
@@ -307,7 +320,9 @@ function ProductOptionsContent({
         "color",
       )
     ) {
-      onColorChange?.(update.color);
+      onColorChange?.(update.color, update.size);
+    } else if (Object.hasOwn(update, "size")) {
+      onSizeChange?.(update.size);
     }
 
     setSelection((current) => ({
@@ -996,12 +1011,12 @@ function ProductOptionsContent({
         )}
       </div>
 
-      {catalogError && (
+      {(catalogError || detailError) && (
         <button
           type="button"
           className="text-link"
           disabled={busy || loading}
-          onClick={refreshProducts}
+          onClick={detailError ? () => publicRoute.load(detailPath, 1, true) : refreshProducts}
         >
           Retry product availability
         </button>
@@ -1087,6 +1102,7 @@ export default function ProductOptions({
   product,
   onAdded,
   onColorChange,
+  onSizeChange,
   showSupporting = true,
 }) {
   return (
@@ -1097,6 +1113,7 @@ export default function ProductOptions({
       product={product}
       onAdded={onAdded}
       onColorChange={onColorChange}
+      onSizeChange={onSizeChange}
       showSupporting={showSupporting}
     />
   );

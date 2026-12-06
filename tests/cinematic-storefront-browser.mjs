@@ -58,7 +58,7 @@ try{
  });
  for (const width of [390, 1440]) {
   const view = await context(width);
-  await check(`${width}px editorial cards, account contrast and guide`, async () => {
+  await check(`${width}px editorial cards, account contrast and catalogue controls`, async () => {
    await visit(view.p, '/');
    const featured = view.p.locator('#featured');
    await featured.scrollIntoViewIfNeeded();
@@ -74,15 +74,22 @@ try{
    assert.equal(await view.p.locator('.auth-banner h1').evaluate(el => getComputedStyle(el).color), 'rgb(255, 255, 255)');
    await view.p.locator('.auth-card').screenshot({path:path.join(output, `refinement-${width}-account.png`)});
    await visit(view.p, '/shop');
-   await view.p.getByRole('button', {name:'Help me choose products', exact:true}).click({timeout:20000});
-   const guide = view.p.getByRole('dialog', {name:'Find your workout gear'});
-   await guide.screenshot({path:path.join(output, `refinement-${width}-guide-categories.png`)});
-   await guide.getByRole('button', {name:'Next', exact:true}).click();
-   await guide.getByRole('button', {name:'₹1,000', exact:true}).click();
-   await guide.screenshot({path:path.join(output, `refinement-${width}-guide-budget.png`)});
-   assert.equal(await guide.getByRole('button',{name:'₹1,000',exact:true}).getAttribute('aria-pressed'), 'true');
-   assert.ok(await guide.getByRole('button',{name:'Next',exact:true}).isVisible());
-   await guide.getByRole('button',{name:'Close dialog'}).click();
+   await view.p.locator('.shop-results .gm-product-card').first().waitFor();
+   await view.p.waitForTimeout(12000); // The former guide appeared after ten seconds of idle browsing.
+   assert.equal(await view.p.getByRole('button', {name:'Help me choose products'}).count(), 0);
+   assert.equal(await view.p.locator('.gd-guide-reopen, .gd-fitness-guide').count(), 0);
+   assert.deepEqual(await view.p.evaluate(() => performance.getEntriesByType('resource')
+     .map(entry => entry.name).filter(url => url.includes('FitnessGuide'))), []);
+   if (width < 768) {
+    await view.p.getByRole('button', {name:'Filters', exact:true}).click();
+    const filters = view.p.getByRole('dialog', {name:'Filter products'});
+    await filters.waitFor();
+    await filters.getByRole('button', {name:'Close dialog'}).click();
+   } else {
+    assert.ok(await view.p.getByRole('complementary', {name:'Product filters'}).isVisible());
+   }
+   await view.p.getByLabel(/Sort by/).selectOption('price-low');
+   await view.p.waitForURL(url => url.searchParams.get('sort') === 'price-low');
   });
   await view.c.close();
  }
@@ -173,7 +180,7 @@ try{
   await product.click();
   await page.waitForURL('**'+productHref);
   await page.getByRole('heading',{name:'Gym Training T-Shirt',exact:true}).waitFor();
-  assert.equal(keyboardUI.mock.requests.filter(r=>r.path==='/api/products' && r.method==='GET').length,1);
+  assert.equal(keyboardUI.mock.requests.filter(r=>r.path==='/api/products' && !r.query && r.method==='GET').length,1);
  });await keyboardUI.c.close();
  const recovery=await context(390,{browser:{isMobile:true,hasTouch:true}});
  await check('Search Retry preserves the query and recovers real suggestions',async()=>{
@@ -406,7 +413,7 @@ try{
   await visit(reviewer.p,`/product/${fixtureProductId}`);await reviewer.p.locator('.review-compose>summary').click();
   await reviewer.p.getByLabel('Your review',{exact:true}).fill('Review draft for the browser check.');
   assert.equal(await reviewer.p.getByLabel('Your review',{exact:true}).inputValue(),'Review draft for the browser check.');
-  assert.ok(await reviewer.p.getByRole('button',{name:'Submit review',exact:true}).isEnabled());
+  await reviewer.p.locator('.review-compose button[type=submit]:enabled').waitFor();
  });await reviewer.c.close();
  const buy=await context(390);
  await check('Mobile menu, filter drawer, pincode and Buy Now',async()=>{

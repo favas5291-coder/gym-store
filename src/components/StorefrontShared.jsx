@@ -1,10 +1,6 @@
 import { useState } from "react";
-import { homeGearThumbnail } from "../utils/homeGearThumbnail.js";
-
-
-import {
-  responsiveProductImage,
-} from "../utils/responsiveProductImage.js";
+import { productPhotoAttributes, productGridSizes } from "../utils/responsiveProductImage.js";
+import { blendPhotoFrame } from "../utils/productPhotoFrame.js";
 
 import {
   productImageSources,
@@ -161,7 +157,6 @@ function imageCandidates(product) {
 
 function ProductImageContent({
   product,
-  homeGear,
   sources,
   className,
   eager,
@@ -180,18 +175,18 @@ function ProductImageContent({
 
   const source = sources[index];
 
-  const thumbnail = homeGear && failedResponsive !== source ? homeGearThumbnail(source) : null;
-  const srcSet = failedResponsive === source
-    ? null
-    : thumbnail?.srcSet || responsiveProductImage(source);
+  const responsive = productPhotoAttributes(source, sizes);
+  const [failedPreview, setFailedPreview] = useState("");
+  const attributes = failedResponsive === source
+    ? { src: failedPreview === source ? source : responsive.src }
+    : responsive;
 
   if (source) {
     return (
       <img
         key={source}
-        src={thumbnail?.src || source}
-        srcSet={srcSet || undefined}
-        sizes={sizes}
+        {...attributes}
+        style={{ objectFit: "contain", objectPosition: "center", backgroundColor: "#fff", padding: 0 }}
         className={className}
         alt={
           decorative
@@ -203,12 +198,16 @@ function ProductImageContent({
         width={480}
         height={600}
         fetchPriority={fetchPriority}
-        onLoad={onLoad}
+        onLoad={event => {
+          blendPhotoFrame(event.currentTarget, source);
+          onLoad?.(event);
+        }}
         onError={() => {
-          if (srcSet) {
-            // Retry the original photo if a resized
-            // version is unavailable.
+          if (attributes.srcSet) {
+            // A remote detail size can fail while the same-origin card photo is still available.
             setFailedResponsive(source);
+          } else if (attributes.src !== source && failedPreview !== source) {
+            setFailedPreview(source);
           } else {
             setIndex(
               (current) => current + 1,
@@ -241,15 +240,12 @@ export function ProductImage({
   product,
   className = "",
   eager = false,
-  homeGear = false,
   decorative = false,
   fetchPriority = "auto",
   decoding = "async",
   onLoad,
 
-  sizes = eager
-    ? "(max-width: 900px) 100vw, 60vw"
-    : "(max-width: 600px) 50vw, (max-width: 1100px) 33vw, 300px",
+  sizes = productGridSizes,
 }) {
   const sources = imageCandidates(product);
 
@@ -258,7 +254,6 @@ export function ProductImage({
       key={JSON.stringify(sources)}
       product={product}
       sources={sources}
-      homeGear={homeGear}
       className={className}
       eager={eager}
       decorative={decorative}
