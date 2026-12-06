@@ -1,15 +1,29 @@
-import { lazy, Suspense } from "react";
+import { useEffect, useState } from "react";
 import HomeEditorial from "../components/HomeEditorial.jsx";
 import { Link } from "react-router-dom";
 import { isNativeApp } from "../native/platform.js";
 import { readyShoppingPage } from "../utils/routePrefetch.js";
-const LazyHomeProductSections = lazy(() => import("../components/HomeProductSections.jsx"));
+
 
 export default function Home() {
-  const HomeProductSections = readyShoppingPage("HomeProductSections") || LazyHomeProductSections;
+  const [sections, setSections] = useState(() => ({page: readyShoppingPage("HomeProductSections")}));
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (sections.page) return;
+    let active = true;
+    // Show the first product row as soon as its module resolves.
+    import("../components/HomeProductSections.jsx").then(
+      module => { if (active) setSections({page: module.default}); },
+      () => { if (active) setSections({failed: true}); },
+    );
+    return () => { active = false; };
+  }, [sections.page, attempt]);
+  const HomeProductSections = sections.page;
   return <div className="cinematic-home">
     <HomeEditorial />
-    <Suspense fallback={<section className="gm-section catalog-status home-catalog-loading" role="status">Loading products…</section>}><HomeProductSections /></Suspense>
+    {HomeProductSections ? <HomeProductSections /> : <section className="gm-section catalog-status home-catalog-loading" role="status">
+      {sections.failed ? <button type="button" onClick={() => { setSections({}); setAttempt(value => value + 1); }}>Retry collection</button> : "Loading products…"}
+    </section>}
     {!isNativeApp() && <section className="gm-section home-app-discovery" aria-labelledby="home-app-title">
       <img src="/brand/external/gymdrobe-app-icon-1024.png" alt="" width="88" height="88" loading="lazy" />
       <div>
