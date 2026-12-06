@@ -30,27 +30,19 @@ jobs:
           pathlib.Path('evidence/device.json').write_text(json.dumps([runtime,phone]))
           s.run(['xcrun','simctl','boot',phone['udid']],check=True)
           PY
-          npm ci --include=dev --ignore-scripts --no-audit --no-fund
-          node .qa-viewer/server.mjs >evidence/proxy-build.log 2>&1 &
-          proxy_pid=$!
-          trap 'kill "$proxy_pid" || true' EXIT
-          curl --retry 15 --retry-delay 1 --retry-connrefused -f http://127.0.0.1:4476/api/products >/dev/null
-          npm run build
+          curl -fsSL https://www.gymdrobe.com/ > evidence/live-entry.html
+          grep -q /assets/index-BUEMF206.js evidence/live-entry.html
           command -v xcodegen || brew install xcodegen
           (cd .qa-viewer && xcodegen generate)
       - name: Exercise one-tap fullscreen, actual pinch, pan, swipe and close
         run: |
           set -euo pipefail
-          node .qa-viewer/server.mjs dist >evidence/proxy.log 2>&1 &
-          proxy_pid=$!
-          trap 'kill "$proxy_pid" || true' EXIT
-          curl --retry 15 --retry-delay 1 --retry-connrefused -f http://127.0.0.1:4476/__viewer_state >/dev/null
           xcrun simctl bootstatus "$PHONE" -b
           opts=(-project .qa-viewer/Probe.xcodeproj -scheme Probe -destination "platform=iOS Simulator,id=$PHONE" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/derived" CODE_SIGNING_ALLOWED=NO)
           xcodebuild -quiet build-for-testing "${opts[@]}"
           xcrun simctl io "$PHONE" recordVideo --force evidence/safari-viewer.mp4 >evidence/recorder.log 2>&1 &
           recorder_pid=$!
-          trap 'kill -INT "$recorder_pid" 2>/dev/null || true; wait "$recorder_pid" || true; kill "$proxy_pid" || true' EXIT
+          trap 'kill -INT "$recorder_pid" 2>/dev/null || true; wait "$recorder_pid" || true' EXIT
           xcodebuild -quiet test-without-building "${opts[@]}" -resultBundlePath "$RUNNER_TEMP/viewer.xcresult" 2>&1 | tee evidence/xctest.log
       - name: Export simulator evidence
         if: always()
