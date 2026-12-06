@@ -72,6 +72,9 @@ jobs:
           for i in {1..30}; do curl --silent --cacert "$SHOPPABLE_TLS_CERT" "$VITE_API_URL/products?view=cards&limit=2" -o /dev/null && break; sleep 1; done
           (cd /tmp/shoppable-base && npm ci --ignore-scripts && npm run build)
           npm run build
+      - name: Check Home when the document body arrives after cached route modules
+        if: matrix.profile == 'mobile390'
+        run: node tests/shoppable-streamed-home.mjs
       - name: Verify cold and warm first rows with the same products and browsers
         env:
           SHOPPABLE_OUTPUT: test-results/shoppable
