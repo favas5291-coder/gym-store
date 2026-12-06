@@ -1,7 +1,13 @@
 // The loopback harness observes the real built UI without generating interactions.
-const events=[];
+let lastTap;
+const mirror=document.createElement("span");
+mirror.style.cssText="position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);pointer-events:none";
 let prior="",opened=null;
 function send(payload) {
+  if (payload.step === "tap") lastTap = payload;
+  const owner=document.querySelector("dialog[open]") || document.body;
+  if (mirror.parentNode !== owner) owner.append(mirror);
+  mirror.textContent="Viewer telemetry "+JSON.stringify(lastTap && payload !== lastTap ? [lastTap,payload] : [payload]);
   void fetch("/__viewer_state", {method:"POST",body:JSON.stringify({at:Date.now(),...payload})}).catch(()=>{});
 }
 function state(){

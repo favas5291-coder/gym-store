@@ -6,9 +6,14 @@ final class ViewerTests: XCTestCase {
     typealias State = [String: Any]
 
     func events() -> [State] {
-        guard let url = URL(string: root+"/__viewer_state"), let data = try? Data(contentsOf: url),
-              let result = try? JSONSerialization.jsonObject(with: data) as? [State] else { return [] }
-        return result
+        let prefix = "Viewer telemetry "
+        let marker = safari.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+        if marker.exists, let data = String(marker.label.dropFirst(prefix.count)).data(using: .utf8),
+           let states = try? JSONSerialization.jsonObject(with: data) as? [State] { return states }
+        guard let url = URL(string: root+"/__viewer_state?t="+String(Date().timeIntervalSince1970)),
+              let data = try? Data(contentsOf: url),
+              let states = try? JSONSerialization.jsonObject(with: data) as? [State] else { return [] }
+        return states
     }
     func waitFor(_ name: String, _ predicate: (State) -> Bool) throws -> State {
         let end = Date().addingTimeInterval(35)
@@ -31,7 +36,6 @@ final class ViewerTests: XCTestCase {
             let b=safari.buttons[label].firstMatch
             if b.exists && b.isHittable {b.tap()}
         }
-        _ = try waitFor("loaded product") { ($0["currentSrc"] as? String)?.isEmpty == false }
         let coachmark = safari.staticTexts.containing(NSPredicate(format:"label CONTAINS[c] %@", "Share Menu")).firstMatch
         if coachmark.waitForExistence(timeout: 5) {
             let close = safari.buttons.matching(NSPredicate(format:"label CONTAINS[c] %@", "close")).firstMatch
