@@ -105,7 +105,7 @@ export default defineConfig(({ mode }) => ({
         return html.replace('src="/brand/gymdrobe-wordmark-cream.png"', 'src="data:image/webp;base64,' + logo.toString("base64") + '"')
           .replace(/<link rel="stylesheet" crossorigin href="([^"]+)">/g, (tag, href) => {
             // On the homepage the inline opening and shell can paint while the main CSS downloads.
-            return `<script>
+            return `<script data-home-styles>
               if (document.documentElement.hasAttribute("data-home-boot")) {
                 const root = document.documentElement;
                 root.dataset.stylePending = String(Number(root.dataset.stylePending || 0) + 1);

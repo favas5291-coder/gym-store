@@ -45,6 +45,8 @@ export function metadataHtml(template, metadata) {
   if (!metadata.homepage) {
     // Direct Shop, collection and product URLs never activate the Home opening.
     template = template.replace(/<!-- home-only:start -->[\s\S]*?<!-- home-only:end -->/g, "");
+    // On a direct route let the HTML parser discover the primary stylesheet.
+    template = template.replace(/<script data-home-styles>[\s\S]*?<\/script><noscript>(<link [^>]+>)<\/noscript>/g, "$1");
   }
   const end = template.toLowerCase().indexOf("</head>");
   if (end < 0) throw new Error("Built storefront head is missing");
