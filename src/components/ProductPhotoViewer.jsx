@@ -173,7 +173,7 @@ export default function ProductPhotoViewer({ name, color, images, initialIndex, 
     });
   }, [images.length]);
 
-  return <Modal title={name} className="gd-photo-viewer" onClose={onClose}>
+  return <Modal title={name} className="gd-photo-viewer" closeOnTouchRelease onClose={onClose}>
     <PhotoSurface key={source} source={source} preview={previews.get(source)} index={index}
       count={images.length} onMove={move}
       alt={`${name}${color ? " · " + color : ""}, photo ${index + 1} of ${images.length}`} />

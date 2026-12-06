@@ -102,7 +102,16 @@ async function check(engine, executablePath, width) {
     await dialog.waitFor({state:"detached"});
     await p.goForward();
     await dialog.waitFor({state:"visible"});
-    await dialog.getByRole("button", {name:"Close dialog"}).click();
+    const close = dialog.getByRole("button", {name:"Close dialog"});
+    if (mobile) {
+      // Reproduce Android delivering the touch sequence but omitting its compatibility click.
+      await close.evaluate(button => button.addEventListener("click", e => {
+        e.stopImmediatePropagation();
+      }, {capture: true, once: true}));
+      await close.tap();
+    } else {
+      await close.click();
+    }
     await dialog.waitFor({state:"detached"});
     assert.equal(new URL(p.url()).search, new URL(route).search);
     console.log("PASS", engine.name(), width, "fullscreen, reuse, zoom, navigation, Escape, Back/Forward, variant and scroll");
