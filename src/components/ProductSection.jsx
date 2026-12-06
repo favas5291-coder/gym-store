@@ -574,7 +574,7 @@ function Filters({
 export default function ProductSection({ storefrontCollection }) {
   const {
     products: catalogue,
-    loaded, publicRoute, ensureProducts,
+    loaded, publicRoute, ensureProducts, fullCatalogError,
     loading,
     error: loadError,
     refreshProducts,
@@ -1008,6 +1008,9 @@ export default function ProductSection({ storefrontCollection }) {
         </label>
       </div>
 
+      {publicRoute.cardPage && fullCatalogError && <p role="status">
+        Some filter options couldn’t be loaded. <button type="button" className="text-link" onClick={() => refreshProducts()}>Retry filters</button>
+      </p>}
       <div className="shop-layout">
         <aside
           className="desktop-filters"

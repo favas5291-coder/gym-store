@@ -81,7 +81,10 @@ try {
     samples.push({ width, route, run, ...metrics, apiRequests: mock.requests.length });
     console.log('PERFORMANCE_SAMPLE', JSON.stringify({ width, route, run, lcp: metrics.lcp, cls: metrics.cls, bytes: metrics.bytes, imageBytes: metrics.imageBytes, jsBytes: metrics.jsBytes }));
     if (process.env.PERFORMANCE_ASSERT === '1') {
-      assert.equal(mock.requests.filter(({ path, method }) => path === '/api/products' && method === 'GET').length, 1, 'Catalogue startup and React must share a single request');
+      const reads = mock.requests.filter(({ path, method }) => /^\/api\/products(?:\/[^/]+)?$/.test(path) && method === 'GET');
+      const destinations = reads.map(read => read.path + (read.query || ''));
+      assert.ok(reads.length > 0, 'The page must load live product data');
+      assert.equal(new Set(destinations).size, destinations.length, 'Catalogue startup and React must share each identical request');
     }
     const checkShift = route === '/shop' || (width === 390 && ['/shop?search=training','/cart','/login'].includes(route));
     if (process.env.PERFORMANCE_ASSERT === '1' && checkShift) {

@@ -737,7 +737,9 @@ export default function CatalogProvider({
       loading: separate ? false : route.active ? !route.ready && !loaded : loading,
       loaded,
       refreshing,
-      error: error || route.error?.message || "",
+      fullCatalogError: error,
+      fullCatalogLoading: loading || refreshing,
+      error: route.active ? route.error?.message || "" : error,
       saveError,
 
       catalogReady:

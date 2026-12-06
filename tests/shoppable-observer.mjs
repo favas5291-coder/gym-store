@@ -198,10 +198,23 @@ export function observeStorefront({ catalogue, route, target }) {
         }
       }
     }
-    if (route === "product" && metrics.viewerTap != null && !metrics.viewer) {
+    if (
+      route === "product" &&
+      metrics.viewerTap != null &&
+      !metrics.viewerPhoto
+    ) {
       const dialog = document.querySelector("dialog[open], [role=dialog]");
-      if (visible(dialog))
-        metrics.viewer = { at: now, hasImage: !!dialog.querySelector("img") };
+      if (visible(dialog)) {
+        const photo = dialog.querySelector("img");
+        if (!metrics.viewer) metrics.viewer = { at: now, hasImage: !!photo };
+        if (
+          imageReady(photo) &&
+          visible(photo) &&
+          catalogueImage(photo.currentSrc, catalogue[target.id])
+        ) {
+          metrics.viewerPhoto = { at: now, src: photo.currentSrc };
+        }
+      }
     }
     if (metrics.scanning) requestAnimationFrame(scan);
   }

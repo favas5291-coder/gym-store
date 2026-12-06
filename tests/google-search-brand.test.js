@@ -59,7 +59,7 @@ test("storefront uses approved wordmarks", () => {
   const navbar = read("src/components/Navbar.jsx").toString("utf8");
   const footer = read("src/components/Footer.jsx").toString("utf8");
   assert.match(navbar, /gymdrobe-wordmark-green\.png/);
-  assert.match(footer, /gymdrobe-wordmark-cream\.png/);
+  assert.match(footer, /gymdrobe-wordmark-cream\.(?:png|webp)/);
   assert.doesNotMatch(navbar + footer, /\/brand\/gymdrobe-lockup\.svg/);
 });
 

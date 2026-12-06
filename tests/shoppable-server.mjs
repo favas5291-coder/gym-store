@@ -17,7 +17,6 @@ const contentTypes = {
   '.avif': 'image/avif', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.txt': 'text/plain',
 };
 const allowedParams = new Set(['view', 'limit', 'after', 'category', 'gender', 'placement']);
-const allowedCategories = new Set(['compression t-shirt', 'joggers', 'bag', 'creatine', 'hygiene', 'fish oil', 'pre-workout', 'sneakers', 'tumbler']);
 const allowedGenders = new Set(['men', 'women', 'unisex']);
 
 function cardRank(card) {
@@ -29,13 +28,14 @@ function cardResponse(params) {
   const fixed = placement && Object.hasOwn(fixture.placements, placement) ? fixture.placements[placement] : null;
   const rawLimit = params.get('limit') ?? (placement === 'categories' ? '12' : '8');
   const limit = Number(rawLimit);
-  const category = params.get('category')?.toLowerCase();
+  const literalCategory = params.get('category');
+  const category = literalCategory?.trim().toLowerCase();
   const gender = params.get('gender')?.toLowerCase();
   const after = params.get('after');
   const cursor = after && /^([0-3])\.([0-9a-f]{24})$/i.exec(after);
   const invalid = [...params.keys()].some(key => !allowedParams.has(key) || params.getAll(key).length !== 1)
     || !/^[1-9]\d?$/.test(rawLimit) || limit > 24
-    || (category !== undefined && !allowedCategories.has(category))
+    || (literalCategory !== null && (!category || literalCategory.length > 100 || /[,\x00-\x1f\x7f]/.test(literalCategory)))
     || (gender !== undefined && !allowedGenders.has(gender))
     || (after !== null && !cursor)
     || (placement !== null && (!fixed || category !== undefined || gender !== undefined || after !== null

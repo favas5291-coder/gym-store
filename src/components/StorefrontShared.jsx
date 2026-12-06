@@ -175,7 +175,11 @@ function ProductImageContent({
 
   const source = sources[index];
 
-  const attributes = failedResponsive === source ? { src: source } : productPhotoAttributes(source, sizes);
+  const responsive = productPhotoAttributes(source, sizes);
+  const [failedPreview, setFailedPreview] = useState("");
+  const attributes = failedResponsive === source
+    ? { src: failedPreview === source ? source : responsive.src }
+    : responsive;
 
   if (source) {
     return (
@@ -200,9 +204,10 @@ function ProductImageContent({
         }}
         onError={() => {
           if (attributes.srcSet) {
-            // Retry the original photo if a resized
-            // version is unavailable.
+            // A remote detail size can fail while the same-origin card photo is still available.
             setFailedResponsive(source);
+          } else if (attributes.src !== source && failedPreview !== source) {
+            setFailedPreview(source);
           } else {
             setIndex(
               (current) => current + 1,

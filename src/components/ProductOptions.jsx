@@ -135,7 +135,7 @@ function ProductOptionsContent({
   const targetId = String(productReference(suppliedProduct));
   const detailPath = "/products/" + encodeURIComponent(targetId) + "?view=detail";
   const detail = publicRoute.lookup(targetId);
-  const scoped = Boolean(suppliedProduct.cardSummary || publicRoute.direct);
+  const scoped = Boolean(suppliedProduct.cardSummary || publicRoute.active);
   const detailError = publicRoute.readError(detailPath);
   const detailReady = scoped && detail?.detailed && !detailError;
   const product = detailReady ? {...detail.row, selectedColor: suppliedProduct.selectedColor,

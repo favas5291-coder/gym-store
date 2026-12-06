@@ -22,7 +22,7 @@ import {
   deleteReview,
 } from "../services/reviewApi.js";
 
-export default function ProductReviews({ product }) {
+export default function ProductReviews({ product, loadReviews = true }) {
   const { user } = useAuth();
   const productId = product?.id || product?._id;
 
@@ -33,13 +33,14 @@ export default function ProductReviews({ product }) {
   return (
     <ReviewPanel
       key={JSON.stringify([productId, user?.id || user?._id, user?.role])}
+      loadReviews={loadReviews}
       product={product}
       productId={productId}
     />
   );
 }
 
-function ReviewPanel({ product, productId }) {
+function ReviewPanel({ product, productId, loadReviews }) {
   const { user, token } = useAuth();
   const { notify } = useStore();
 
@@ -113,6 +114,7 @@ function ReviewPanel({ product, productId }) {
     });
 
   useEffect(() => {
+    if (!loadReviews) return;
     const controller = new AbortController();
 
     setLoading(true);
@@ -141,7 +143,7 @@ function ReviewPanel({ product, productId }) {
       });
 
     return () => controller.abort();
-  }, [productId, attempt]);
+  }, [productId, attempt, loadReviews]);
 
   useEffect(() => {
     setEditing(false);
