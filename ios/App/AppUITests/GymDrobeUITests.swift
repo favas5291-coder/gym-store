@@ -33,16 +33,26 @@ final class GymDrobeUITests: XCTestCase {
         // A WebKit accessibility tree can arrive before its first composited
         // frame. Wait for visible pixels too, with the same nonblank threshold.
         // A persistently white app must still fail and retain its evidence.
-        let visible = NSPredicate { _, _ in
-            (self.contentPixelCount(app.screenshot()) ?? 0) > 64
+        let start = ProcessInfo.processInfo.systemUptime
+        var screenshot = app.screenshot()
+        var contentPixels = contentPixelCount(screenshot) ?? 0
+        // An XCTest screenshot can itself span the waiter's deadline on a
+        // cold simulator. Validate the exact frame attached to the result.
+        while contentPixels <= 64 && ProcessInfo.processInfo.systemUptime - start < 15 {
+            Thread.sleep(forTimeInterval: 0.3)
+            screenshot = app.screenshot()
+            contentPixels = contentPixelCount(screenshot) ?? 0
         }
-        let rendered = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visible, object: nil)], timeout: 15)
-        let screenshot = app.screenshot()
+        let elapsed = ProcessInfo.processInfo.systemUptime - start
+        let timing = XCTAttachment(string: "Capture took \(elapsed) seconds and contained \(contentPixels) content pixels")
+        timing.name = name + "-capture-timing"
+        timing.lifetime = .keepAlways
+        add(timing)
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-        if rendered != .completed {
+        if contentPixels <= 64 {
             let display = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
             display.name = name + "-full-display-failure"
             display.lifetime = .keepAlways
@@ -52,8 +62,7 @@ final class GymDrobeUITests: XCTestCase {
             hierarchy.lifetime = .keepAlways
             add(hierarchy)
         }
-        XCTAssertEqual(rendered, .completed, "Shopping content must become visible within 15 seconds after its controls exist")
-        XCTAssertGreaterThan(contentPixelCount(screenshot) ?? 0, 64, "The visible app must contain shopping content, not an empty window")
+        XCTAssertGreaterThan(contentPixels, 64, "The visible app must contain shopping content, not an empty window")
     }
 
     private func contentPixelCount(_ screenshot: XCUIScreenshot) -> Int? {
