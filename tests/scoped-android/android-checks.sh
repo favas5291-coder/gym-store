@@ -32,7 +32,12 @@ for round in "${QA_ROUND:?missing round}"; do
   export SHOPPABLE_FIRST_TRIAL=$round
   arms=(app baseline)
   if [[ $round = 2 ]]; then arms=(baseline app); fi
-  for route in shop department filter home search product typing cart checkout; do
+  routes=(shop department filter home search product typing cart checkout)
+  if [[ "$QA_HOME_TRACE" = true ]]; then
+    routes=(home)
+    export SHOPPABLE_TRACE=1
+  fi
+  for route in "${routes[@]}"; do
     export SHOPPABLE_ROUTES=$route
     for arm in "${arms[@]}"; do
       port=4475

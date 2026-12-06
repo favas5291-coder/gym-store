@@ -2,6 +2,10 @@ name: Android Chrome scoped storefront verification
 on:
   workflow_dispatch:
     inputs:
+      home_trace:
+        description: Trace a focused cold and warm Home comparison on each emulator
+        type: boolean
+        default: false
       rounds:
         description: Emulator rounds as a JSON array
         type: string
@@ -53,6 +57,7 @@ jobs:
       - name: Verify browsing, checkout entry and unsaved Add Product during an Android app switch
         uses: reactivecircus/android-emulator-runner@v2
         env:
+          QA_HOME_TRACE: ${{ inputs.home_trace }}
           QA_ROUND: ${{ matrix.round }}
           QA_APP_SHA: ${{ inputs.application_sha }}
         with:
