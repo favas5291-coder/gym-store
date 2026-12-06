@@ -233,7 +233,9 @@ try{
  const recovery=await context(390,{browser:{isMobile:true,hasTouch:true}});
  await check('Search Retry preserves the query and recovers real suggestions',async()=>{
   let attempts=0;
-  await recovery.c.route(url => url.pathname === '/api/products',async route=>{
+  // Fail the search index request on intent. Home has an independent
+  // compact preview and may already have requested it before the first key.
+  await recovery.c.route(url => url.pathname === '/api/products' && !url.search,async route=>{
    attempts++;
    if(attempts===1) {
     return route.fulfill({status:503,json:{success:false,message:'Catalogue unavailable'}});
