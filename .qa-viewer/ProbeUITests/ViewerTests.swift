@@ -31,7 +31,7 @@ final class ViewerTests: XCTestCase {
     func testPhotoViewer() throws {
         continueAfterFailure=false
         safari.launch()
-        XCUIDevice.shared.system.open(URL(string:root+"/product/6ad2351ed8f991271e3d1a8b?colour=BLACK&size=M&photo=2")!)
+        XCUIDevice.shared.system.open(URL(string:root+"/robots.txt")!)
         for label in ["Continue","Not Now","Maybe Later","Start Browsing","Done"] {
             let b=safari.buttons[label].firstMatch
             if b.exists && b.isHittable {b.tap()}
@@ -43,6 +43,13 @@ final class ViewerTests: XCTestCase {
         }
         let tip=safari.otherElements["TipView"].buttons["Close"]
         if tip.waitForExistence(timeout:3) && tip.isHittable {tip.tap()}
+        // New Safari profiles can show a toolbar tip that consumes the next
+        // gesture anywhere on screen. Its close glyph is at this position on
+        // the pinned iPhone 17 portrait simulator. Clear browser UI on the
+        // inert robots document, before beginning the one-tap product test.
+        XCTAssertTrue(safari.webViews.firstMatch.waitForExistence(timeout:30))
+        safari.coordinate(withNormalizedOffset:CGVector(dx:0.91,dy:0.71)).tap()
+        XCUIDevice.shared.system.open(URL(string:root+"/product/6ad2351ed8f991271e3d1a8b?colour=BLACK&size=M&photo=2")!)
         let main=button("Enlarge Compression Half Sleeves T-shirt image")
         XCTAssertTrue(main.waitForExistence(timeout:40), "Missing product photo button: " + safari.debugDescription)
         _ = try waitFor("loaded product") { ($0["currentSrc"] as? String)?.isEmpty == false }
