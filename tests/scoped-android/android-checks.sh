@@ -22,7 +22,7 @@ start_chrome() {
 
 export SHOPPABLE_CDP=http://127.0.0.1:9245 SHOPPABLE_PROFILE=android390
 export SHOPPABLE_TRIALS=1 SHOPPABLE_TIMEOUT=45000 SHOPPABLE_PREVIEWS="$root/app/src/utils/cataloguePhotoPreviews.json"
-for round in 1 2 3; do
+for round in "${QA_ROUND:?missing round}"; do
   export SHOPPABLE_FIRST_TRIAL=$round
   arms=(app baseline)
   if [[ $round = 2 ]]; then arms=(baseline app); fi
@@ -39,7 +39,7 @@ for round in 1 2 3; do
       for attempt in 1 2; do
         export SHOPPABLE_OUTPUT="$base/round-$round-$route-attempt-$attempt"
         mkdir -p "$SHOPPABLE_OUTPUT"
-        if start_chrome && timeout 200 node "$root/harness/tests/shoppable-browser.mjs"; then
+        if start_chrome && timeout 200 node "$root/app/tests/shoppable-browser.mjs"; then
           cat "$SHOPPABLE_OUTPUT/$SHOPPABLE_REVISION-$SHOPPABLE_PROFILE.jsonl" >> "$base/qualified.jsonl"
           ok=1
           break

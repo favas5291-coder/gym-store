@@ -11,7 +11,11 @@ permissions:
 jobs:
   scoped-shopping:
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,6 +49,7 @@ jobs:
       - name: Verify browsing, checkout entry and unsaved Add Product during an Android app switch
         uses: reactivecircus/android-emulator-runner@v2
         env:
+          QA_ROUND: ${{ matrix.round }}
           QA_APP_SHA: ${{ inputs.application_sha }}
         with:
           api-level: 35
@@ -58,6 +63,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: scoped-storefront-android
+          name: scoped-storefront-android-round-${{ matrix.round }}
           path: results/
           retention-days: 14
