@@ -34,10 +34,10 @@ for (const type of ["pointerdown","pointerup","touchstart","touchend","click"]) 
     void fetch("/__viewer_state", {method:"POST",body:JSON.stringify({at:Date.now(), ...payload})}).catch(()=>{});
   }, {capture:true,passive:true});
 }
-addEventListener("click",e=>{
+for (const type of ["touchend","click"]) addEventListener(type,e=>{
   if(e.target.closest(".gd-color-gallery > .main-photo")){
     const img=document.querySelector(".gd-color-gallery > .main-photo > img");
-    send({step:"tap",trusted:e.isTrusted,currentSrc:img?.currentSrc,query:location.search,scroll:scrollY});
+    send({step:"tap",type:e.type,trusted:e.isTrusted,currentSrc:img?.currentSrc,query:location.search,scroll:scrollY});
   }
 },true);
 setInterval(state,130);
