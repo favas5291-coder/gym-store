@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 import { PAGES, STOREFRONT_DOCUMENT_ROUTES, DEFAULT_SHARE_IMAGE, cleanText, productBreadcrumbs, productMetadata } from "../src/utils/seoMetadata.js";
 import { firstOptions } from "../src/utils/cartUtils.js";
 import { productImageSources } from "../src/utils/productImages.js";
-import { productGridSizes, productPhotoAttributes } from "../src/utils/responsiveProductImage.js";
+import { homeCollections } from "../src/utils/homeCollections.js";
+import { featuredProductSizes, productGridSizes, productPhotoAttributes } from "../src/utils/responsiveProductImage.js";
 import { filterProducts } from "../src/utils/catalog.js";
 import { STOREFRONT_COLLECTIONS, collectionBreadcrumbs, collectionMatchesProduct } from "../src/utils/storefrontCollections.js";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -20,7 +21,7 @@ function firstPhotos(products, sizes = productGridSizes) {
   });
 }
 
-function photoPreloads(groups) {
+function photoPreloads(groups, homepage) {
   if (!groups || !Object.values(groups).some(group => group.length)) return "";
   const json = JSON.stringify(groups).replace(/</g, "\\u003c");
   return `<script>(() => {
@@ -35,7 +36,7 @@ function photoPreloads(groups) {
       link.imageSizes = photo.sizes;
       link.imageSrcset = photo.srcSet;
       link.href = photo.src;
-      link.fetchPriority = "high";
+      link.fetchPriority = ${homepage ? '"low"' : '"high"'};
       document.head.append(link);
     }
   })();</script>`;
@@ -44,6 +45,8 @@ export function metadataHtml(template, metadata) {
   if (!metadata.homepage) {
     // Direct Shop, collection and product URLs never activate the Home opening.
     template = template.replace(/<!-- home-only:start -->[\s\S]*?<!-- home-only:end -->/g, "");
+    // On a direct route let the HTML parser discover the primary stylesheet.
+    template = template.replace(/<script data-home-styles>[\s\S]*?<\/script><noscript>(<link [^>]+>)<\/noscript>/g, "$1");
   }
   const end = template.toLowerCase().indexOf("</head>");
   if (end < 0) throw new Error("Built storefront head is missing");
@@ -57,7 +60,7 @@ export function metadataHtml(template, metadata) {
     head = head.replace(/<script\b[^>]*\bid=["']gymdrobe-site-schema["'][^>]*>[\s\S]*?<\/script>/gi, "");
   }
   if (metadata.photoGroups) {
-    head = head.replace(/<meta\b[^>]*name=["']viewport["'][^>]*>/i, tag => tag + photoPreloads(metadata.photoGroups));
+    head = head.replace(/<meta\b[^>]*name=["']viewport["'][^>]*>/i, tag => tag + photoPreloads(metadata.photoGroups, metadata.homepage));
   }
   const meta = (name, value, property = false) => `<meta ${property ? "property" : "name"}="${name}" content="${escape(value)}" />`;
   const tags = [`<title>${escape(metadata.title)}</title>`, meta("description", metadata.description),
@@ -122,6 +125,8 @@ export function publicCatalogueSnapshot(origin, products) {
     }));
     return links.length ? [{ route, ...collection, links, photoGroups: { "": firstPhotos(filterProducts(members)) } }] : [];
   });
+  const {lead, available} = homeCollections(products);
+  const homePhotos = {"": firstPhotos([...new Set([...lead, ...available])], featuredProductSizes)};
   const shopPhotos = { "": firstPhotos(filterProducts(products)) };
   for (const gender of ["Men", "Women", "Unisex"]) shopPhotos[gender] = firstPhotos(filterProducts(products, {gender}));
   const shopPreview = filterProducts(products).slice(0, 2).map(product => ({
@@ -135,7 +140,7 @@ export function publicCatalogueSnapshot(origin, products) {
     .filter(({ route, metadata }) => origin + route === metadata.canonical)
     .slice(0, 48)
     .map(({ route, metadata }) => ({ route, heading: metadata.schema.name }));
-  return { version: 1, origin, observedAt: new Date().toISOString(), entries, collections, shopPhotos, shopPreview, shopLinks };
+  return { version: 1, origin, observedAt: new Date().toISOString(), entries, collections, homePhotos, shopPhotos, shopPreview, shopLinks };
 }
 export async function writeStorefrontDocuments({ directory = path.join(root, "dist"), snapshot, template } = {}) {
   if (snapshot?.version !== 1 || !Array.isArray(snapshot.entries)) throw new Error("Regenerate the public catalogue before the website build");
@@ -164,6 +169,7 @@ export async function writeStorefrontDocuments({ directory = path.join(root, "di
     documents.set(route, {
       ...PAGES[route], ...defaultPreview, canonical: snapshot.origin + route,
       robots: "index, follow", homepage: route === "/", fallback: `<main>${fallbacks[route]}</main>`,
+      ...(route === "/" && { photoGroups: snapshot.homePhotos }),
       ...(route === "/shop" && { photoGroups: snapshot.shopPhotos, shopPreview: { observedAt: snapshot.observedAt, items: snapshot.shopPreview } }),
     });
   }
