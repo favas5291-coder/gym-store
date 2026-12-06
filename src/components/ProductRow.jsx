@@ -135,7 +135,7 @@ export default function ProductRow({
             loadPhoto={!featured || index < 4 + visibleExtras}
             featured={featured}
             photoSizes={grid ? undefined : "(max-width: 700px) calc(72vw - 44px), 25vw"}
-            priority={opening && index < 2}
+            priority={(opening || featured) && index < 2}
             product={product}
           />
         ))}

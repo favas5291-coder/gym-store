@@ -98,6 +98,11 @@ svg {
 main {
   min-height: 60vh;
 }
+.product-detail-main {
+  /* Keep the footer below the first viewport while product data and the gallery load. */
+  min-height: 100vh;
+  min-height: 100svh;
+}
 main:focus {
   outline: 0;
 }

@@ -1,30 +1,15 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { useCatalog } from "../context/CatalogContext.jsx";
+import { lazy, Suspense } from "react";
 import HomeEditorial from "../components/HomeEditorial.jsx";
 import { Link } from "react-router-dom";
 import { isNativeApp } from "../native/platform.js";
-const HomeProductSections = lazy(() => import("../components/HomeProductSections.jsx"));
+import { readyShoppingPage } from "../utils/routePrefetch.js";
+const LazyHomeProductSections = lazy(() => import("../components/HomeProductSections.jsx"));
 
 export default function Home() {
-  const { loaded } = useCatalog();
-  const grid = useRef(null);
-  const [nearProducts, setNearProducts] = useState(false);
-  useEffect(() => {
-    if (loaded) return;
-    if (!window.IntersectionObserver) { setNearProducts(true); return; }
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        observer.disconnect();
-        setNearProducts(true);
-      }
-    }, { rootMargin: "0px" });
-    observer.observe(grid.current);
-    return () => observer.disconnect();
-  }, [loaded]);
-  const fallback = <section id="featured" className="gm-section catalog-status home-catalog-loading" role="status">Loading products…</section>;
+  const HomeProductSections = readyShoppingPage("HomeProductSections") || LazyHomeProductSections;
   return <div className="cinematic-home">
     <HomeEditorial />
-    <div ref={grid}>{loaded || nearProducts ? <Suspense fallback={fallback}><HomeProductSections /></Suspense> : fallback}</div>
+    <Suspense fallback={<section className="gm-section catalog-status home-catalog-loading" role="status">Loading products…</section>}><HomeProductSections /></Suspense>
     {!isNativeApp() && <section className="gm-section home-app-discovery" aria-labelledby="home-app-title">
       <img srcSet="/brand/app-icon-192.webp 192w" sizes="88px" src="/brand/external/gymdrobe-app-icon-1024.png" alt="" width="88" height="88" loading="lazy" />
       <div>
