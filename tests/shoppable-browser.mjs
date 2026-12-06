@@ -250,6 +250,16 @@ async function visit(page, route, trial) {
         behavior: "instant",
       });
     });
+    // Campaign layout can expand after the rail first approaches. Follow it
+    // without resetting the shopper's clock or counting a hidden card.
+    await page.locator("#featured .gm-product-card").first().waitFor({state:"attached", timeout});
+    await page.locator("#featured").evaluate(node => {
+      const offset = node.getBoundingClientRect().top;
+      if (offset < 0 || offset > innerHeight * 0.3) {
+        window.shoppingAudit.railDisplacement = offset - innerHeight * 0.13;
+        scrollTo({top: scrollY + offset - innerHeight * 0.13, behavior: "instant"});
+      }
+    });
   }
   if (listRoutes.has(route)) {
     await page.waitForFunction(
