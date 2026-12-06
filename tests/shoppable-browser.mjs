@@ -64,7 +64,7 @@ for (const p of products) {
     const preview = previews[photo];
     if (preview)
       for (const width of preview[3])
-        local.push("/media/catalogue/" + preview[0] + "-" + width + ".webp");
+        local.push("/media/catalogue/" + preview[0] + "-" + width + "." + (preview[4] || "webp"));
   }
   catalogue[p.id] = {
     name: p.name,

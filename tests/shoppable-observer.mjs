@@ -88,12 +88,21 @@ export function observeStorefront({ catalogue, route, target }) {
     const token = node?.textContent?.match(/₹\s*([\d,.]+)/)?.[1];
     return token ? Number(token.replaceAll(",", "")) : null;
   }
+  function assetPath(url) {
+    // Adidas places rendition parameters in a path segment. The remaining
+    // path includes both the immutable asset identifier and the colourway.
+    if (url.origin === "https://assets.adidas.com") {
+      return url.pathname.replace(/^\/images\/(?:w|h)_\d+,f_auto,q_auto,fl_lossy(?:,c_fill,g_auto)?\//, "/images/");
+    }
+    return url.pathname;
+  }
+
   function catalogueImage(src, facts) {
     const file = new URL(src, location.href);
     return (
       facts.photos.some((candidate) => {
         const source = new URL(candidate, location.href);
-        if (file.pathname !== source.pathname || file.host !== source.host)
+        if (assetPath(file) !== assetPath(source) || file.origin !== source.origin)
           return false;
         // Some image CDNs put the entire source identity in ?url=. Preserve
         // identity/version fields while allowing responsive derivative dimensions.
