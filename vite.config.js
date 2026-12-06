@@ -34,9 +34,16 @@ function directShoppingRoutes(mode) {
             link.href = "/" + file;
             document.head.append(link);
           }
-          import("/" + route.entry).then(module => {
+          // A route can import the main bundle. Start its download above, but
+          // evaluate it only after the parser has created the React mount point.
+          const load = () => import("/" + route.entry).then(module => {
             window.__gymdrobePage = { page, component: module.default };
           }).catch(() => {});
+          if (document.readyState === "loading") {
+            document.addEventListener("readystatechange", load, { once: true });
+          } else {
+            load();
+          }
         })();` }];
       },
     },

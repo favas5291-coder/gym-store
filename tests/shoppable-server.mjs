@@ -146,6 +146,15 @@ export async function answer(req, res, root) {
   }
   try {
     const bytes = await readFile(filename);
+    if (url.pathname === '/' && url.searchParams.has('stream-head')) {
+      const html = bytes.toString();
+      const split = html.indexOf('</head>');
+      if (split < 0) throw new Error('Missing HTML head');
+      res.writeHead(200, {...headers, 'Content-Type': 'text/html', 'Cache-Control': 'no-store'});
+      res.write(html.slice(0, split));
+      await new Promise(resolve => setTimeout(resolve, 700));
+      return res.end(html.slice(split));
+    }
     // The static build emits HTML documents at extensionless /shop and /product/:id paths.
     const ext = path.extname(filename) || '.html';
     return send(200, contentTypes[ext] || 'application/octet-stream', bytes, ext === '.html' ? 'no-cache' : 'public,max-age=3600');
