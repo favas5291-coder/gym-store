@@ -396,5 +396,20 @@
       type="module"
       src="/src/main.js"
     ></script>
-  </body>
+  <script>
+if (location.protocol === "capacitor:") {
+  const trace = document.createElement("div");
+  trace.style.cssText="position:fixed;left:0;top:40px;width:1px;height:1px;overflow:hidden;pointer-events:none;color:transparent";
+  trace.id="native-tab-events"; document.body.append(trace);
+  const events=[];
+  const update=(event)=>{
+    const touch=event.changedTouches?.[0] || event;
+    const target=event.target.closest?.("a,button") || event.target;
+    const at=Number.isFinite(touch.clientX) ? [Math.round(touch.clientX),Math.round(touch.clientY)] : [];
+    events.push([Math.round(performance.now()),event.type,String(target.tagName),target.getAttribute?.("href"),at,location.pathname]);
+    trace.textContent="QA native inputs "+JSON.stringify(events.slice(-24));
+  };
+  ["pointerdown","pointerup","pointercancel","touchstart","touchend","touchcancel","click","focusin"].forEach(type=>document.addEventListener(type,update,{capture:true,passive:true}));
+}
+</script></body>
 </html>

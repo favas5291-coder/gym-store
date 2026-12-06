@@ -11,7 +11,25 @@ final class GymDrobeUITests: XCTestCase {
         XCTAssertTrue(app.links["Categories"].firstMatch.isHittable)
         capture("iPhone-home", app: app)
         tapVisibleTab("Categories", app: app)
-        XCTAssertTrue(app.webViews.staticTexts["Shop by category"].firstMatch.waitForExistence(timeout: 15))
+        let heading = app.webViews.staticTexts["Shop by category"].firstMatch
+        let arrived = heading.waitForExistence(timeout: 15)
+        func record(_ name: String) {
+            let tree = XCTAttachment(string: app.debugDescription)
+            tree.name = name + "-tree"; tree.lifetime = .keepAlways; add(tree)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = name + "-screen"; shot.lifetime = .keepAlways; add(shot)
+        }
+        record("after-first-category-tap")
+        if !arrived {
+            let arrivedLater = heading.waitForExistence(timeout: 28)
+            record(arrivedLater ? "delayed-category" : "still-on-home")
+            if !arrivedLater {
+                app.links["Categories"].firstMatch.tap()
+                _ = heading.waitForExistence(timeout: 15)
+                record("after-second-category-tap")
+            }
+        }
+        XCTAssertTrue(arrived, "Single touch must navigate in 15 seconds")
         XCTAssertTrue(app.webViews.staticTexts["Workout clothing"].firstMatch.waitForExistence(timeout: 60), "Capture a loaded collection, not the catalogue loading state")
         capture("iPhone-categories", app: app)
         XCTAssertFalse(app.buttons["Search by photo"].firstMatch.exists, "Free release must hide deferred photo search")
