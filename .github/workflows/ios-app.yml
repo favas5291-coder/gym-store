@@ -49,7 +49,8 @@ jobs:
         run: |
           xcrun simctl io "$PHONE" screenshot evidence/final-screen.png || true
           if [ -d "$RUNNER_TEMP/viewer.xcresult" ]; then
-            xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/viewer.xcresult" >evidence/result.json
+            xcrun xcresulttool get test-results tests --path "$RUNNER_TEMP/viewer.xcresult" >evidence/test-details.json
+          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/viewer.xcresult" >evidence/result.json
             xcrun xcresulttool export attachments --path "$RUNNER_TEMP/viewer.xcresult" --output-path "$RUNNER_TEMP/viewer-attachments"
             python3 - <<'PYSCREEN'
           import json,pathlib,shutil
@@ -60,7 +61,7 @@ jobs:
             elif isinstance(x,dict):
               f=x.get('exportedFileName','')
               title=x.get('suggestedHumanReadableName','').split('_')[0]
-              if title.startswith('product-hit-geometry'): shutil.copy(d/f,pathlib.Path('evidence')/'product-hit-geometry.txt')
+              if title.startswith('product-hit-geometry'): shutil.copy(d/f,pathlib.Path('evidence')/(title+'.txt'))
               if f.endswith('.png') and title.startswith(('01-','02-','03-','04-','05-')):shutil.copy(d/f,pathlib.Path('evidence')/(title+'.png'))
               for value in x.values(): visit(value)
           visit(json.loads((d/'manifest.json').read_text()))
