@@ -31,10 +31,16 @@ final class ViewerTests: XCTestCase {
             let b=safari.buttons[label].firstMatch
             if b.exists && b.isHittable {b.tap()}
         }
+        _ = try waitFor("loaded product") { ($0["currentSrc"] as? String)?.isEmpty == false }
+        let coachmark = safari.staticTexts.containing(NSPredicate(format:"label CONTAINS[c] %@", "Share Menu")).firstMatch
+        if coachmark.waitForExistence(timeout: 5) {
+            let close = safari.buttons.matching(NSPredicate(format:"label CONTAINS[c] %@", "close")).firstMatch
+            if close.exists && close.isHittable { close.tap() }
+        }
         let tip=safari.otherElements["TipView"].buttons["Close"]
         if tip.waitForExistence(timeout:3) && tip.isHittable {tip.tap()}
         let main=button("Enlarge Compression Half Sleeves T-shirt image")
-        XCTAssertTrue(main.waitForExistence(timeout:40))
+        XCTAssertTrue(main.waitForExistence(timeout:40), "Missing product photo button: " + safari.debugDescription)
         _ = try waitFor("loaded product") { ($0["currentSrc"] as? String)?.isEmpty == false }
         evidence("01-product")
         main.tap()
