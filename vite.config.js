@@ -15,16 +15,16 @@ function directShoppingRoutes(mode) {
         if (!bundle || ["ios", "android"].includes(mode)) return;
         const pages = {};
         for (const chunk of Object.values(bundle)) {
-          const page = chunk.facadeModuleId?.match(/\/src\/pages\/(Shop|ProductPage)\.jsx$/)?.[1];
+          const page = chunk.facadeModuleId?.match(/\/src\/(?:pages\/(Shop|ProductPage)|components\/(HomeProductSections))\.jsx$/);
           if (!page) continue;
           const modules = [chunk.fileName, ...chunk.imports].filter(file =>
             !html.includes('"/' + file + '"'));
           const styles = modules.flatMap(file => [...(bundle[file]?.viteMetadata?.importedCss || [])]);
-          pages[page] = { entry: chunk.fileName, assets: [...new Set([...modules, ...styles])] };
+          pages[page[1] || page[2]] = { entry: chunk.fileName, assets: [...new Set([...modules, ...styles])] };
         }
         return [{ tag: "script", injectTo: "head-prepend", children: `(() => {
           const path = location.pathname.replace(/\\/+$/, "");
-          const page = (path === "/shop" || path.startsWith("/collections/")) ? "Shop" : path.startsWith("/product/") ? "ProductPage" : "";
+          const page = path === "" ? "HomeProductSections" : (path === "/shop" || path.startsWith("/collections/")) ? "Shop" : path.startsWith("/product/") ? "ProductPage" : "";
           const route = ${JSON.stringify(pages)}[page];
           if (!route) return;
           for (const file of route.assets) {

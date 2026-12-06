@@ -2,9 +2,11 @@ import { lazy, Suspense } from "react";
 import HomeEditorial from "../components/HomeEditorial.jsx";
 import { Link } from "react-router-dom";
 import { isNativeApp } from "../native/platform.js";
-const HomeProductSections = lazy(() => import("../components/HomeProductSections.jsx"));
+import { readyShoppingPage } from "../utils/routePrefetch.js";
+const LazyHomeProductSections = lazy(() => import("../components/HomeProductSections.jsx"));
 
 export default function Home() {
+  const HomeProductSections = readyShoppingPage("HomeProductSections") || LazyHomeProductSections;
   return <div className="cinematic-home">
     <HomeEditorial />
     <Suspense fallback={<section className="gm-section catalog-status home-catalog-loading" role="status">Loading products…</section>}><HomeProductSections /></Suspense>
