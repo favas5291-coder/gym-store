@@ -307,17 +307,17 @@ try {
     let release;
     const continuation = new Promise(resolve => { release = resolve; });
     try {
-      await c.route("**/api/products?**", async route => {
+      await c.route(url => url.pathname === "/api/products", async route => {
         const query = new URL(route.request().url()).searchParams;
         requests.push(query.toString());
-        const more = Boolean(query.get("after"));
+        const more = !query.has("view");
         if (more) await continuation;
         await route.fulfill({ json: { success: true,
-          products: more ? products.slice(8) : products.slice(0, 8), nextCursor: more ? null : products[7].id } });
+          products: more ? products : products.slice(0, 8), view: more ? undefined : "cards", placement: more ? undefined : "home", nextCursor: null } });
       });
       await page.goto(origin);
       await page.locator("#featured .gm-product-card").first().waitFor();
-      assert.deepEqual(requests, ["view=page&limit=8"]);
+      assert.deepEqual(requests, ["view=cards&placement=home&limit=8"]);
       const search = page.locator("input[data-storefront-search]");
       await search.fill("training mat");
       await page.locator(".gs-product").first().waitFor();
@@ -327,7 +327,7 @@ try {
       await found.waitFor();
       assert.match(await found.innerText(), /₹599/);
       assert.equal(await page.locator(".gs-product").filter({ hasText: "Training mat" }).count(), 0);
-      assert.deepEqual(requests, ["view=page&limit=8", "view=page&limit=40&after=" + products[7].id]);
+      assert.deepEqual(requests, ["view=cards&placement=home&limit=8", ""]);
       await found.click();
       await page.waitForURL(url => url.pathname === "/product/" + products[8].id);
       await page.goBack();

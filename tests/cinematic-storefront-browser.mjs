@@ -56,7 +56,7 @@ try{
    assert.equal(await page.evaluate(() => localStorage.getItem('gymdrobe-recent-searches')), null);
   } finally {await view.c.close();}
  });
- await check('Mobile Home reads one small page and search continues from its cursor', async () => {
+ await check('Mobile Home reads eight curated cards and requests the complete search index on intent', async () => {
   const view = await context(390,{browser:{viewport:{width:390,height:740},isMobile:true,hasTouch:true}});
   const rows = Array.from({length:21},(_,i)=>{
    const id = String(i+1).padStart(24,'0');
@@ -79,11 +79,11 @@ try{
    });
    await visit(view.p,'/');
    await view.p.locator('.gs-terms strong').waitFor();
-   assert.deepEqual(requests,['?view=page&limit=8']);
+   assert.deepEqual(requests,['?view=cards&placement=home&limit=8']);
    assert.equal(await view.p.evaluate(()=>localStorage.getItem('gymdrobe-wishlist')),JSON.stringify([rows.at(-1).id]));
    await view.p.getByRole('combobox',{name:'Search products'}).fill('zircon');
    await view.p.locator('a.gs-product').filter({hasText:'Zircon training tee'}).waitFor();
-   assert.deepEqual(requests,['?view=page&limit=8','?view=page&limit=40&after='+rows[7].id]);
+   assert.deepEqual(requests,['?view=cards&placement=home&limit=8','']);
   } finally {await view.c.close();}
  });
  await check('Product colour and size survive reload and browser Back', async () => {
