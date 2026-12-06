@@ -31,11 +31,9 @@ jobs:
           s.run(['xcrun','simctl','boot',phone['udid']],check=True)
           PY
           npm ci --include=dev --ignore-scripts --no-audit --no-fund
-          node tests/shoppable-server.mjs 4475 >evidence/catalogue-build.log 2>&1 &
-          api_pid=$!
           node .qa-viewer/server.mjs >evidence/proxy-build.log 2>&1 &
           proxy_pid=$!
-          trap 'kill "$api_pid" "$proxy_pid" || true' EXIT
+          trap 'kill "$proxy_pid" || true' EXIT
           curl --retry 15 --retry-delay 1 --retry-connrefused -f http://127.0.0.1:4476/api/products >/dev/null
           npm run build
           command -v xcodegen || brew install xcodegen
@@ -43,18 +41,16 @@ jobs:
       - name: Exercise one-tap fullscreen, actual pinch, pan, swipe and close
         run: |
           set -euo pipefail
-          node tests/shoppable-server.mjs 4475 dist >evidence/catalogue.log 2>&1 &
-          api_pid=$!
-          node .qa-viewer/server.mjs >evidence/proxy.log 2>&1 &
+          node .qa-viewer/server.mjs dist >evidence/proxy.log 2>&1 &
           proxy_pid=$!
-          trap 'kill "$api_pid" "$proxy_pid" || true' EXIT
+          trap 'kill "$proxy_pid" || true' EXIT
           curl --retry 15 --retry-delay 1 --retry-connrefused -f http://127.0.0.1:4476/__viewer_state >/dev/null
           xcrun simctl bootstatus "$PHONE" -b
           opts=(-project .qa-viewer/Probe.xcodeproj -scheme Probe -destination "platform=iOS Simulator,id=$PHONE" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/derived" CODE_SIGNING_ALLOWED=NO)
           xcodebuild -quiet build-for-testing "${opts[@]}"
           xcrun simctl io "$PHONE" recordVideo --force evidence/safari-viewer.mp4 >evidence/recorder.log 2>&1 &
           recorder_pid=$!
-          trap 'kill -INT "$recorder_pid" 2>/dev/null || true; wait "$recorder_pid" || true; kill "$api_pid" "$proxy_pid" || true' EXIT
+          trap 'kill -INT "$recorder_pid" 2>/dev/null || true; wait "$recorder_pid" || true; kill "$proxy_pid" || true' EXIT
           xcodebuild -quiet test-without-building "${opts[@]}" -resultBundlePath "$RUNNER_TEMP/viewer.xcresult" 2>&1 | tee evidence/xctest.log
       - name: Export simulator evidence
         if: always()

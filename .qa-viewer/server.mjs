@@ -1,18 +1,39 @@
 import http from "node:http";
-import fs from "node:fs";
+import fs from "node:fs/promises";
 import path from "node:path";
-const results=[], recorded="evidence/viewer-events.json",driver=fs.readFileSync(".qa-viewer/probe.js");
-http.createServer(async (req,res)=>{
-  const pathname=new URL(req.url,"http://localhost").pathname;
-  if(pathname==="/__viewer_state"){
-    if(req.method==="POST"){let text="";for await(const chunk of req)text+=chunk;
-      results.push(JSON.parse(text)); fs.writeFileSync(recorded,JSON.stringify(results,null,2));}
-    res.setHeader("Content-Type","application/json");res.setHeader("Cache-Control","no-store");
-    res.end(JSON.stringify(results));return;
+import { answer } from "../tests/shoppable-server.mjs";
+
+const root = process.argv[2] ? path.resolve(process.argv[2]) : null;
+const results = [];
+const driver = await fs.readFile(".qa-viewer/probe.js");
+if (root) {
+  for (const file of ["index.html", "product/6ad2351ed8f991271e3d1a8b"]) {
+    const name = path.join(root, file);
+    const html = await fs.readFile(name, "utf8");
+    await fs.writeFile(name, html.replace("</body>", '<script defer src="/__viewer_probe.js"></script></body>'));
   }
-  if(pathname==="/__viewer_probe.js"){res.setHeader("Content-Type","application/javascript");res.end(driver);return;}
-  const upstream=await fetch("http://127.0.0.1:4475"+req.url,{headers:{Accept:req.headers.accept||"*/*"}});
-  const type=upstream.headers.get("Content-Type")||"application/octet-stream";res.writeHead(upstream.status,{"Content-Type":type,"Cache-Control":upstream.headers.get("Cache-Control")||"no-store"});
-  if(type.includes("text/html")){res.end((await upstream.text()).replace("</body>",'<script defer src="/__viewer_probe.js"></script></body>'));}
-  else res.end(Buffer.from(await upstream.arrayBuffer()));
-}).listen(4476,"127.0.0.1");
+}
+
+async function handle(req, res) {
+  const pathname = new URL(req.url, "http://localhost").pathname;
+  if (pathname === "/__viewer_state") {
+    if (req.method === "POST") {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      results.push(JSON.parse(body));
+      await fs.writeFile("evidence/viewer-events.json", JSON.stringify(results, null, 2));
+    }
+    res.writeHead(200, {"Content-Type": "application/json", "Cache-Control": "no-store"});
+    res.end(JSON.stringify(results));
+  } else if (pathname === "/__viewer_probe.js") {
+    res.writeHead(200, {"Content-Type": "application/javascript"});
+    res.end(driver);
+  } else {
+    await answer(req, res, root);
+  }
+}
+http.createServer((req, res) => handle(req, res).catch(error => {
+  console.error(req.method, req.url, String(error));
+  if (!res.headersSent) res.writeHead(500);
+  res.end();
+})).listen(4476, "127.0.0.1");

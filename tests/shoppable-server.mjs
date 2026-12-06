@@ -111,7 +111,7 @@ async function apiResponse(req, url) {
   return [200, {success: true, settings: {enabled: false}, products: [], orders: [], addresses: [], notifications: [], config: {enabled: false}}];
 }
 
-async function answer(req, res, root) {
+export async function answer(req, res, root) {
   const url = new URL(req.url, 'http://127.0.0.1');
   const headers = {'Access-Control-Allow-Origin': '*', 'Timing-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Content-Type,Authorization', 'Access-Control-Allow-Methods': 'GET,HEAD,POST,OPTIONS'};
