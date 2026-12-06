@@ -45,11 +45,12 @@ function samples(row) {
   );
   const photoRequest = card && r.resources.find((e) => e.url === card.src);
   return {
-    firstCard: card ? card.at - r.start : null,
-    firstShoppableProduct: r.cards.length
+    belowFold: r.belowFold ? 1 : 0,
+    firstCard: card && !r.belowFold ? card.at - r.start : null,
+    firstShoppableProduct: !r.belowFold && r.cards.length
       ? Math.min(...r.cards.map((item) => item.at)) - r.start
       : null,
-    firstRow: rowEnd === null ? null : rowEnd - r.start,
+    firstRow: r.belowFold || rowEnd === null ? null : rowEnd - r.start,
     routeReady: r.ready?.at,
     viewerResponse: r.viewer ? r.viewer.at - r.viewerTap : null,
     viewerPhoto: r.viewerPhoto ? r.viewerPhoto.at - r.viewerTap : null,
@@ -95,6 +96,7 @@ for (const file of await readdir(dir)) {
     groups
       .get(key)
       [r.revision].push({ trial: r.trial, error: r.error, values: samples(r) });
+    if (r.revision === head && r.result?.belowFold) failures.push([key, head, r.trial, "A priced result required scrolling"]);
     if (r.error)
       failures.push([key, r.revision, r.trial, r.error.split("\n")[0]]);
   }
@@ -140,8 +142,10 @@ for (const [key, buckets] of groups) {
   )) {
     const before = a.map((r) => r.values[metric] ?? null),
       after = b.map((r) => r.values[metric] ?? null);
-    const from = median(before),
-      to = median(after);
+    const needsFullSample = ["firstShoppableProduct", "firstCard", "firstRow"].includes(metric);
+    const comparableMedian = values => needsFullSample && values.some(value => value === null) ? null : median(values);
+    const from = comparableMedian(before),
+      to = comparableMedian(after);
     if (from === null && to === null) continue;
     metrics[metric] = {
       before,
