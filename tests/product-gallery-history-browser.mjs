@@ -18,10 +18,10 @@ try {
         const page = await context.newPage();
         page.setDefaultTimeout(10000);
         await page.goto(fixture.url + "/shop");
-        const card = page.locator(`.gm-product-card a[href^="/product/${first.id}"]`).first();
+        const card = page.locator(`.product-grid .gm-product-card[data-product-id="${first.id}"]`);
         await card.waitFor();
         if (entry === "direct") await page.goto(fixture.url + "/product/" + first.id);
-        else await card.click();
+        else await card.locator('a[href*="/product/"]').first().click();
         await page.waitForURL(url => url.pathname.startsWith("/product/"));
         const colour = page.getByRole("button", {name:"Colour White", exact:true}).first();
         const size = page.getByRole("button", {name:"Size L", exact:true}).first();

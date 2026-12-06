@@ -36,7 +36,15 @@ for attempt in range(2):
         subprocess.run(["xcrun", "simctl", "shutdown", udid], check=False, timeout=30)
         subprocess.run(["xcrun", "simctl", "erase", udid], check=True, timeout=60)
 app = "ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app"
-subprocess.run(["xcrun", "simctl", "install", udid, app], check=True, timeout=120)
+try:
+    subprocess.run(["xcrun", "simctl", "install", udid, app], check=True, timeout=180)
+except subprocess.TimeoutExpired:
+    # A slow simulator can finish installing after the host command times out.
+    # This fresh test-owned device cannot contain an earlier GymDrobe build.
+    installed = subprocess.run(["xcrun", "simctl", "get_app_container", udid, "com.gymdrobe.app", "app"],
+                               capture_output=True, text=True, timeout=30)
+    if installed.returncode or not Path(installed.stdout.strip(), "Info.plist").is_file():
+        subprocess.run(["xcrun", "simctl", "install", udid, app], check=True, timeout=180)
 metadata = {"udid": udid, "device": phone["name"], "runtime": runtime}
 if "--prepare-only" in sys.argv[1:]:
     metadata["note"] = "Installed for XCTest, which launches the real app and asserts visible shopping controls. Installation alone is not a launch pass."

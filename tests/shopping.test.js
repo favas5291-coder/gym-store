@@ -319,6 +319,15 @@ test(
   },
 );
 
+test("storefront rupee amounts reuse a formatter and preserve paise", async (t) => {
+  const NumberFormat = t.mock.method(Intl, "NumberFormat");
+  const { money } = await import("../src/utils/productPricing.js?formatting-test");
+  assert.equal(money(599), "₹599.00");
+  assert.equal(money(125999.09), "₹1,25,999.09");
+  assert.equal(money(undefined), "₹0.00");
+  assert.equal(NumberFormat.mock.callCount(), 1);
+});
+
 test(
   "invalid prices and discounts cannot produce negative or nonfinite prices",
   () => {

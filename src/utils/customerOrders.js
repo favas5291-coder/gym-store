@@ -112,7 +112,7 @@ export function orderPaymentSummary(order) {
   const methodLabel =
     ({
       razorpay: "Full online payment",
-      "cod-partial": "COD with 10% advance",
+      "cod-partial": "COD with an advance",
       cod: "Cash on delivery",
     })[method] ||
     "Payment method not recorded";

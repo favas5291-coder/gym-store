@@ -78,7 +78,7 @@ export function getPaymentRows(order = {}) {
 
   const methodLabels = {
     razorpay: "Online payment through Razorpay",
-    "cod-partial": "COD with 10% advance",
+    "cod-partial": "COD with an advance",
     cod: "Cash on delivery",
   };
 
@@ -238,8 +238,7 @@ export default function OrderPaymentDetails({
       {order.marketplaceResolutions?.length>0&&<section aria-label="Item resolutions"><h3>Item cancellations and returns</h3><p className="muted">Original purchased totals are preserved. Recorded credits, refunds and the remaining balance are shown separately.</p><ul>{order.marketplaceResolutions.map(r=><li key={r.key}>{order.items?.[r.itemIndex]?.name||"Purchased item"} · {r.quantity} unit(s) · {r.kind} · credit {money((r.customerCreditPaise??r.customerRefundPaise)/100)} · refund {money(r.customerRefundPaise/100)} · {r.status.replaceAll("-"," ")}{r.reference&&` · ${r.reference}`}</li>)}</ul><p>Contact support to resolve any remaining items individually.</p></section>}
       {isAdvance && (
         <p className="muted">
-          The 10% advance is calculated on the product
-          amount after coupon discounts. Delivery
+          The advance shown above is included in your order total. Delivery
           charges are included in the remaining balance.
         </p>
       )}

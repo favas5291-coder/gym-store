@@ -167,8 +167,32 @@ try {
     assert.deepEqual(entries[0].urls.sort(), ["/brand/external/gymdrobe-maskable-512.png", "/favicon-96x96.png", "/offline.html", "/offline.js"]);
   });
 
-  await check("updates wait for an explicit action instead of reloading a session", async () => {
+  await check("explicit worker update preserves an authorized unpublished Add Product draft", async () => {
     await visit(mobile.page);
+    const user = { id: "507f1f77bcf86cd799439011", role: "admin", name: "Fixture administrator" };
+    await mobile.c.route("**/api/auth/me", route => route.fulfill({ json: { success: true, user } }));
+    let authorizedKeyReads = 0;
+    await mobile.c.route("**/api/auth/draft-key", route => {
+      if (route.request().headers().authorization !== "Bearer pwa-fixture-session") {
+        return route.fulfill({ status: 401, json: { success: false } });
+      }
+      authorizedKeyReads++;
+      return route.fulfill({ json: { success: true, key: Buffer.alloc(32, 7).toString("base64") } });
+    });
+    const writes = [];
+    await mobile.c.route("**/api/products/admin**", route => {
+      if (route.request().method() !== "GET") writes.push(route.request().method());
+      return route.fulfill({ json: { success: true, products: [], total: 0, pages: 1, categories: ["Clothing"], brands: [], subcategories: {}, suppliers: [] } });
+    });
+    await mobile.page.evaluate(() => localStorage.setItem("gymdrobe-auth-token", "pwa-fixture-session"));
+    const editor = await mobile.c.newPage();
+    const editorUrl = origin + "/admin/products?editor=new";
+    const productName = "Unpublished PWA update fixture";
+    await editor.goto(editorUrl);
+    const name = editor.getByLabel(/^Product name/);
+    await name.fill(productName);
+    await editor.getByText("Draft saved on this device.", { exact: true }).waitFor();
+    assert.ok(authorizedKeyReads > 0);
     const updated = originalWorker.replace(/gymdrobe-offline-([a-f0-9]+)/, "gymdrobe-offline-$1-test");
     await mobile.page.evaluate(() => { window.__sessionPreserved = "active-shopping-session"; });
     await fs.writeFile(workerPath, updated);
@@ -184,6 +208,16 @@ try {
     assert.equal(await mobile.page.evaluate(() => window.__sessionPreserved), undefined);
     await mobile.page.waitForFunction(async () => (await caches.keys()).some((key) => key.endsWith("-test")));
     assert.equal(await mobile.page.getByRole("button", { name: "Update GymDrobe" }).count(), 0);
+    assert.equal(await name.inputValue(), productName);
+    await editor.close();
+    const readsBeforeReopen = authorizedKeyReads;
+    const reopened = await mobile.c.newPage();
+    await reopened.goto(editorUrl);
+    await reopened.getByRole("button", { name: "Resume draft" }).click();
+    assert.ok(authorizedKeyReads > readsBeforeReopen);
+    assert.equal(await reopened.getByLabel(/^Product name/).inputValue(), productName);
+    assert.deepEqual(writes, []);
+    await reopened.close();
   });
   await mobile.c.close();
 
@@ -258,6 +292,51 @@ try {
       await page.waitForURL(url => url.pathname === "/shop" && url.searchParams.get("search") === "black gym tee");
     } finally {
       start();
+      await c.close();
+    }
+  });
+
+  await check("Home fetches past its preview on search intent and ranks the latest query", async () => {
+    const { c, page } = await context({ viewport: { width: 390, height: 960 }, serviceWorkers: "block" });
+    const products = Array.from({ length: 9 }, (_, i) => ({
+      id: String(i + 1).padStart(24, "0"),
+      name: i === 8 ? "Obsidian black gym tee" : "Training mat " + (i + 1),
+      price: i === 8 ? 599 : 399, stock: 3, colors: ["Black"], category: i === 8 ? "T-shirts" : "Mats",
+    }));
+    const requests = [];
+    let release;
+    const continuation = new Promise(resolve => { release = resolve; });
+    try {
+      await c.route(url => url.pathname === "/api/products", async route => {
+        const query = new URL(route.request().url()).searchParams;
+        requests.push(query.toString());
+        const more = !query.has("view");
+        if (more) await continuation;
+        await route.fulfill({ json: { success: true,
+          products: more ? products : products.slice(0, 8), view: more ? undefined : "cards", placement: more ? undefined : "home", nextCursor: null } });
+      });
+      await page.goto(origin);
+      await page.locator("#featured .gm-product-card").first().waitFor();
+      assert.deepEqual(requests, ["view=cards&placement=home&limit=8"]);
+      const search = page.locator("input[data-storefront-search]");
+      await search.fill("training mat");
+      await page.locator(".gs-product").first().waitFor();
+      await search.fill("black gym tee");
+      release();
+      const found = page.locator(".gs-product").filter({ hasText: "Obsidian black gym tee" });
+      await found.waitFor();
+      assert.match(await found.innerText(), /₹599/);
+      assert.equal(await page.locator(".gs-product").filter({ hasText: "Training mat" }).count(), 0);
+      assert.deepEqual(requests, ["view=cards&placement=home&limit=8", ""]);
+      await found.click();
+      await page.waitForURL(url => url.pathname === "/product/" + products[8].id);
+      await page.goBack();
+      await page.waitForFunction(() => document.querySelector("input[data-storefront-search]")?.value === "black gym tee");
+      await page.goForward();
+      await page.waitForURL(url => url.pathname === "/product/" + products[8].id);
+
+    } finally {
+      release();
       await c.close();
     }
   });

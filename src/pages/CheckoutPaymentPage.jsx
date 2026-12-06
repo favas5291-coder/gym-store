@@ -1,4 +1,6 @@
+import useEditorRecovery from "../hooks/useEditorRecovery.jsx";
 import FreeShippingProgress from "../components/FreeShippingProgress.jsx";
+import { standardCodEnabled } from "../utils/standardCod.js";
 import { ensureGuestAccess, guestAccess } from "../utils/guestCheckout.js";
 
 import {
@@ -86,6 +88,7 @@ import {
 
 import {
   createRazorpayPaymentOrder,
+  createCodOrder,
   verifyRazorpayPayment,
   checkRazorpayPayment,
 } from "../services/paymentApi.js";
@@ -307,68 +310,19 @@ function readAddressDraft(
   };
 }
 
-function writeAddressDraft(
-  key,
-  value,
-  clear = false,
-) {
-  const address =
-    editableAddress(value) || {
-      ...EMPTY_ADDRESS,
-    };
-
-  const previous =
-    checkoutAddressDrafts.get(key);
-
-  const record = {
-    version: ADDRESS_DRAFT_VERSION,
-
-    savedAt: Math.max(
-      Date.now(),
-      (previous?.savedAt || 0) + 1,
-    ),
-
-    address,
-  };
-
-  const saved = {
-    local: false,
-    session: false,
-  };
-
-  checkoutAddressDrafts.set(
-    key,
-    record,
-  );
-
-  for (const [name, field] of [
-    ["localStorage", "local"],
-    ["sessionStorage", "session"],
-  ]) {
+function removeLegacyAddress(key) {
+  checkoutAddressDrafts.delete(key);
+  let failure;
+  for (const storageName of ["localStorage", "sessionStorage"]) {
     try {
-      const target = globalThis[name];
-
-      target.setItem(
-        `${key}:draft-v2`,
-        JSON.stringify(record),
-      );
-
-      if (clear) {
-        target.removeItem(key);
-      } else {
-        target.setItem(
-          key,
-          JSON.stringify(address),
-        );
-      }
-
-      saved[field] = true;
-    } catch {
-      // Editing remains usable without browser storage.
+      const storage = globalThis[storageName];
+      storage.removeItem(key);
+      storage.removeItem(key + ":draft-v2");
+    } catch (error) {
+      failure = error;
     }
   }
-
-  return saved;
+  if (failure) throw failure;
 }
 
 export default function CheckoutPage() {
@@ -381,6 +335,19 @@ export default function CheckoutPage() {
   ].includes(params.get("mode"))
     ? params.get("mode")
     : "cart";
+
+  const [guestGeneration, setGuestGeneration] = useState(0);
+  useEffect(() => {
+    if (auth.user) return;
+    let previous = guestAccess()?.token;
+    function changed() {
+      const next = guestAccess()?.token;
+      if (previous && previous !== next) setGuestGeneration(n => n + 1);
+      previous = next;
+    }
+    window.addEventListener("gymdrobe-guest-access-changed", changed);
+    return () => window.removeEventListener("gymdrobe-guest-access-changed", changed);
+  }, [auth.user]);
 
   if (auth.loading) {
     return (
@@ -401,7 +368,7 @@ export default function CheckoutPage() {
 
   return (
     <Checkout
-      key={`${identity}:${mode}:${auth.token || ""}`}
+      key={`${identity}:${mode}:${auth.token || ""}:${guestGeneration}`}
       auth={auth}
       mode={mode}
     />
@@ -518,9 +485,8 @@ function Checkout({ auth, mode }) {
     paymentMethod,
     setPaymentMethod,
   ] = useState(
-    savedAttempt?.payload
-      ?.paymentMethod === "cod-partial"
-      ? "cod-partial"
+    ["cod", "cod-partial"].includes(savedAttempt?.payload?.paymentMethod)
+      ? savedAttempt.payload.paymentMethod
       : "razorpay",
   );
 
@@ -644,6 +610,11 @@ function Checkout({ auth, mode }) {
   );
 
   const hasKits = containsKit(items);
+  const savedCodMethod = pending?.payload?.paymentMethod;
+  const offerStandardCod = savedCodMethod === "cod" || (standardCodEnabled && !hasKits);
+  useEffect(() => {
+    if (!pending && paymentMethod === "cod" && !offerStandardCod) setPaymentMethod("razorpay");
+  }, [pending, paymentMethod, offerStandardCod]);
 
   const kitIssue = kitSelectionIssue(
     items,
@@ -687,6 +658,7 @@ function Checkout({ auth, mode }) {
     ? paymentAmounts(
         pricing,
         paymentMethod,
+        kitQuote.payment?.amountToPayNow,
       )
     : null;
 
@@ -697,6 +669,29 @@ function Checkout({ auth, mode }) {
 
   const frozen =
     busy || Boolean(pending);
+
+  const hasLegacyAddress = Object.entries(addressDraft || {}).some(([field, value]) => field !== "label" && Boolean(value));
+  const deliveryRecovery = useEditorRecovery({
+    user, token, entity: ["checkout-address"], value: address,
+    guest: !user && (ready && review.canCheckout || Boolean(addressTouched.current || hasLegacyAddress || guestAccess())),
+    autoResume: !user && !frozen,
+    commitOnInput: true,
+    dirty: !frozen && Boolean(addressTouched.current || hasLegacyAddress),
+    restore(saved) {
+      if (frozen) return;
+      addressTouched.current = true;
+      setAddress(checkoutAddress(saved));
+    },
+    onPersist() {
+      // Migrate only this checkout owner's old plaintext address, after
+      // encrypted IndexedDB confirms the replacement is durable.
+      const keys = new Set([addressKey]);
+      if (user && (user.id || user.email)) keys.add(userKey("gymdrobe-checkout-address", user));
+      for (const key of keys) {
+        try { removeLegacyAddress(key); } catch { /* Encrypted replacement is already durable. */ }
+      }
+    },
+  });
 
   const canPay =
     !kitIssue &&
@@ -713,7 +708,7 @@ function Checkout({ auth, mode }) {
     review.canCheckout &&
     review.rows.length <= 50 &&
     Number.isSafeInteger(amounts?.paise) &&
-    amounts.paise >= 100 &&
+    (paymentMethod === "cod" ? amounts.due > 0 && kitQuote?.standardCodAvailable === true : amounts.paise >= 100) &&
     Number.isSafeInteger(
       Math.round(
         pricing?.finalTotal * 100,
@@ -731,6 +726,7 @@ function Checkout({ auth, mode }) {
           pending?.payload
             ?.paymentMethod ||
             paymentMethod,
+          pending ? pending.payload?.expectedAdvanceAmount : kitQuote?.payment?.amountToPayNow,
         )
       : null;
 
@@ -757,10 +753,9 @@ function Checkout({ auth, mode }) {
     }
 
     // Preparation creates no order or charge.
-    void timedCheckoutStep(
-      "razorpay_prepare",
-      loadRazorpay,
-    ).catch(() => {});
+    if (!standardCodEnabled && paymentMethod !== "cod") {
+      void timedCheckoutStep("razorpay_prepare", loadRazorpay).catch(() => {});
+    }
 
     if (!token) {
       void timedCheckoutStep(
@@ -771,6 +766,7 @@ function Checkout({ auth, mode }) {
   }, [
     ready,
     review.canCheckout,
+    paymentMethod,
     token,
     Boolean(pending),
   ]);
@@ -1288,6 +1284,7 @@ function Checkout({ auth, mode }) {
     }
 
     latest.store.notify(
+      savedOrder.payment.method === "cod" ? "Cash-on-delivery order confirmed." :
       savedOrder.payment.method ===
         "cod-partial" &&
       savedOrder.payment.status ===
@@ -1297,6 +1294,7 @@ function Checkout({ auth, mode }) {
       "success",
     );
 
+    void deliveryRecovery.clear().catch(() => {});
     navigate(
       `/order-success?orderId=${encodeURIComponent(
         savedOrder.id,
@@ -1650,6 +1648,7 @@ function Checkout({ auth, mode }) {
           ? coupon.code
           : null,
 
+      ...(paymentMethod === "cod-partial" && { expectedAdvanceAmount: quote?.payment?.amountToPayNow }),
       expectedTotal:
         latestPricing.finalTotal,
     };
@@ -1716,7 +1715,7 @@ function Checkout({ auth, mode }) {
               ensureGuestAccess,
             ),
 
-        checkOnly
+        checkOnly || record.payload.paymentMethod === "cod"
           ? Promise.resolve()
           : timedCheckoutStep(
               "razorpay_load",
@@ -1816,10 +1815,9 @@ function Checkout({ auth, mode }) {
           "order_create",
 
           () =>
-            createRazorpayPaymentOrder(
-              token,
-              record.payload,
-            ),
+            record.payload.paymentMethod === "cod"
+              ? createCodOrder(token, record.payload)
+              : createRazorpayPaymentOrder(token, record.payload),
         );
 
       if (!mounted.current) {
@@ -1836,6 +1834,9 @@ function Checkout({ auth, mode }) {
         return;
       }
 
+      if (record.payload.paymentMethod === "cod") {
+        throw new Error("The server did not confirm this COD order. Retry the saved order to check its status.");
+      }
       validateGateway(data, record);
 
       active = {
@@ -1888,7 +1889,7 @@ function Checkout({ auth, mode }) {
           description:
             record.payload.paymentMethod ===
             "cod-partial"
-              ? "10% COD advance"
+              ? "COD advance"
               : "Order payment",
 
           prefill: {
@@ -2268,7 +2269,7 @@ function Checkout({ auth, mode }) {
                   ensureGuestAccess,
                 ),
 
-            timedCheckoutStep(
+            paymentMethod === "cod" ? Promise.resolve() : timedCheckoutStep(
               "razorpay_load",
               loadRazorpay,
             ),
@@ -2342,7 +2343,8 @@ function Checkout({ auth, mode }) {
             ) ||
             latestQuote.reviewKey !==
               kitQuote.reviewKey
-          : latestQuote.deliveryReview
+          : latestQuote.payment?.amountToPayNow !== kitQuote?.payment?.amountToPayNow ||
+            (paymentMethod === "cod" && latestQuote.standardCodAvailable !== true) || latestQuote.deliveryReview
               ?.ready !== true ||
             JSON.stringify(
               latestQuote.pricing,
@@ -2405,10 +2407,7 @@ function Checkout({ auth, mode }) {
             fresh.pricingRows,
           );
 
-        writeAddressDraft(
-          addressKey,
-          clean,
-        );
+
 
         const previousAttempt =
           readSession(
@@ -2712,20 +2711,6 @@ function Checkout({ auth, mode }) {
         ...EMPTY_ADDRESS,
       };
 
-    const stored =
-      writeAddressDraft(
-        addressKey,
-        next,
-      );
-
-    setAddressNotice(
-      stored.local
-        ? ""
-        : stored.session
-          ? "Delivery details are saved in this tab. Browser storage prevented saving them for a later visit."
-          : "Browser storage is unavailable. Your details stay on this page, but may be lost after refreshing or leaving checkout.",
-    );
-
     const pinKey =
       store.shoppingKey(
         "gymdrobe-delivery-pincode",
@@ -2764,7 +2749,7 @@ function Checkout({ auth, mode }) {
     setError("");
   }
 
-  function clearGuestAddress() {
+  async function clearGuestAddress() {
     if (
       user ||
       frozen ||
@@ -2773,18 +2758,15 @@ function Checkout({ auth, mode }) {
       return;
     }
 
-    addressTouched.current = true;
-
     const blank = {
       ...EMPTY_ADDRESS,
     };
 
-    const stored =
-      writeAddressDraft(
-        addressKey,
-        blank,
-        true,
-      );
+    addressTouched.current = false;
+    const removed = deliveryRecovery.clear().then(() => {
+      removeLegacyAddress(addressKey);
+      setAddressNotice("Saved delivery details cleared.");
+    }).catch(() => setAddressNotice("Your form is clear. The saved copy could not be removed. Retry after reconnecting."));
 
     clearPincode(
       store.shoppingKey(
@@ -2795,12 +2777,9 @@ function Checkout({ auth, mode }) {
     setAddress(blank);
     setErrors({});
     setError("");
+    await removed;
 
-    setAddressNotice(
-      stored.local
-        ? "Saved delivery details cleared."
-        : "This form was cleared, but browser storage prevented permanently clearing older details. They may return in another tab or after a later visit.",
-    );
+
   }
 
   if (
@@ -2915,7 +2894,7 @@ function Checkout({ auth, mode }) {
               </p>
 
               <div className="purchase-actions">
-                {pending.payload &&
+                {pending.payload && pending.payload.paymentMethod !== "cod" &&
                   pending.phase !==
                     "closed" && (
                     <button
@@ -2953,7 +2932,7 @@ function Checkout({ auth, mode }) {
                         )
                       }
                     >
-                      Resume payment
+                      {pending.payload.paymentMethod === "cod" ? "Retry saved COD order" : "Resume payment"}
                     </button>
                   )}
 
@@ -2994,12 +2973,12 @@ function Checkout({ auth, mode }) {
               {pending.phase !==
                 "closed" && (
                 <p className="muted">
-                  Resume checks this saved
+                  {pending.payload?.paymentMethod === "cod" ? "Retry checks the same checkout reference with the server." : <>Resume checks this saved
                   order with the server
                   before opening Razorpay
                   again. If money was
                   deducted, check payment
-                  status first.
+                  status first.</>}
                 </p>
               )}
             </>
@@ -3128,6 +3107,7 @@ function Checkout({ auth, mode }) {
               </div>
             )}
 
+            {!frozen && deliveryRecovery.notice}
             <AddressForm
               value={address}
               errors={errors}
@@ -3363,32 +3343,19 @@ function Checkout({ auth, mode }) {
               </span>
             </label>
 
-            <label className="check">
-              <input
-                type="radio"
-                name="payment"
-                checked={
-                  paymentMethod ===
-                  "cod-partial"
-                }
-                onChange={() =>
-                  setPaymentMethod(
-                    "cod-partial",
-                  )
-                }
-              />
-
-              <span>
-                <strong>
-                  COD with 10% advance
-                </strong>
-
-                <br />
-
-                Pay 10% of products after coupons now.
-                Pay the balance, including delivery, on arrival.
-              </span>
-            </label>
+            {offerStandardCod && <label className="check">
+              <input type="radio" name="payment" checked={paymentMethod === "cod"}
+                onChange={() => setPaymentMethod("cod")} />
+              <span><strong>Cash on delivery</strong><br />
+                ₹0 upfront for eligible products and pincodes.</span>
+            </label>}
+            {(!standardCodEnabled || !hasKits || savedCodMethod === "cod-partial") && <label className="check">
+              <input type="radio" name="payment" checked={paymentMethod === "cod-partial"}
+                onChange={() => setPaymentMethod("cod-partial")} />
+              <span><strong>COD with an advance</strong><br />
+                Review the advance and delivery balance before paying.</span>
+            </label>}
+            {standardCodEnabled && hasKits && !pending && <p className="muted">Kits currently require online payment.</p>}
 
             <p className="muted">
               Review{" "}
@@ -3899,7 +3866,7 @@ function Checkout({ auth, mode }) {
                 }}
               >
                 {displayedPricing
-                  ? `Pay ${money(
+                  ? paymentMethod === "cod" ? "Place cash-on-delivery order" : `Pay ${money(
                       displayedAmounts?.now,
                     )} & Place Order`
                   : "Enter delivery pincode to check total"}
@@ -3935,7 +3902,7 @@ function Checkout({ auth, mode }) {
               {busy
                 ? paymentStage ||
                   "Preparing secure payment…"
-                : "You’ll receive your order number and tracking link after payment is verified."}
+                : paymentMethod === "cod" ? "Your order number will appear after confirmation." : "You’ll receive your order number and tracking link after payment is verified."}
             </p>
           </section>
         </aside>

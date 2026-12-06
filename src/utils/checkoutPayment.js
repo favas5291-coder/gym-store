@@ -65,10 +65,12 @@ export function checkoutAddressErrors(value) {
   return errors;
 }
 
-export function paymentAmounts(pricing, method) {
+export function paymentAmounts(pricing, method, reviewedAdvance) {
+  if (method === "cod") return { now: 0, due: pricing.finalTotal, paise: 0 };
+  // Older pending attempts used the original percentage and have no quoted advance.
   const now =
     method === "cod-partial"
-      ? Math.round(
+      ? reviewedAdvance ?? Math.round(
           Math.round(
             pricing.totalAfterCoupon * 100,
           ) / 10,
@@ -109,6 +111,7 @@ export function checkoutFingerprint(
     giftMessage: payload.giftMessage || "",
     orderNote: payload.orderNote || "",
     expectedTotal: payload.expectedTotal,
+    ...(payload.expectedAdvanceAmount != null && { expectedAdvanceAmount: payload.expectedAdvanceAmount }),
 
     expectedReviewKey:
       payload.expectedReviewKey || null,
@@ -155,6 +158,7 @@ export function validateGateway(data, record) {
   const expected = paymentAmounts(
     record.pricing,
     record.payload.paymentMethod,
+    record.payload.expectedAdvanceAmount,
   );
 
   if (
@@ -205,9 +209,8 @@ export function orderIsComplete(order) {
       "out-for-delivery",
       "delivered",
     ].includes(order?.status) &&
-    ["paid", "partially-paid"].includes(
-      order?.payment?.status,
-    ) &&
+    (["paid", "partially-paid"].includes(order?.payment?.status) ||
+      (order?.payment?.method === "cod" && order.payment.status === "pending")) &&
     ![
       "pending",
       "manual-required",
@@ -337,8 +340,10 @@ export function validateConfirmedOrder(
     const expected = paymentAmounts(
       record.pricing,
       method,
+      record.payload.expectedAdvanceAmount,
     );
 
+    const unpaidCod = method === "cod" && order.payment.status === "pending";
     const partial =
       method === "cod-partial" &&
       order.payment.status === "partially-paid";
@@ -358,7 +363,7 @@ export function validateConfirmedOrder(
       paid == null ||
       due == null ||
       paid + due !== total ||
-      (
+      (unpaidCod ? paid !== 0 || due !== total :
         partial
           ? collected == null ||
             paid !== expected.paise + collected ||

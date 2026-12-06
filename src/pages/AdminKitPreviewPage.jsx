@@ -1,3 +1,4 @@
+import { standardCodEnabled } from "../utils/standardCod.js";
 import {
   useEffect,
   useRef,
@@ -443,9 +444,9 @@ function Preview({ token }) {
                   Online payment
                 </option>
 
-                <option value="cod-partial">
-                  COD with 10% advance
-                </option>
+                {!standardCodEnabled && <option value="cod-partial">
+                  COD with an advance
+                </option>}
               </select>
             </label>
           </div>
@@ -644,8 +645,7 @@ function Preview({ token }) {
           {quote.payment.method ===
             "cod-partial" && (
               <p>
-                The advance is 10% of items after
-                discounts. Shipping is included
+                The quoted advance is due online. Shipping is included
                 in the remaining delivery balance.
               </p>
             )}

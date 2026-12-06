@@ -302,6 +302,8 @@ main:focus {
   text-align: center;
   color: var(--muted);
 }
+/* Keep the footer below the viewport while the detail route and product load. */
+.product-detail-main { min-height: 100vh; min-height: 100svh; }
 /* Search and product lists */
 .breadcrumb {
   display: flex;

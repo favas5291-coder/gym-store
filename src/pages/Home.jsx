@@ -25,7 +25,7 @@ export default function Home() {
       {sections.failed ? <button type="button" onClick={() => { setSections({}); setAttempt(value => value + 1); }}>Retry collection</button> : "Loading products…"}
     </section>}
     {!isNativeApp() && <section className="gm-section home-app-discovery" aria-labelledby="home-app-title">
-      <img src="/brand/external/gymdrobe-app-icon-1024.png" alt="" width="88" height="88" loading="lazy" />
+      <img srcSet="/brand/app-icon-192.webp 192w" sizes="88px" src="/brand/external/gymdrobe-app-icon-1024.png" alt="" width="88" height="88" loading="lazy" />
       <div>
         <h2 id="home-app-title">GymDrobe on your home screen</h2>
         <p>Add the GymDrobe web app from your browser to shop and open your wishlist, bag and orders.</p>
