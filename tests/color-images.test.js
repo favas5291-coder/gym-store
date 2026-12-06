@@ -260,6 +260,7 @@ const common = {
   useCallback: (fn) => fn,
   useId: () => "fixture-id",
   useNavigate: () => () => {},
+  useTouchTap: () => ({}),
 
   categoryPath: () => "/shop",
   resolveProductImage: (value) => value,
