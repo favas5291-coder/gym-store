@@ -138,7 +138,10 @@ function PhotoSurface({ source, preview, alt, index, count, onMove }) {
       onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd}
       onPointerCancel={pointerEnd} onLostPointerCapture={pointerEnd}
       onDoubleClick={event => zoomAt(view.current.scale > 1 ? 1 : 2, {x: event.clientX, y: event.clientY})}>
-      {unavailable ? <p className="gd-viewer-unavailable">Photo unavailable</p> : (
+      {unavailable ? <div className="gd-viewer-unavailable" role="status">
+        <p>Photo unavailable</p>
+        <button type="button" onPointerDown={event => event.stopPropagation()} onClick={() => setFailed(null)}>Retry photo</button>
+      </div> : (
         <img ref={image} src={displayed} alt={alt} draggable={false} onError={() => setFailed(displayed)}
           style={{ transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})` }} />
       )}

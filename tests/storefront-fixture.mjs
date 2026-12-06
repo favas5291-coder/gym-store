@@ -69,7 +69,7 @@ export async function mockStorefront(context, products, {signedIn=false, catalog
       if(['127.0.0.1','localhost'].includes(u.hostname)) return route.continue();
       return route.abort(); // No live analytics, authentication, payment SDKs or external services.
     }
-    requests.push({path:u.pathname, method:req.method()});
+    requests.push({path:u.pathname, query:u.search, method:req.method()});
     let data={success:true}, status=200;
     const body=req.postDataJSON();
     if(u.pathname==='/api/products') {

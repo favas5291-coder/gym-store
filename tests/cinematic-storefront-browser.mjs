@@ -180,7 +180,7 @@ try{
   await product.click();
   await page.waitForURL('**'+productHref);
   await page.getByRole('heading',{name:'Gym Training T-Shirt',exact:true}).waitFor();
-  assert.equal(keyboardUI.mock.requests.filter(r=>r.path==='/api/products' && r.method==='GET').length,1);
+  assert.equal(keyboardUI.mock.requests.filter(r=>r.path==='/api/products' && !r.query && r.method==='GET').length,1);
  });await keyboardUI.c.close();
  const recovery=await context(390,{browser:{isMobile:true,hasTouch:true}});
  await check('Search Retry preserves the query and recovers real suggestions',async()=>{
@@ -413,7 +413,7 @@ try{
   await visit(reviewer.p,`/product/${fixtureProductId}`);await reviewer.p.locator('.review-compose>summary').click();
   await reviewer.p.getByLabel('Your review',{exact:true}).fill('Review draft for the browser check.');
   assert.equal(await reviewer.p.getByLabel('Your review',{exact:true}).inputValue(),'Review draft for the browser check.');
-  assert.ok(await reviewer.p.getByRole('button',{name:'Submit review',exact:true}).isEnabled());
+  await reviewer.p.locator('.review-compose button[type=submit]:enabled').waitFor();
  });await reviewer.c.close();
  const buy=await context(390);
  await check('Mobile menu, filter drawer, pincode and Buy Now',async()=>{

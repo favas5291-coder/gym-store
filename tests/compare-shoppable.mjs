@@ -52,6 +52,7 @@ function samples(row) {
     firstRow: rowEnd === null ? null : rowEnd - r.start,
     routeReady: r.ready?.at,
     viewerResponse: r.viewer ? r.viewer.at - r.viewerTap : null,
+    viewerPhoto: r.viewerPhoto ? r.viewerPhoto.at - r.viewerTap : null,
     typing: outside.keyPaint,
     slowestKey: outside.slowestKey,
     pricedSuggestion: outside.price,
