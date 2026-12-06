@@ -46,11 +46,12 @@ function CategorySection({ title, products, gender, departments, id }) {
 export default function HomeProductSections() {
   const { products: fullCatalogue, homeProducts, loaded, loading, error, publicRoute, refreshProducts } = useCatalog();
   const products = loaded ? fullCatalogue : homeProducts;
+  const completeHome = loaded || Boolean(homeProducts.length && !homeProducts[0].cardSummary && publicRoute.total === homeProducts.length);
   const categories = publicRoute.getPage(categoryPath);
   const loadPage = publicRoute.load;
   const categoriesStart = useRef(null);
   useEffect(() => {
-    if (loaded || !homeProducts.length || categories?.finished) return;
+    if (completeHome || !homeProducts.length || categories?.finished) return;
     const ensureProducts = () => loadPage(categoryPath);
     if (!window.IntersectionObserver) { ensureProducts(); return; }
     const observer = new IntersectionObserver(entries => {
@@ -61,7 +62,7 @@ export default function HomeProductSections() {
     }, {rootMargin: "350px 0px"});
     if (categoriesStart.current) observer.observe(categoriesStart.current);
     return () => observer.disconnect();
-  }, [loaded, homeProducts, categories?.finished, loadPage]);
+  }, [completeHome, homeProducts, categories?.finished, loadPage]);
   const { lead, available } = useMemo(() => homeCollections(products), [products]);
   // Keep the existing lead selection, then fill the desktop rail with distinct gear.
   const featuredProducts = useMemo(() => {
@@ -69,7 +70,7 @@ export default function HomeProductSections() {
     return [...lead, ...available.filter(product => !leadIds.has(product.id))].slice(0, 8);
   }, [lead, available]);
   const featuredRows = !loaded && publicRoute.placement === "home" ? homeProducts : featuredProducts;
-  const categoryRows = loaded ? available : categories?.rows || [];
+  const categoryRows = completeHome ? available : categories?.rows || [];
   const featured = featuredRows.length
     ? <ProductRow title="Featured gear" id="featured" products={featuredRows} to="/shop" grid featured />
     : <section id="featured" className="gm-section catalog-status" aria-live="polite">

@@ -180,7 +180,7 @@ try{
   await product.click();
   await page.waitForURL('**'+productHref);
   await page.getByRole('heading',{name:'Gym Training T-Shirt',exact:true}).waitFor();
-  assert.equal(keyboardUI.mock.requests.filter(r=>r.path==='/api/products' && r.method==='GET').length,1);
+  assert.equal(keyboardUI.mock.requests.filter(r=>r.path==='/api/products' && !r.query && r.method==='GET').length,1);
  });await keyboardUI.c.close();
  const recovery=await context(390,{browser:{isMobile:true,hasTouch:true}});
  await check('Search Retry preserves the query and recovers real suggestions',async()=>{

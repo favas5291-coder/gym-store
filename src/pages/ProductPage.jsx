@@ -882,7 +882,7 @@ function ProductDetail({
       </div>
 
       <div ref={relatedStart} aria-hidden="true" />
-      {nearReviews ? <ProductReviews product={product} /> : <div id="product-reviews" />}
+      <ProductReviews product={product} loadReviews={nearReviews} />
 
       {related.length > 0 && (
         <ProductRow
