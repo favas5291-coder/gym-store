@@ -425,25 +425,28 @@ try {
         route === "typing"
           ? { ...catalogue[outside.id], id: outside.id, query: "microfiber" }
           : { ...catalogue[tee.id], id: tee.id };
-      const page = await context.newPage();
-      if (cdpEndpoint) {
-        const session = await context.newCDPSession(page);
-        await session.send("Network.clearBrowserCache");
-        await session.send("Storage.clearDataForOrigin", {
-          origin,
-          storageTypes: "all",
-        });
-        await session.detach();
-      }
-      await page.addInitScript(observeStorefront, { catalogue, route, target });
-      if (route === "cart" || route === "checkout")
-        await page.addInitScript(
-          (item) =>
-            localStorage.setItem("gymdrobe-cart", JSON.stringify([item])),
-          cartItem,
-        );
-      const { entries: network, cdp } = await traceNetwork(context, page);
+      // Keep Chrome and its disk cache alive between independent navigations.
+      // A fresh tab avoids treating navigation lifecycle events from the prior
+      // renderer as readiness for the next visit.
       for (const cache of ["cold", "warm"]) {
+        const page = await context.newPage();
+        if (cdpEndpoint && cache === "cold") {
+          const session = await context.newCDPSession(page);
+          await session.send("Network.clearBrowserCache");
+          await session.send("Storage.clearDataForOrigin", {
+            origin,
+            storageTypes: "all",
+          });
+          await session.detach();
+        }
+        await page.addInitScript(observeStorefront, { catalogue, route, target });
+        if (route === "cart" || route === "checkout")
+          await page.addInitScript(
+            (item) =>
+              localStorage.setItem("gymdrobe-cart", JSON.stringify([item])),
+            cartItem,
+          );
+        const { entries: network, cdp } = await traceNetwork(context, page);
         const begin = network.length;
         const record =
           process.env.SHOPPABLE_TRACE === "1" &&
@@ -474,11 +477,6 @@ try {
           },
         };
         try {
-          if (cache === "warm") {
-            // Android CDP can commit about:blank without reporting its load
-            // event. A real same-origin navigation keeps the normal HTTP cache.
-            await page.goto(origin + "/robots.txt", { waitUntil: "commit", timeout });
-          }
           row.result = await visit(page, route, run);
         } catch (error) {
           failures++;
@@ -522,9 +520,9 @@ try {
                 row.result.suggestion?.at) - row.result.start,
             )),
         );
+        await page.close();
       }
-      if (cdpEndpoint) await page.close();
-      else await context.close();
+      if (!cdpEndpoint) await context.close();
     }
 } finally {
   await browser.close();
