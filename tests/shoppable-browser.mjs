@@ -374,13 +374,13 @@ async function visit(page, route, trial) {
         await input.fill(query);
         const expected = query.includes("800") ? tee.id : outside.id;
         await page
-          .locator('.gs-product[href$="/' + expected + '"]')
+          .locator('.gs-product:is([href="/product/' + expected + '"],[href^="/product/' + expected + '?"])')
           .waitFor({ timeout });
       }
       await input.fill("creatine");
       await input.fill("microfiber");
       await page
-        .locator('.gs-product[href$="/' + outside.id + '"]')
+        .locator('.gs-product:is([href="/product/' + outside.id + '"],[href^="/product/' + outside.id + '?"])')
         .waitFor({ timeout });
       await page.waitForTimeout(400);
       const suggestions = await page
@@ -388,7 +388,7 @@ async function visit(page, route, trial) {
         .evaluateAll((options) => options.map((a) => a.getAttribute("href")));
       assert.ok(
         suggestions.includes("/product/" + outside.id) &&
-          suggestions.every((href) => href?.endsWith(outside.id)),
+          suggestions.every((href) => href && new URL(href, origin).pathname === "/product/" + outside.id),
         "Stale result after rapid input",
       );
     }
