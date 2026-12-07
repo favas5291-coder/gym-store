@@ -186,8 +186,8 @@ export default function StorefrontSearch({
   const categories = useMemo(() => categorySuggestions(hintProducts), [hintProducts]);
   const [interacted, setInteracted] = useState(false);
   const showHint = !open && !value && categories.length > 0;
-  const waiting = !loaded && (fullCatalogLoading || (hasQuery && !current));
-  const unavailable = (fullCatalogError || current?.failed) && !waiting;
+  const waiting = hasQuery && !loaded && (!current || (current.legacy && fullCatalogLoading));
+  const unavailable = (current?.failed || (current?.legacy && fullCatalogError)) && !waiting;
   const [showSecondary, setShowSecondary] = useState(false);
   useEffect(() => {
     if (!open || query) { setShowSecondary(false); return; }
