@@ -23,12 +23,21 @@ export function observeStorefront({ catalogue, route, target }) {
     }).observe({ type: "largest-contentful-paint", buffered: true });
   if (types.includes("layout-shift")) {
     metrics.cls = 0;
+    metrics.layoutShifts = [];
     let start = 0,
       last = 0,
       value = 0;
     new PerformanceObserver((list) => {
       for (const shift of list.getEntries()) {
         if (shift.hadRecentInput) continue;
+        metrics.layoutShifts.push({
+          at: Math.round(shift.startTime),
+          value: shift.value,
+          sources: shift.sources.map(({ node, previousRect, currentRect }) => ({
+            element: node?.nodeName, className: node?.parentElement?.className,
+            from: previousRect.y, to: currentRect.y,
+          })),
+        });
         if (shift.startTime - last > 1000 || shift.startTime - start > 5000) {
           start = shift.startTime;
           value = 0;

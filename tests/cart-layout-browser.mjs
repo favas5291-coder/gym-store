@@ -33,6 +33,8 @@ try {
   await coupon.waitFor();
   const pendingRow = await row.boundingBox();
   const pendingCoupon = await coupon.boundingBox();
+  assert.ok(await page.locator("footer").first().evaluate(el =>
+    el.getBoundingClientRect().top >= innerHeight), "The unresolved shopping bag must not expose the footer");
   releaseCatalog();
   const extras = page.getByRole("region", { name: "Complete your workout essentials" });
   await extras.waitFor();

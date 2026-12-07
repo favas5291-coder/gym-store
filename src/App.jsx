@@ -609,6 +609,7 @@ function Layout() {
 
       <main
         id="main-content"
+        data-shopping-bag={currentPath === "/cart" || undefined}
         className={currentPath.startsWith("/product/") ? "gd-storefront product-detail-main" : "gd-storefront"}
         tabIndex={-1}
       >
