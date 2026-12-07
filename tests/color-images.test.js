@@ -267,6 +267,7 @@ const common = {
   readStorage: (key, fallback) => fallback,
   writeStorage: () => true,
   trackProductView() {},
+      shoppingAction() {},
   rankRelated: () => [],
 
   useProductReviews: () => ({

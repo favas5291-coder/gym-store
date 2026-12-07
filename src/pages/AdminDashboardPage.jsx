@@ -1,3 +1,5 @@
+import AdminShoppingInsights, {AdminAdvertisingDiagnostics} from "../components/AdminShoppingInsights.jsx";
+import { insightsConfigured, advertisingConfigured } from "../utils/shoppingPrivacy.js";
 import {
   useCallback,
   useEffect,
@@ -900,6 +902,8 @@ function Dashboard({ user, token }) {
             )}
           </section>
 
+          {insightsConfigured && <AdminShoppingInsights token={token} />}
+          {advertisingConfigured && <AdminAdvertisingDiagnostics token={token} />}
           <p className="gd-admin-muted">
             Last report update: {timestamp(data.generatedAt)}
             {date(data.generatedAt) !== "Not recorded"

@@ -1,3 +1,4 @@
+import { shoppingAction, reportVerifiedPaymentStep } from "../utils/shoppingPrivacy.js";
 import FreeShippingProgress from "../components/FreeShippingProgress.jsx";
 import { ensureGuestAccess, guestAccess } from "../utils/guestCheckout.js";
 
@@ -573,6 +574,7 @@ function Checkout({ auth, mode }) {
   ] = useState(0);
 
   const quoteSubmit = useRef(null);
+  const reportedCheckout = useRef(false);
   const statusRequest = useRef(null);
 
   const [errors, setErrors] =
@@ -990,6 +992,11 @@ function Checkout({ auth, mode }) {
   }, [user, token]);
 
   useEffect(() => {
+    if (review.canCheckout && pricing && !reportedCheckout.current) {
+      reportedCheckout.current = true;
+      shoppingAction("checkout_started",{}, {items:review.pricingRows,deliveryMethod:method,
+        paymentMethod,coupon:resolveCoupon(store.coupon)?.code || ""});
+    }
     function track() {
       if (
         !review.canCheckout ||
@@ -2010,6 +2017,9 @@ function Checkout({ auth, mode }) {
         throw new Error(
           "Payment confirmation is still pending. Do not pay again; check this order.",
         );
+      }
+      if (orderIsComplete(verified.order)) {
+        reportVerifiedPaymentStep(verified.order._id || verified.order.id || verified.order.orderNumber, token).catch(() => {});
       }
     } catch (failure) {
       if (!mounted.current) {

@@ -15,6 +15,9 @@ import {
   trackPageView,
 } from "../utils/analytics.js";
 
+import ShoppingPrivacy from "./ShoppingPrivacy.jsx";
+import { insightsConfigured, advertisingConfigured } from "../utils/shoppingPrivacy.js";
+
 export default function AnalyticsController() {
   const { pathname } = useLocation();
 
@@ -25,6 +28,7 @@ export default function AnalyticsController() {
     useState(false);
 
   useEffect(() => {
+    if (insightsConfigured || advertisingConfigured) return;
     function update() {
       initAnalytics();
       trackPageView(pathname);
@@ -48,6 +52,8 @@ export default function AnalyticsController() {
       );
     };
   }, [pathname]);
+
+  if (insightsConfigured || advertisingConfigured) return <ShoppingPrivacy />;
 
   if (!analyticsConfigured) {
     return null;

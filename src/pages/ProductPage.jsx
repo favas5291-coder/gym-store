@@ -1,3 +1,4 @@
+import { shoppingAction } from "../utils/shoppingPrivacy.js";
 import useTouchTap from "../hooks/useTouchTap.js";
 import "../styles/product-gallery-mobile.css";
 import { isNativeApp } from "../native/platform.js";
@@ -174,6 +175,7 @@ function ProductDetail({
   }, [product.id, product._id]);
 
   const location = useLocation();
+  const insightVisit = useRef(null);
   const navigate = useNavigate();
   const [
     searchParams,
@@ -201,6 +203,14 @@ function ProductDetail({
       : firstOptions(product).selectedColor;
   });
 
+  useEffect(() => {
+    const id = product.id || product._id;
+    const visit = location.pathname + "/" + id;
+    if (id && insightVisit.current !== visit) {
+      insightVisit.current = visit;
+      shoppingAction("product_viewed",{product:id},{color:selectedColor,size:displayedParams.get("size")});
+    }
+  },[product.id,product._id,location.pathname,selectedColor,displayedParams]);
   const hasColorPhotos =
     Array.isArray(product.colorImages) &&
     product.colorImages.some(
