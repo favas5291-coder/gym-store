@@ -14,15 +14,22 @@ export default function ShoppingPrivacy() {
   const [choice,setChoice] = useState({});
   useLayoutEffect(()=>{ bindPrivacy(scope); return ()=>bindPrivacy(null); },[scope]);
   useEffect(()=>{
+    function retryWithdrawal(){
+      if (!scope) return;
+      const saved = readChoices(scope);
+      if (saved.pending && !saved.requestedAnalytics && !saved.requestedAds)
+        saveChoices(scope,false,false).catch(()=>{});
+    }
     function refresh(){
       const saved = scope ? readChoices(scope) : {};
       setChoice(saved); setAnalytics(Boolean(saved.analytics)); setAds(Boolean(saved.advertising));
-      if (analyticsConfigured && getAnalyticsConsent() !== (saved.analytics && !saved.pending ? "granted":"denied"))
-        setAnalyticsConsent(saved.analytics && !saved.pending ? "granted":"denied");
+      const permission = saved.analytics && !saved.pending && (!insightsConfigured || Date.parse(saved.expiresAt)>Date.now()) ? "granted":"denied";
+      if (analyticsConfigured && getAnalyticsConsent() !== permission) setAnalyticsConsent(permission);
     }
-    setEditing(false);setError("");refresh();
+    setEditing(false);setError("");refresh();retryWithdrawal();
+    window.addEventListener("online",retryWithdrawal);
     window.addEventListener("storage",refresh);window.addEventListener("gymdrobe-privacy-change",refresh);
-    return ()=>{window.removeEventListener("storage",refresh);window.removeEventListener("gymdrobe-privacy-change",refresh);};
+    return ()=>{window.removeEventListener("online",retryWithdrawal);window.removeEventListener("storage",refresh);window.removeEventListener("gymdrobe-privacy-change",refresh);};
   },[scope]);
   useEffect(()=>{
     if (scope && choice.analytics && !choice.pending && (!insightsConfigured || Date.parse(choice.expiresAt)>Date.now())) {

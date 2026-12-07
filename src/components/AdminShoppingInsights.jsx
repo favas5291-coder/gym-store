@@ -22,6 +22,15 @@ export default function AdminShoppingInsights({token}) {
     {state.error ? <p role="alert">Couldn’t load shopping insights. <button onClick={()=>setRetry(n=>n+1)}>Retry</button></p> :
       !report ? <p role="status">Loading insights…</p> : !report.visitors ? <p>Insufficient data. No consented shopping activity in this period.</p> :
       <><p>{report.visitors} observed visitors with shopping analytics permission.</p>
+        {report.accounts && <div><h3>Signed-in account exclusions and orders</h3>
+          <p>Across {report.accounts.observedAccounts} observed accounts in this period.</p>
+          <ul>{[["viewWithoutOrder","Viewed a product without an order"],["cartWithoutOrder","Added to bag without an order"],
+            ["wishlistWithoutOrder","Saved to wishlist without an order"],["checkoutWithoutOrder","Started checkout without an order"],
+            ["purchasers","Verified purchasers to exclude"],["orders","Active orders"],["cancelled","Cancelled orders"]]
+            .map(([key,label])=><li key={key}>{label} · {report.accounts[key]}</li>)}</ul>
+          <p>Collected ₹{(report.accounts.collectedPaise/100).toLocaleString("en-IN")} · Refunded ₹{(report.accounts.refundedPaise/100).toLocaleString("en-IN")}</p>
+          <p>Reconciled INR amounts on orders created during the selected period after permission was granted.</p>
+        </div>}
         {[["events","Shopping actions"],["funnel","Visitors at each shopping step"],["categories","Most-viewed categories"],
           ["products","Most-viewed products"],["choices","Needs, workouts and refinements"],["repeatedCategories","Categories viewed in multiple sessions"]]
           .map(([key,title])=>report[key]?.length ? <div key={key}><h3>{title}</h3><ul>{report[key].map(row=>
