@@ -287,25 +287,30 @@ export function matchingOffer(product, colors = [], sizes = [], query = "") {
   const matchingColors = matchingOptions(product.colors, colors, query);
   const matchingSizes = matchingOptions(product.sizes, sizes, query);
   if (Array.isArray(product.variantPrices) && product.variantPrices.length) {
-    let cheapest = Infinity;
-    let cheapestAvailable = Infinity;
+    let cheapest;
+    let cheapestAvailable;
     for (const row of product.variantPrices) {
       if (!Number.isSafeInteger(row?.customerUnitAmount) || row.customerUnitAmount <= 0 ||
         !matchingColors.includes(row.color || null) || !matchingSizes.includes(row.size || null)) continue;
-      cheapest = Math.min(cheapest, row.customerUnitAmount);
-      if (getVariantStock(product, row.size, row.color) > 0) {
-        cheapestAvailable = Math.min(cheapestAvailable, row.customerUnitAmount);
+      if (!cheapest || row.customerUnitAmount < cheapest.customerUnitAmount) cheapest = row;
+      if ((!cheapestAvailable || row.customerUnitAmount < cheapestAvailable.customerUnitAmount) &&
+          getVariantStock(product, row.size, row.color) > 0) {
+        cheapestAvailable = row;
       }
     }
-    if (!Number.isFinite(cheapest)) return null;
-    const available = Number.isFinite(cheapestAvailable);
-    return { price: (available ? cheapestAvailable : cheapest) / 100, available };
+    const row = cheapestAvailable || cheapest;
+    if (!row) return null;
+    return { price: row.customerUnitAmount / 100, available: Boolean(cheapestAvailable),
+      color: row.color || null, size: row.size || null };
   }
   const price = product.price != null && product.price !== "" && Number.isFinite(Number(product.price))
     ? getDiscountedPrice(product) : null;
-  const available = matchingColors.some(color =>
-    matchingSizes.some(size => getVariantStock(product, size, color) > 0));
-  return { price, available };
+  for (const color of matchingColors) {
+    for (const size of matchingSizes) {
+      if (getVariantStock(product, size, color) > 0) return { price, available: true, color, size };
+    }
+  }
+  return { price, available: false, color: matchingColors[0], size: matchingSizes[0] };
 }
 
 export function searchCatalogue(productsOrIndex, query, { strict = false, limit = Infinity } = {}) {

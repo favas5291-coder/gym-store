@@ -77,9 +77,13 @@ function IdleHint({ categories, rotate }) {
 
 function suggestions(query, result) {
   if (!result) return [];
-  const products = result.matches.map(({ product, price, available }) => ({
-    type: "product", label: product.name, product, price, available, href: "/product/" + encodeURIComponent(product.id),
-  }));
+  const products = result.matches.map(({ product, price, available, color, size }) => {
+    const selection = new URLSearchParams();
+    if (color) selection.set("colour", color);
+    if (size) selection.set("size", size);
+    const href = "/product/" + encodeURIComponent(product.id) + (selection.size ? "?" + selection : "");
+    return { type: "product", label: product.name, product, price, available, color, href };
+  });
   const sections = [
     ...result.categories.slice(0, 2).map(label => ({ type: "category", label })),
     ...result.brands.slice(0, 1).map(label => ({ type: "brand", label })),
@@ -390,7 +394,7 @@ export default function StorefrontSearch({
                 if (option.query) onRemember(option.query);
               }}>
               {option.product ? <span className="gs-thumbnail">
-                <ProductImage product={option.product} decorative eager sizes="48px" />
+                <ProductImage product={option.color ? { ...option.product, selectedColor: option.color } : option.product} decorative eager sizes="48px" />
               </span> : option.type === "recent" ? <Clock3 size={17} /> :
                 option.type === "category" || option.type === "brand" ? <Tag size={17} /> : <Search size={17} />}
               <span className="gs-copy">
