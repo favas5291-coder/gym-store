@@ -297,6 +297,9 @@ main:focus {
   color: var(--muted);
   margin: 16px 0 28px;
 }
+/* Keep the footer below the fold while the bag route and catalogue resolve. */
+main[data-shopping-bag] { min-height: 100svh; }
+
 .page-loading {
   padding: 100px 20px;
   text-align: center;
