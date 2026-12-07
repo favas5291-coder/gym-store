@@ -1,5 +1,6 @@
 // Both build arms read one frozen public catalogue. Card rows and the single
 // guest estimate were captured from the isolated Express/Mongo reference API.
+import { searchCatalogue } from '../src/utils/smartSearch.js';
 import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
@@ -84,6 +85,12 @@ function waitForCatalogue() {
 
 async function apiResponse(req, url) {
   const route = url.pathname.slice(4);
+  if (req.method === 'POST' && route === '/products/search-suggestions') {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const { term } = JSON.parse(body);
+    return [200, {success: true, result: searchCatalogue(catalogue.products, term, {limit: 4})}];
+  }
   if (req.method === 'POST' && route === '/payments/checkout/quote') return checkoutPreview(req);
   if (!['GET', 'HEAD'].includes(req.method)) return [405, {success: false, message: 'Read-only test service.'}];
   if (route === '/products') {

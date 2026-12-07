@@ -305,3 +305,26 @@ html #app .premium-storefront.storefront-home .gd-nav.web-search-header .athleti
 }
 @keyframes gs-hint-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes gs-hint-in { from { opacity: 0; } to { opacity: 1; } }
+
+#app .gd-nav .gs-results .gs-discovery-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 6px;
+  padding: 8px 12px 16px;
+}
+#app .gd-nav .gs-discovery-grid > li { min-width: 0; border: 0; }
+#app .gd-nav .gs-discovery-grid .gs-group-title {
+  grid-column: 1 / -1;
+  margin: 8px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+#app .gd-nav .gs-discovery-grid .gn-option { flex-direction: column; text-align: center; min-height: 44px; height: 100%; padding: 6px; }
+#app .gd-nav .gs-discovery-grid .gs-discovery-recent { grid-column: 1 / -1; }
+#app .gd-nav .gs-discovery-grid .gs-recent { flex-direction: row; }
+#app .gd-nav .gs-discovery-grid .gn-option > svg,
+#app .gd-nav .gs-discovery-grid .gs-option-kind { display: none; }
+.gs-discovery-photo { width: 54px; height: 54px; overflow: hidden; border-radius: 50%; background: #f5f5f2; }
+.gs-discovery-photo img { width: 100%; height: 100%; object-fit: contain; }
+#app .gd-nav .gs-discovery-grid .gs-brand { border: 1px solid #ddd; border-radius: 24px; justify-content: center; }

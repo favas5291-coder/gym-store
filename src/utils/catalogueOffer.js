@@ -2,13 +2,15 @@ import { getDiscountedPrice } from "./productPricing.js";
 import { getVariantStock } from "./cartUtils.js";
 
 export function catalogueOffer(product, matchingColors = product.colors?.length ? product.colors : [null],
-  matchingSizes = product.sizes?.length ? product.sizes : [null]) {
+  matchingSizes = product.sizes?.length ? product.sizes : [null],
+  { minimum = 0, maximum = Infinity, ceiling = Infinity } = {}) {
+  const withinBudget = price => price >= minimum && price <= maximum && price < ceiling;
   if (Array.isArray(product.variantPrices) && product.variantPrices.length) {
     let cheapest;
     let cheapestAvailable;
     for (const row of product.variantPrices) {
       if (!Number.isSafeInteger(row?.customerUnitAmount) || row.customerUnitAmount <= 0 ||
-        !matchingColors.includes(row.color || null) || !matchingSizes.includes(row.size || null)) continue;
+        !withinBudget(row.customerUnitAmount / 100) || !matchingColors.includes(row.color || null) || !matchingSizes.includes(row.size || null)) continue;
       if (!cheapest || row.customerUnitAmount < cheapest.customerUnitAmount) cheapest = row;
       if ((!cheapestAvailable || row.customerUnitAmount < cheapestAvailable.customerUnitAmount) &&
           getVariantStock(product, row.size, row.color) > 0) {
@@ -22,6 +24,7 @@ export function catalogueOffer(product, matchingColors = product.colors?.length 
   }
   const price = product.price != null && product.price !== "" && Number.isFinite(Number(product.price))
     ? getDiscountedPrice(product) : null;
+  if (price !== null && !withinBudget(price)) return null;
   for (const color of matchingColors) {
     for (const size of matchingSizes) {
       if (getVariantStock(product, size, color) > 0) return { price, available: true, color, size };

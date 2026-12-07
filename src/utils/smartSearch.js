@@ -282,13 +282,15 @@ function matchingOptions(options, terms, query) {
     terms.every(term => words(option).includes(term)));
 }
 
-export function matchingOffer(product, colors = [], sizes = [], query = "") {
-  const matchingColors = matchingOptions(product.colors, colors, query);
-  const matchingSizes = matchingOptions(product.sizes, sizes, query);
-  return catalogueOffer(product, matchingColors, matchingSizes);
+export function matchingOffer(product, colors = [], sizes = [], query = "", constraints = {}) {
+  const allowed = (value, choices) => !choices?.length || choices.includes(normalizeSearchText(value));
+  const matchingColors = matchingOptions(product.colors, colors, query).filter(value => allowed(value, constraints.colors));
+  const matchingSizes = matchingOptions(product.sizes, sizes, query).filter(value => allowed(value, constraints.sizes));
+  if (!matchingColors.length || !matchingSizes.length) return null;
+  return catalogueOffer(product, matchingColors, matchingSizes, constraints);
 }
 
-export function searchCatalogue(productsOrIndex, query, { strict = false, limit = Infinity } = {}) {
+export function searchCatalogue(productsOrIndex, query, { strict = false, limit = Infinity, constraints } = {}) {
   const index = Array.isArray(productsOrIndex)
     ? createSearchIndex(productsOrIndex) : productsOrIndex;
   const raw = String(query ?? "").slice(0, 120).trim();
@@ -312,8 +314,8 @@ export function searchCatalogue(productsOrIndex, query, { strict = false, limit 
     .filter((item) => item.score > 0);
   const relevant = [];
   for (const match of textMatches) {
-    const offer = matchingOffer(match.product, colors, sizes, clean);
-    if (offer && (!budget || (offer.price != null && offer.price < ceiling))) {
+    const offer = matchingOffer(match.product, colors, sizes, clean, constraints);
+    if (offer && (!constraints?.available || offer.available) && (!budget || (offer.price != null && offer.price < ceiling))) {
       relevant.push({ ...match, ...offer });
     }
   }

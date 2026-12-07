@@ -127,7 +127,7 @@ try{
    if(width>=1024){
     assert.ok(Math.abs(suggestions.x-field.x)<=2 && Math.abs(suggestions.width-field.width)<=2,JSON.stringify({field,suggestions}));
    }
-   await page.getByRole('button',{name:'Cancel',exact:true}).click();
+   await page.getByRole('button',{name:'Back',exact:true}).click();
    await panel.waitFor({state:'hidden'});
    assert.ok(await page.getByRole('button',{name:'Focus search',exact:true}).evaluate(el=>el===document.activeElement));
    await input.click();
@@ -183,12 +183,12 @@ try{
   await product.click();
   await page.waitForURL(destination.href);
   await page.getByRole('heading',{name:'Gym Training T-Shirt',exact:true}).waitFor();
-  assert.equal(keyboardUI.mock.requests.filter(r=>r.path==='/api/products' && !r.query && r.method==='GET').length,1);
+  assert.equal(keyboardUI.mock.requests.filter(r=>r.path==='/api/products' && !r.query && r.method==='GET').length,0);
  });await keyboardUI.c.close();
  const recovery=await context(390,{browser:{isMobile:true,hasTouch:true}});
  await check('Search Retry preserves the query and recovers real suggestions',async()=>{
   let attempts=0;
-  await recovery.c.route('**/api/products',async route=>{
+  await recovery.c.route('**/api/products/search-suggestions',async route=>{
    attempts++;
    if(attempts===1) {
     return route.fulfill({status:503,json:{success:false,message:'Catalogue unavailable'}});
