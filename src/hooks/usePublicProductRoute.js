@@ -131,7 +131,13 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
   const lookup = useCallback(id => records.current.get(String(id)), []);
   const getPage = useCallback(key => cache.current.get(key), []);
   const readError = useCallback(key => cache.current.get(key)?.error, []);
-  const allKnown = useCallback(() => [...new Set([...records.current.values()].map(record => record.row))], []);
+  const allKnown = useCallback((freshOnly = false) => {
+    const rows = new Set();
+    for (const record of records.current.values()) {
+      if (!freshOnly || Date.now() - record.time < lifetime) rows.add(record.row);
+    }
+    return [...rows];
+  }, []);
   const refresh = useCallback(() => load(path, needs, true), [load, path, needs]);
   return {revision, load, remember, lookup, readError, allKnown, invalidate, refresh, getPage, placement: scope?.placement,
     active: Boolean(cardPage || direct), cardPage, direct, ready, rows: scope?.rows || emptyRows, total: scope?.total || 0,
