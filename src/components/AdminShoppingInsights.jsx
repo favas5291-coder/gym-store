@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 const labels = {discovery_opened:"Opened discovery",category_selected:"Selected a category",brand_selected:"Selected a brand",
   need_selected:"Selected a need",workout_selected:"Selected a workout",refinement_applied:"Applied a refinement",
-  refinement_removed:"Removed a refinement",search_submitted:"Submitted a search",product_viewed:"Viewed a product",
+  refinement_removed:"Removed a refinement",search_submitted:"Submitted a search",search_no_results:"Searches with no matching product",price_filter_selected:"Selected a price range",product_viewed:"Viewed a product",
   wishlist_added:"Added to wishlist",cart_added:"Added to bag",checkout_started:"Started checkout"};
 export default function AdminShoppingInsights({token}) {
   const [period,setPeriod] = useState("30"), [state,setState] = useState({}), [retry,setRetry] = useState(0);
@@ -22,6 +22,8 @@ export default function AdminShoppingInsights({token}) {
     {state.error ? <p role="alert">Couldn’t load shopping insights. <button onClick={()=>setRetry(n=>n+1)}>Retry</button></p> :
       !report ? <p role="status">Loading insights…</p> : !report.visitors ? <p>Insufficient data. No consented shopping activity in this period.</p> :
       <><p>{report.visitors} observed visitors with shopping analytics permission.</p>
+        {report.priceFilters?.length > 0 && <div><h3>Explicit price filters</h3><ul>{report.priceFilters.map(row =>
+          <li key={JSON.stringify(row._id)}>₹{row._id.min} {row._id.max == null ? "and above" : "to ₹"+row._id.max} · {row.count}</li>)}</ul></div>}
         {report.accounts && <div><h3>Signed-in account exclusions and orders</h3>
           <p>Across {report.accounts.observedAccounts} observed accounts in this period.</p>
           <ul>{[["viewWithoutOrder","Viewed a product without an order"],["cartWithoutOrder","Added to bag without an order"],

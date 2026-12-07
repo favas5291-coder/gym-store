@@ -707,6 +707,13 @@ export default function ProductSection({ storefrontCollection }) {
   const searchQuery =
     params.get("search") || "";
 
+  const lastEmptySearch = useRef(null);
+  useEffect(() => {
+    if (!searchQuery || !loaded || loading || loadError || result.length || lastEmptySearch.current === historyKey) return;
+    lastEmptySearch.current = historyKey;
+    shoppingAction("search_no_results");
+  },[historyKey,searchQuery,loaded,loading,loadError,result.length]);
+
   const department =
     params.get("department") || "";
 
@@ -754,6 +761,11 @@ export default function ProductSection({ storefrontCollection }) {
     }
 
     setParams(next);
+    if ((Object.hasOwn(values,"minPrice") || Object.hasOwn(values,"maxPrice")) &&
+        (next.get("minPrice") !== params.get("minPrice") || next.get("maxPrice") !== params.get("maxPrice"))) {
+      const min = next.get("minPrice"), max = next.get("maxPrice");
+      if (min || max) shoppingAction("price_filter_selected", {min: Number(min) || 0, ...(max && {max:Number(max)})});
+    }
     if (Object.hasOwn(values,"refine") && values.refine !== params.get("refine")) {
       const choice = values.refine || params.get("refine");
       if (choice) shoppingAction(values.refine ? "refinement_applied" : "refinement_removed", {choice});

@@ -1,3 +1,4 @@
+import {reportOrderReceipts} from "../utils/shoppingPrivacy.js";
 import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -151,7 +152,7 @@ function showMoney(value) {
 
 export default function OrderSuccessPage() {
   const [params] = useSearchParams();
-  const { user } = useAuth();
+  const { user, token } = useAuth();
 
   const orderId = params.get("orderId") || "";
 
@@ -171,6 +172,10 @@ export default function OrderSuccessPage() {
     orderIsComplete(order) &&
     !hasRefundUpdate(order),
   );
+
+  useEffect(() => {
+    if (confirmed) reportOrderReceipts(orderId,token).catch(()=>{});
+  },[confirmed,orderId,token]);
 
   useEffect(() => {
     if (!confirmed || !order) {

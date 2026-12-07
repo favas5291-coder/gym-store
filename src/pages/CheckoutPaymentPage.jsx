@@ -994,7 +994,8 @@ function Checkout({ auth, mode }) {
   useEffect(() => {
     if (review.canCheckout && pricing && !reportedCheckout.current) {
       reportedCheckout.current = true;
-      shoppingAction("checkout_started");
+      shoppingAction("checkout_started",{}, {items:review.pricingRows,deliveryMethod:method,
+        paymentMethod,coupon:resolveCoupon(store.coupon)?.code || ""});
     }
     function track() {
       if (

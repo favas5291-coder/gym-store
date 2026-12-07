@@ -1,3 +1,4 @@
+import {customerHeaders} from "./guestCheckout.js";
 const source = import.meta.env || {};
 const base = (source.VITE_API_URL || "/api").replace(/\/$/, "") + "/marketing";
 export const insightsConfigured = source.VITE_SHOPPING_INSIGHTS_ENABLED === "true";
@@ -68,13 +69,12 @@ export async function saveChoices(scope, analytics, ads) {
   if (!current()) return;
   persist(scope,{analytics,advertising:ads,pending:false});
 }
-const metaNames = { search_submitted:"Search", product_viewed:"ViewContent", wishlist_added:"AddToWishlist", cart_added:"AddToCart" };
+const metaNames = { checkout_started:"InitiateCheckout", search_submitted:"Search", product_viewed:"ViewContent", wishlist_added:"AddToWishlist", cart_added:"AddToCart" };
 async function reportAdvertising(scope, choice, name, fields, variant, actionId) {
   const eventName = metaNames[name];
+  if (eventName === "Search" && variant.safeCatalogueTerm !== true) return;
   if (!advertisingConfigured || !choice.advertising || !choice.adToken ||
-      !(Date.parse(choice.adExpires) > Date.now()) || !eventName || (eventName !== "Search" && !fields.product)) return;
-  const permitted = () => active?.key === scope.key && readChoices(scope).intent === choice.intent &&
-    readChoices(scope).advertising && !readChoices(scope).pending;
+      !(Date.parse(choice.adExpires) > Date.now()) || !eventName || (!["Search","InitiateCheckout"].includes(eventName) && !fields.product)) return;
   const headers = {"X-GymDrobe-Marketing":choice.adToken};
   const pathname = location.pathname;
   const publicPath = /^\/(?:shop|cart|wishlist|offers|checkout)?$/.test(pathname) || /^\/product\/[a-f0-9]{24}$/.test(pathname);
@@ -82,12 +82,26 @@ async function reportAdvertising(scope, choice, name, fields, variant, actionId)
   const body = {eventName,actionId,sourcePath};
   if (fields.product) body.items = [{id:fields.product,quantity:variant.quantity || 1,
     selectedColor:variant.color || null,selectedSize:variant.size || null}];
+  if (eventName === "InitiateCheckout") {
+    if (!variant.items?.length) return;
+    body.items = variant.items.map(item => ({id:item.id,quantity:item.quantity,
+      selectedColor:item.selectedColor || null,selectedSize:item.selectedSize || null,
+      ...(item.kitGroup && {kitGroup:item.kitGroup})}));
+    body.deliveryMethod = variant.deliveryMethod;
+    body.paymentMethod = variant.paymentMethod;
+    body.coupon = variant.coupon;
+  }
   // The API derives eligibility, catalogue IDs, money and the shared Pixel/CAPI event ID.
   const prepared = await api(scope,"/events","POST",body,headers);
-  if (!prepared.receipt || !permitted()) return;
+  if (prepared.receipt) await deliverReceipt(scope,choice,prepared.receipt);
+}
+async function deliverReceipt(scope,choice,receipt) {
+  const permitted = () => active?.key === scope.key && readChoices(scope).intent === choice.intent &&
+    readChoices(scope).advertising && !readChoices(scope).pending;
+  if (!permitted()) return;
   const config = await api(scope,"/config","GET");
   const policy = config.configuration || config.config || config;
-  if (!permitted() || !policy.pixelEnabled || policy.testMode || !policy.allowedEvents?.includes(eventName)) return;
+  if (!permitted() || !policy.pixelEnabled || policy.testMode || !policy.allowedEvents?.includes(receipt.eventName)) return;
   if (!frame) {
     frame = document.createElement("iframe"); frame.hidden = true; frame.title = "Shopping measurement";
     frame.setAttribute("sandbox","allow-scripts"); frame.referrerPolicy = "no-referrer"; frame.src = "/shopping-measurement.html";
@@ -95,7 +109,7 @@ async function reportAdvertising(scope, choice, name, fields, variant, actionId)
     document.body.appendChild(frame);
   }
   await frameReady;
-  if (frame && permitted()) frame.contentWindow.postMessage({dataset:policy.datasetId,receipt:prepared.receipt},"*");
+  if (frame && permitted()) frame.contentWindow.postMessage({dataset:policy.datasetId,receipt},"*");
 }
 let sessionKey, session;
 export function shoppingAction(name, fields = {}, variant = {}) {
@@ -122,4 +136,13 @@ export function checkoutAdvertisingHeaders(accountToken) {
   const choice = readChoices(active);
   return !choice.pending && choice.advertising && choice.adToken && Date.parse(choice.adExpires) > Date.now()
     ? {"X-GymDrobe-Marketing":choice.adToken} : {};
+}
+
+export async function reportOrderReceipts(orderId, token) {
+  const scope = active, headers = checkoutAdvertisingHeaders(token);
+  if (!scope || !orderId || !headers["X-GymDrobe-Marketing"]) return;
+  const choice = readChoices(scope);
+  const access = { ...customerHeaders(token), ...headers };
+  const result = await api(scope,"/orders/"+encodeURIComponent(orderId)+"/events","GET",undefined,access);
+  for (const receipt of result.receipts || []) await deliverReceipt(scope,choice,receipt);
 }

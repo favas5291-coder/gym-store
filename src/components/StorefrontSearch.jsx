@@ -436,7 +436,10 @@ export default function StorefrontSearch({
         event.preventDefault();
         if (!query) { input.current.focus(); return; }
         finish();
-        if (query) shoppingAction("search_submitted");
+        if (query) {
+          const safeCatalogueTerm = /^(?:(?:black|white|red|blue) )?(?:gym (?:tees?|bags?)|duffel bags?|compression t-shirts?|joggers|shakers?|water bottles?|microfiber sports towels)$/i.test(query);
+          shoppingAction("search_submitted",{}, {safeCatalogueTerm});
+        }
         onSubmit(query);
       }}>
         <button type="button" ref={trigger} className="gn-icon-button gs-focus" aria-label="Focus search"

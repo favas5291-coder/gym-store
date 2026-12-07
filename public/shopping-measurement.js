@@ -6,7 +6,7 @@
   addEventListener("message", event => {
     if (event.origin !== location.origin || event.source !== parent) return;
     const {dataset, receipt} = event.data || {};
-    if (!/^\d{5,24}$/.test(dataset) || !["Search","ViewContent","AddToCart","AddToWishlist"].includes(receipt?.eventName) ||
+    if (!/^\d{5,24}$/.test(dataset) || !["Search","ViewContent","AddToCart","AddToWishlist","InitiateCheckout","Purchase","OrderPlaced","CODAdvancePaid"].includes(receipt?.eventName) ||
       typeof receipt.eventId !== "string" || !receipt.eventId || seen.has(receipt.eventId)) return;
     if (!initialized) {
       const fbq = function () {
@@ -24,6 +24,6 @@
     }
     if (initialized !== dataset) return;
     seen.add(receipt.eventId);
-    window.fbq("trackSingle",dataset,receipt.eventName,receipt.data,{eventID:receipt.eventId});
+    window.fbq(["OrderPlaced","CODAdvancePaid"].includes(receipt.eventName) ? "trackSingleCustom" : "trackSingle",dataset,receipt.eventName,receipt.data,{eventID:receipt.eventId});
   });
 })();
