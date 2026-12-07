@@ -33,6 +33,10 @@ try {
   await coupon.waitFor();
   const pendingRow = await row.boundingBox();
   const pendingCoupon = await coupon.boundingBox();
+  const deliveryLink = row.getByRole("link", { name: "Check delivery" });
+  const pendingDelivery = await deliveryLink.boundingBox();
+  assert.ok(pendingDelivery);
+  assert.doesNotMatch(await row.locator("select").first().innerText(), /unavailable/i);
   assert.ok(await page.locator("footer").first().evaluate(el =>
     el.getBoundingClientRect().top >= innerHeight), "The unresolved shopping bag must not expose the footer");
   releaseCatalog();
@@ -44,6 +48,8 @@ try {
   assert.equal(await thumbnail.getAttribute("fetchpriority"), "high");
   const readyRow = await row.boundingBox();
   const readyCoupon = await coupon.boundingBox();
+  const readyDelivery = await deliveryLink.boundingBox();
+  assert.ok(Math.abs(readyDelivery.y - pendingDelivery.y) <= 45, "Stock refresh moved delivery by more than one tap target");
   assert.ok(Math.abs(readyRow.y - pendingRow.y) <= 4, "The catalog response moved the first cart row");
   assert.ok(Math.abs(readyCoupon.y - pendingCoupon.y) <= 64, "The catalog response displaced the coupon");
   assert.ok((await extras.boundingBox()).y >= readyCoupon.y + readyCoupon.height);

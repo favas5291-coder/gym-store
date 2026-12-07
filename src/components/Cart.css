@@ -212,6 +212,12 @@
     height: 112px;
   }
 
+  /* The loaded heading includes the catalogue brand and original price. */
+  .gd-storefront .cart-page .cart-head {
+    min-block-size: 7.625rem;
+    align-content: start;
+  }
+
   .gd-storefront .cart-page .cart-copy h2 {
     font-size: 16px;
   }
