@@ -645,6 +645,8 @@ export default function ProductSection({ storefrontCollection }) {
     [products, params, searchData],
   );
 
+  const matchedOffers = useMemo(() => new Map(searchData?.matches.map(match => [match.product, match])), [searchData]);
+
   const total = !loaded && publicRoute.cardPage ? Math.max(result.length, publicRoute.total) : result.length;
   const pages = Math.max(
     1,
@@ -1117,6 +1119,7 @@ export default function ProductSection({ storefrontCollection }) {
                           product._id
                         }
                         product={product}
+                        matchedOffer={matchedOffers.get(product)}
                       />
                     ))}
                 </div>

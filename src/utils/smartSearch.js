@@ -4,9 +4,8 @@
  * Alias terms only resolve when a matching published catalogue term exists.
  */
 
-import { getDiscountedPrice } from "./productPricing.js";
+import { catalogueOffer } from "./catalogueOffer.js";
 import { optionLabels } from "./productInformation.js";
-import { getVariantStock } from "./cartUtils.js";
 
 const SYNONYMS = Object.freeze({
   tshirt: ["tee", "tees", "shirt", "shirts", "tshirts", "teeshirt", "jersey", "trainingtop"],
@@ -286,31 +285,7 @@ function matchingOptions(options, terms, query) {
 export function matchingOffer(product, colors = [], sizes = [], query = "") {
   const matchingColors = matchingOptions(product.colors, colors, query);
   const matchingSizes = matchingOptions(product.sizes, sizes, query);
-  if (Array.isArray(product.variantPrices) && product.variantPrices.length) {
-    let cheapest;
-    let cheapestAvailable;
-    for (const row of product.variantPrices) {
-      if (!Number.isSafeInteger(row?.customerUnitAmount) || row.customerUnitAmount <= 0 ||
-        !matchingColors.includes(row.color || null) || !matchingSizes.includes(row.size || null)) continue;
-      if (!cheapest || row.customerUnitAmount < cheapest.customerUnitAmount) cheapest = row;
-      if ((!cheapestAvailable || row.customerUnitAmount < cheapestAvailable.customerUnitAmount) &&
-          getVariantStock(product, row.size, row.color) > 0) {
-        cheapestAvailable = row;
-      }
-    }
-    const row = cheapestAvailable || cheapest;
-    if (!row) return null;
-    return { price: row.customerUnitAmount / 100, available: Boolean(cheapestAvailable),
-      color: row.color || null, size: row.size || null };
-  }
-  const price = product.price != null && product.price !== "" && Number.isFinite(Number(product.price))
-    ? getDiscountedPrice(product) : null;
-  for (const color of matchingColors) {
-    for (const size of matchingSizes) {
-      if (getVariantStock(product, size, color) > 0) return { price, available: true, color, size };
-    }
-  }
-  return { price, available: false, color: matchingColors[0], size: matchingSizes[0] };
+  return catalogueOffer(product, matchingColors, matchingSizes);
 }
 
 export function searchCatalogue(productsOrIndex, query, { strict = false, limit = Infinity } = {}) {
