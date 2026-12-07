@@ -3023,7 +3023,7 @@ function Checkout({ auth, mode }) {
         </p>
       )}
 
-      {!pending &&
+      {!pending && !catalog.loading &&
         !review.canCheckout && (
           <section
             className="notice"
