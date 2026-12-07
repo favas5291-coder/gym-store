@@ -5,7 +5,8 @@ import { useCatalog } from "../context/CatalogContext.jsx";
 import { productDepartment, normalizeCatalogText } from "../utils/catalog.js";
 import { indexForCatalogue, matchingOffer, searchCatalogue } from "../utils/smartSearch.js";
 import PhotoSearchButton from "./PhotoSearchButton.jsx";
-import { ProductImage } from "./StorefrontShared.jsx";
+import { prefetchRoute } from "../utils/routePrefetch.js";
+import { categoryPath, ProductImage } from "./StorefrontShared.jsx";
 import "./StorefrontSearch.css";
 
 const searchPath = query => "/shop?" + new URLSearchParams({ search: query });
@@ -36,7 +37,7 @@ function categorySuggestions(products) {
   return [...new Set([...firstByDepartment, ...ranked])].slice(0, 5).map(({ key }) => ({
     type: "category",
     label: hintLabels.get(key.toLowerCase()) || categoryLabel(key),
-    href: "/shop?" + new URLSearchParams({ category: key }),
+    href: categoryPath(key),
   }));
 }
 
@@ -77,9 +78,13 @@ function IdleHint({ categories, rotate }) {
 
 function suggestions(query, result) {
   if (!result) return [];
-  const products = result.matches.map(({ product, price, available }) => ({
-    type: "product", label: product.name, product, price, available, href: "/product/" + encodeURIComponent(product.id),
-  }));
+  const products = result.matches.map(({ product, price, available, color, size }) => {
+    const selection = new URLSearchParams();
+    if (color) selection.set("colour", color);
+    if (size) selection.set("size", size);
+    const href = "/product/" + encodeURIComponent(product.id) + (selection.size ? "?" + selection : "");
+    return { type: "product", label: product.name, product, price, available, color, href };
+  });
   const sections = [
     ...result.categories.slice(0, 2).map(label => ({ type: "category", label })),
     ...result.brands.slice(0, 1).map(label => ({ type: "brand", label })),
@@ -168,7 +173,7 @@ export default function StorefrontSearch({
           href: searchPath(broader), query: broader });
       } else if (relatedCategory) {
         entries.push({ type: "broaden", label: "Browse all " + categoryLabel(relatedCategory),
-          href: "/shop?" + new URLSearchParams({ category: relatedCategory }) });
+          href: categoryPath(relatedCategory) });
       } else {
         entries.push({ type: "broaden", label: "Browse all products", href: "/shop" });
       }
@@ -235,6 +240,7 @@ export default function StorefrontSearch({
   function activate() {
     if (!open) {
       ensureProducts();
+      prefetchRoute("/shop");
       entryScroll.current = [window.scrollX, window.scrollY];
       setInteracted(true);
       onOpen();
@@ -390,7 +396,7 @@ export default function StorefrontSearch({
                 if (option.query) onRemember(option.query);
               }}>
               {option.product ? <span className="gs-thumbnail">
-                <ProductImage product={option.product} decorative eager sizes="48px" />
+                <ProductImage product={option.color ? { ...option.product, selectedColor: option.color } : option.product} decorative eager sizes="48px" />
               </span> : option.type === "recent" ? <Clock3 size={17} /> :
                 option.type === "category" || option.type === "brand" ? <Tag size={17} /> : <Search size={17} />}
               <span className="gs-copy">

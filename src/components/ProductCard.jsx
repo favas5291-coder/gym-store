@@ -35,10 +35,13 @@ import {
 import Modal from "./Modal.jsx";
 import ProductOptions from "./QuickAddOptions.jsx";
 
+import { catalogueOffer } from "../utils/catalogueOffer.js";
 import useProductReviews from "../hooks/useProductReviews.js";
 
 export default function ProductCard({
   product,
+  matchedOffer,
+  rememberSwatch = false,
   priority = false,
   featured = false,
   photoSizes = featured ? featuredProductSizes : productGridSizes,
@@ -46,7 +49,19 @@ export default function ProductCard({
   ...legacy
 }) {
   const item = product || legacy;
-  const [cardColor, setCardColor] = useState(null);
+  const [cardColor, setCardColor] = useState(() => {
+    const saved = rememberSwatch && window.history.state?.gymdrobeCardColors?.[item.id];
+    return item.colors?.includes(saved) ? saved : null;
+  });
+  function previewColor(color) {
+    setCardColor(color);
+    if (rememberSwatch) {
+      const state = window.history.state;
+      window.history.replaceState({ ...state, gymdrobeCardColors: {
+        ...state?.gymdrobeCardColors, [item.id]: color,
+      } }, "");
+    }
+  }
   const [previewAlternate, setPreviewAlternate] = useState(false);
 
   function warmAlternate() {
@@ -64,8 +79,10 @@ export default function ProductCard({
   const [quick, setQuick] =
     useState(false);
 
+  const offer = cardColor ? catalogueOffer(item, [cardColor]) :
+    matchedOffer || (item.variantPrices?.length ? catalogueOffer(item) : null);
   const initialQuickColor =
-    cardColor || (Array.isArray(item.colors) &&
+    cardColor || offer?.color || (Array.isArray(item.colors) &&
     item.colors.includes(item.selectedColor)
       ? item.selectedColor
       : firstOptions(item).selectedColor);
@@ -114,8 +131,8 @@ export default function ProductCard({
       String(entry.id) === String(item.id),
   );
 
-  const available = inStock(item);
-  const price = priceDetails(item);
+  const available = offer ? offer.available : item.variantPrices?.length ? false : inStock(item);
+  const price = priceDetails(offer ? { ...item, selectedColor: offer.color, selectedSize: offer.size } : item);
 
   const {
     rating,
@@ -131,7 +148,10 @@ export default function ProductCard({
     productImageSources(previewProduct)[1] || null;
 
   const selectedSource = productImageSources(previewProduct)[0];
-  const path = productPath(item.id) + (cardColor ? "?colour=" + encodeURIComponent(cardColor) : "");
+  const selection = new URLSearchParams();
+  if (cardColor || offer?.color) selection.set("colour", cardColor || offer.color);
+  if (offer?.size) selection.set("size", offer.size);
+  const path = productPath(item.id) + (selection.size ? "?" + selection : "");
   const photoState = loadedPhoto?.source === selectedSource ? {gymdrobeCardPhoto: loadedPhoto} : undefined;
   const rememberPhoto = event => {
     const currentSrc = event.currentTarget.currentSrc || event.currentTarget.src;
@@ -228,7 +248,7 @@ export default function ProductCard({
         {colourDescription && <p className="gm-product-colour">{colourDescription}</p>}
         <p className="gm-product-price">
           <strong>
-            {money(price.selling)}
+            {!offer && item.variantPrices?.length ? "Price unavailable" : money(price.selling)}
           </strong>
 
           {price.discount > 0 && (
@@ -258,7 +278,7 @@ export default function ProductCard({
         </p>
 
         {Array.isArray(item.colors) && item.colors.length > 0 && <div className="card-colors" role="group" aria-label={`${item.name} colours`}>
-          {item.colors.slice(0, 4).map(color => <button type="button" key={color} aria-label={`Preview ${color} ${item.name}`} aria-pressed={(cardColor || item.selectedColor || firstOptions(item).selectedColor) === color} title={color} onClick={() => setCardColor(color)}>
+          {item.colors.slice(0, 4).map(color => <button type="button" key={color} aria-label={`Preview ${color} ${item.name}`} aria-pressed={initialQuickColor === color} title={color} onClick={() => previewColor(color)}>
             <span aria-hidden="true" style={{ backgroundColor: typeof CSS !== "undefined" && CSS.supports("color", color) ? color : "#b2b2a5" }} />
           </button>)}
           {item.colors.length > 4 && <Link to={path} aria-label={`View all ${item.colors.length} colours`}>+{item.colors.length - 4}</Link>}
@@ -318,7 +338,7 @@ export default function ProductCard({
 
               <ProductOptions
                 key={item.id}
-                product={{ ...item, selectedColor: quickSelectedColor }}
+                product={{ ...item, selectedColor: quickSelectedColor, selectedSize: quickSelectedColor === initialQuickColor ? offer?.size : undefined }}
                 onColorChange={changeQuickColor}
                 onAdded={() => setQuick(false)}
               />

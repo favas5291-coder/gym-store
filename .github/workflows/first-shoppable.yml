@@ -83,6 +83,9 @@ jobs:
         run: |
           node tests/shoppable-server.mjs 4551 /tmp/shoppable-base/dist &
           node tests/shoppable-server.mjs 4552 dist &
+          if [[ "$SHOPPABLE_PROFILE" == mobile390 ]]; then
+            SHOPPABLE_ORIGIN="https://127.0.0.1:4552" node tests/shoppable-variant.mjs
+          fi
           failed=0
           for trial in 1 2 3; do
               arms=(base head)

@@ -160,6 +160,8 @@ test("suggestion price and availability describe the cheapest purchasable matchi
   const search = query => searchCatalogue([shirt], query).matches[0];
   assert.equal(search("black tee under 999").price, 899);
   assert.equal(search("black tee under 999").available, true);
+  assert.equal(search("black tee under 999").color, "Black");
+  assert.equal(search("black tee under 999").size, "M");
   assert.equal(search("black tee under 800"), undefined);
   assert.equal(search("black tee size S").price, 699);
   assert.equal(search("black tee size S").available, false);

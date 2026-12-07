@@ -4,9 +4,8 @@
  * Alias terms only resolve when a matching published catalogue term exists.
  */
 
-import { getDiscountedPrice } from "./productPricing.js";
+import { catalogueOffer } from "./catalogueOffer.js";
 import { optionLabels } from "./productInformation.js";
-import { getVariantStock } from "./cartUtils.js";
 
 const SYNONYMS = Object.freeze({
   tshirt: ["tee", "tees", "shirt", "shirts", "tshirts", "teeshirt", "jersey", "trainingtop"],
@@ -286,26 +285,7 @@ function matchingOptions(options, terms, query) {
 export function matchingOffer(product, colors = [], sizes = [], query = "") {
   const matchingColors = matchingOptions(product.colors, colors, query);
   const matchingSizes = matchingOptions(product.sizes, sizes, query);
-  if (Array.isArray(product.variantPrices) && product.variantPrices.length) {
-    let cheapest = Infinity;
-    let cheapestAvailable = Infinity;
-    for (const row of product.variantPrices) {
-      if (!Number.isSafeInteger(row?.customerUnitAmount) || row.customerUnitAmount <= 0 ||
-        !matchingColors.includes(row.color || null) || !matchingSizes.includes(row.size || null)) continue;
-      cheapest = Math.min(cheapest, row.customerUnitAmount);
-      if (getVariantStock(product, row.size, row.color) > 0) {
-        cheapestAvailable = Math.min(cheapestAvailable, row.customerUnitAmount);
-      }
-    }
-    if (!Number.isFinite(cheapest)) return null;
-    const available = Number.isFinite(cheapestAvailable);
-    return { price: (available ? cheapestAvailable : cheapest) / 100, available };
-  }
-  const price = product.price != null && product.price !== "" && Number.isFinite(Number(product.price))
-    ? getDiscountedPrice(product) : null;
-  const available = matchingColors.some(color =>
-    matchingSizes.some(size => getVariantStock(product, size, color) > 0));
-  return { price, available };
+  return catalogueOffer(product, matchingColors, matchingSizes);
 }
 
 export function searchCatalogue(productsOrIndex, query, { strict = false, limit = Infinity } = {}) {

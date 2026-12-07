@@ -645,6 +645,8 @@ export default function ProductSection({ storefrontCollection }) {
     [products, params, searchData],
   );
 
+  const matchedOffers = useMemo(() => new Map(searchData?.matches.map(match => [match.product, match])), [searchData]);
+
   const total = !loaded && publicRoute.cardPage ? Math.max(result.length, publicRoute.total) : result.length;
   const pages = Math.max(
     1,
@@ -1112,11 +1114,10 @@ export default function ProductSection({ storefrontCollection }) {
                       <ProductCard
                         priority={index < 2}
                         loadPhoto={index < 2 || !window.IntersectionObserver || nearbyPhotos.has(String(product.id || product._id))}
-                        key={
-                          product.id ||
-                          product._id
-                        }
+                        key={historyKey + ":" + (product.id || product._id)}
                         product={product}
+                        matchedOffer={matchedOffers.get(product)}
+                        rememberSwatch
                       />
                     ))}
                 </div>

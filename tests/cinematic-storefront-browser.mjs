@@ -52,7 +52,7 @@ try{
    assert.equal(await term.count(), 0);
    assert.equal(await page.getByRole('option', {name: 'Sold out'}).count(), 0);
    await page.getByRole('option', {name:'Gym bags', exact:true}).click();
-   await page.waitForURL(url => url.searchParams.get('category') === 'BAG');
+   await page.waitForURL(url => url.pathname === '/collections/gym-bags');
    assert.equal(await page.evaluate(() => localStorage.getItem('gymdrobe-recent-searches')), null);
   } finally {await view.c.close();}
  });
@@ -171,14 +171,17 @@ try{
   const product=panel.locator('a[role="option"][href^="/product/"]').filter({hasText:'Gym Training T-Shirt'});
   await product.waitFor();
   const productHref=await product.getAttribute('href');
-  assert.equal(productHref,'/product/'+fixtureProductId);
+  const destination = new URL(productHref, page.url());
+  assert.equal(destination.pathname, '/product/'+fixtureProductId);
+  assert.equal(destination.searchParams.get('colour'), 'Black');
+  assert.equal(destination.searchParams.get('size'), 'S');
   assert.match(await product.innerText(),/₹/);
   await product.locator('img').evaluate(img=>img.decode());
   const box=await product.boundingBox();
   assert.ok(box.y+box.height<=341,JSON.stringify(box));
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('gymdrobe-recent-searches')||'[]').length),0);
   await product.click();
-  await page.waitForURL('**'+productHref);
+  await page.waitForURL(destination.href);
   await page.getByRole('heading',{name:'Gym Training T-Shirt',exact:true}).waitFor();
   assert.equal(keyboardUI.mock.requests.filter(r=>r.path==='/api/products' && !r.query && r.method==='GET').length,1);
  });await keyboardUI.c.close();
