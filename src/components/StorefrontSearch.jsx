@@ -159,10 +159,31 @@ export default function StorefrontSearch({
   const hasQuery = open && Boolean(query);
   const index = useMemo(() => hasQuery ? indexForCatalogue(hintProducts) : null, [hasQuery, hintProducts]);
   const localResult = useMemo(() => query && index ? searchCatalogue(index, query, { limit: 4 }) : null, [index, query]);
+  // While a shopper continues a word, retain the first few public offers for
+  // that prefix. Only exact title-prefix matches without variant selections
+  // can supply a temporary price. The complete query still gets its own rank.
+  const prefix = hasQuery && !loaded && /^[a-z]{3,}$/i.test(query) ? query.slice(0, 3).toLowerCase() : "";
+  const [seed, setSeed] = useState(null);
+  const typedPrefix = useRef("");
+  useEffect(() => {
+    typedPrefix.current = "";
+    setSeed(null);
+    if (!prefix || query.length !== 3) return;
+    typedPrefix.current = prefix;
+    const controller = new AbortController();
+    getSearchSuggestions(query, controller.signal).then(result => {
+      if (!controller.signal.aborted) setSeed({ prefix, result });
+    }).catch(() => {
+      if (!controller.signal.aborted) setSeed({ prefix, failed: true });
+    });
+    return () => controller.abort();
+  }, [prefix]);
+  const prefixResult = prefix && seed?.prefix === prefix ? seed.result : null;
   const [remote, setRemote] = useState(null);
   const [retryAttempt, setRetryAttempt] = useState(0);
   useEffect(() => {
-    if (!hasQuery || loaded) return;
+    if (!hasQuery || loaded) { setRemote(null); return; }
+    if (typedPrefix.current === query.toLowerCase() && !seed?.failed) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -180,13 +201,22 @@ export default function StorefrontSearch({
       }
     }, 80);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [hasQuery, query, loaded, ensureProducts, retryAttempt]);
+  }, [hasQuery, query, loaded, ensureProducts, retryAttempt, seed?.failed]);
   const current = hasQuery && !loaded && remote?.query === query ? remote : null;
-  const result = current?.result || localResult;
+  const prefixMatches = prefixResult?.matches.filter(match => match.available && !match.color && !match.size &&
+    match.price > 0 && match.product.name.toLowerCase().startsWith(query.toLowerCase()));
+  let result = localResult;
+  if (current?.result) {
+    result = current.result;
+  } else if (prefixResult && query.toLowerCase() === prefix) {
+    result = prefixResult;
+  } else if (!localResult?.matches.length && prefixMatches?.length) {
+    result = { ...localResult, matches: prefixMatches };
+  }
   const categories = useMemo(() => categorySuggestions(hintProducts), [hintProducts]);
   const [interacted, setInteracted] = useState(false);
   const showHint = !open && !value && categories.length > 0;
-  const waiting = hasQuery && !loaded && (!current || (current.legacy && fullCatalogLoading));
+  const waiting = hasQuery && !loaded && ((!current && !(prefixResult && query.toLowerCase() === prefix)) || (current?.legacy && fullCatalogLoading));
   const unavailable = (current?.failed || (current?.legacy && fullCatalogError)) && !waiting;
   const [showSecondary, setShowSecondary] = useState(false);
   useEffect(() => {
