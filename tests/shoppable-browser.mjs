@@ -302,7 +302,7 @@ async function visit(page, route, trial) {
       '"]';
     const clickAt = await page.evaluate(() => performance.now());
     await page.locator(selector).first().click({ timeout });
-    await page.waitForURL((url) => url.pathname === selected.href, { timeout });
+    await page.waitForURL(new URL(selected.href, origin).href, { timeout });
     await page
       .getByRole("heading", { level: 1, name: selected.name, exact: true })
       .waitFor({ timeout });

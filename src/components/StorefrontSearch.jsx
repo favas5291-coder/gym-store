@@ -5,7 +5,8 @@ import { useCatalog } from "../context/CatalogContext.jsx";
 import { productDepartment, normalizeCatalogText } from "../utils/catalog.js";
 import { indexForCatalogue, matchingOffer, searchCatalogue } from "../utils/smartSearch.js";
 import PhotoSearchButton from "./PhotoSearchButton.jsx";
-import { ProductImage } from "./StorefrontShared.jsx";
+import { prefetchRoute } from "../utils/routePrefetch.js";
+import { categoryPath, ProductImage } from "./StorefrontShared.jsx";
 import "./StorefrontSearch.css";
 
 const searchPath = query => "/shop?" + new URLSearchParams({ search: query });
@@ -36,7 +37,7 @@ function categorySuggestions(products) {
   return [...new Set([...firstByDepartment, ...ranked])].slice(0, 5).map(({ key }) => ({
     type: "category",
     label: hintLabels.get(key.toLowerCase()) || categoryLabel(key),
-    href: "/shop?" + new URLSearchParams({ category: key }),
+    href: categoryPath(key),
   }));
 }
 
@@ -172,7 +173,7 @@ export default function StorefrontSearch({
           href: searchPath(broader), query: broader });
       } else if (relatedCategory) {
         entries.push({ type: "broaden", label: "Browse all " + categoryLabel(relatedCategory),
-          href: "/shop?" + new URLSearchParams({ category: relatedCategory }) });
+          href: categoryPath(relatedCategory) });
       } else {
         entries.push({ type: "broaden", label: "Browse all products", href: "/shop" });
       }
@@ -239,6 +240,7 @@ export default function StorefrontSearch({
   function activate() {
     if (!open) {
       ensureProducts();
+      prefetchRoute("/shop");
       entryScroll.current = [window.scrollX, window.scrollY];
       setInteracted(true);
       onOpen();

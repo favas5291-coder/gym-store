@@ -52,7 +52,7 @@ try{
    assert.equal(await term.count(), 0);
    assert.equal(await page.getByRole('option', {name: 'Sold out'}).count(), 0);
    await page.getByRole('option', {name:'Gym bags', exact:true}).click();
-   await page.waitForURL(url => url.searchParams.get('category') === 'BAG');
+   await page.waitForURL(url => url.pathname === '/collections/gym-bags');
    assert.equal(await page.evaluate(() => localStorage.getItem('gymdrobe-recent-searches')), null);
   } finally {await view.c.close();}
  });
