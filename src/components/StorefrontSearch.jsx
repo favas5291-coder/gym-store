@@ -1,10 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, ChevronRight, Clock3, Mic, Search, Tag, X } from "lucide-react";
 import { useCatalog } from "../context/CatalogContext.jsx";
 import { productDepartment, normalizeCatalogText } from "../utils/catalog.js";
 import { indexForCatalogue, matchingOffer, searchCatalogue } from "../utils/smartSearch.js";
 import PhotoSearchButton from "./PhotoSearchButton.jsx";
+import { discoveryNeeds, discoveryWorkouts } from "../utils/discovery.js";
+import { getSearchSuggestions } from "../services/productApi.js";
 import { prefetchRoute } from "../utils/routePrefetch.js";
 import { categoryPath, ProductImage } from "./StorefrontShared.jsx";
 import "./StorefrontSearch.css";
@@ -27,15 +29,15 @@ function categorySuggestions(products) {
     const offer = matchingOffer(product);
     if (!offer?.available || !(offer.price > 0)) continue;
     const id = normalizeCatalogText(key);
-    const entry = groups.get(id) || { key, department: productDepartment(product), count: 0 };
+    const entry = groups.get(id) || { key, department: productDepartment(product), preview: product, count: 0 };
     entry.count++;
     groups.set(id, entry);
   }
   const ranked = [...groups.values()].sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
   const firstByDepartment = ["workout", "accessories", "shoes", "hydration", "supplements"]
     .map(department => ranked.find(entry => entry.department === department)).filter(Boolean);
-  return [...new Set([...firstByDepartment, ...ranked])].slice(0, 5).map(({ key }) => ({
-    type: "category",
+  return [...new Set([...firstByDepartment, ...ranked])].slice(0, 5).map(({ key, preview }) => ({
+    type: "category", group: "Shop categories", preview,
     label: hintLabels.get(key.toLowerCase()) || categoryLabel(key),
     href: categoryPath(key),
   }));
@@ -154,16 +156,96 @@ export default function StorefrontSearch({
   const [space, setSpace] = useState(null);
   const query = value.trim();
   const hintProducts = products.length ? products : homeProducts;
-  const index = useMemo(() => open ? indexForCatalogue(hintProducts) : null, [open, hintProducts]);
-  const result = useMemo(() => query && index ? searchCatalogue(index, query, { limit: 4 }) : null, [index, query]);
+  const hasQuery = open && Boolean(query);
+  const index = useMemo(() => hasQuery ? indexForCatalogue(hintProducts) : null, [hasQuery, hintProducts]);
+  const localResult = useMemo(() => query && index ? searchCatalogue(index, query, { limit: 4 }) : null, [index, query]);
+  // While a shopper continues a word, retain the first few public offers for
+  // that prefix. Only exact title-prefix matches without variant selections
+  // can supply a temporary price. The complete query still gets its own rank.
+  const prefix = hasQuery && !loaded && /^[a-z]{3,}$/i.test(query) ? query.slice(0, 3).toLowerCase() : "";
+  const [seed, setSeed] = useState(null);
+  const typedPrefix = useRef("");
+  useEffect(() => {
+    typedPrefix.current = "";
+    setSeed(null);
+    if (!prefix || query.length !== 3) return;
+    typedPrefix.current = prefix;
+    const controller = new AbortController();
+    getSearchSuggestions(query, controller.signal).then(result => {
+      if (!controller.signal.aborted) setSeed({ prefix, result });
+    }).catch(() => {
+      if (!controller.signal.aborted) setSeed({ prefix, failed: true });
+    });
+    return () => controller.abort();
+  }, [prefix]);
+  const prefixResult = prefix && seed?.prefix === prefix ? seed.result : null;
+  const [remote, setRemote] = useState(null);
+  const [retryAttempt, setRetryAttempt] = useState(0);
+  useEffect(() => {
+    if (!hasQuery || loaded) { setRemote(null); return; }
+    if (typedPrefix.current === query.toLowerCase() && !seed?.failed) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const result = await getSearchSuggestions(query, controller.signal);
+        if (!controller.signal.aborted) setRemote({ query, result });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (error.status === 404 || error.status === 405) {
+          // Previous API deployments still support the catalogue request.
+          setRemote({ query, legacy: true });
+          ensureProducts();
+        } else {
+          setRemote({ query, failed: true });
+        }
+      }
+    }, 80);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [hasQuery, query, loaded, ensureProducts, retryAttempt, seed?.failed]);
+  const current = hasQuery && !loaded && remote?.query === query ? remote : null;
+  const prefixMatches = prefixResult?.matches.filter(match => match.available && !match.color && !match.size &&
+    match.price > 0 && match.product.name.toLowerCase().startsWith(query.toLowerCase()));
+  let result = localResult;
+  if (current?.result) {
+    result = current.result;
+  } else if (prefixResult && query.toLowerCase() === prefix) {
+    result = prefixResult;
+  } else if (!localResult?.matches.length && prefixMatches?.length) {
+    result = { ...localResult, matches: prefixMatches };
+  }
   const categories = useMemo(() => categorySuggestions(hintProducts), [hintProducts]);
   const [interacted, setInteracted] = useState(false);
   const showHint = !open && !value && categories.length > 0;
-  const waiting = !loaded && fullCatalogLoading;
-  const unavailable = fullCatalogError && !waiting;
-  const entries = query ? suggestions(query, result) : recent.length
-    ? [...recent.map(label => ({ type: "recent", label, query: label, href: searchPath(label) })),
-      ...categories.slice(0, Math.max(0, Math.min(2, Math.floor(((space || 0) - 48) / 52) - recent.length)))] : categories;
+  const waiting = hasQuery && !loaded && ((!current && !(prefixResult && query.toLowerCase() === prefix)) || (current?.legacy && fullCatalogLoading));
+  const unavailable = (current?.failed || (current?.legacy && fullCatalogError)) && !waiting;
+  const [showSecondary, setShowSecondary] = useState(false);
+  useEffect(() => {
+    if (!open || query) { setShowSecondary(false); return; }
+    let next;
+    const first = requestAnimationFrame(() => {
+      next = requestAnimationFrame(() => setShowSecondary(true));
+    });
+    return () => { cancelAnimationFrame(first); cancelAnimationFrame(next); };
+  }, [open, Boolean(query)]);
+  const discovery = useMemo(() => {
+    if (!open || query) return [];
+    const initial = [...recent.map(label => ({ type: "recent", group: "Recent searches", label, query: label, href: searchPath(label) })), ...categories];
+    if (!showSecondary) return initial;
+    const eligible = hintProducts.filter(product => {
+      const offer = product.isActive !== false && matchingOffer(product);
+      return offer?.available && offer.price > 0;
+    });
+    const brands = [...new Set(eligible.map(product => product.brand).filter(Boolean))].slice(0, 6);
+    const choices = (rules, type, group) => rules.flatMap(rule => {
+      const preview = eligible.find(rule.matches);
+      return preview ? [{ type, group, preview, label: rule.label,
+        href: "/shop?" + new URLSearchParams({ [type]: rule.id }) }] : [];
+    });
+    return [...initial, ...brands.map(label => ({ type: "brand", group: "Shop brands", label,
+        href: "/shop?" + new URLSearchParams({ brand: label, availability: "in-stock" }) })),
+      ...choices(discoveryNeeds, "need", "Shop by need"), ...choices(discoveryWorkouts, "workout", "Shop by workout")];
+  }, [open, query, hintProducts, recent, categories, showSecondary]);
+  const entries = query ? suggestions(query, result) : discovery;
   if (query && !waiting && !unavailable) {
     if (!entries.length) {
       const broader = result?.broaderQuery;
@@ -239,7 +321,6 @@ export default function StorefrontSearch({
 
   function activate() {
     if (!open) {
-      ensureProducts();
       prefetchRoute("/shop");
       entryScroll.current = [window.scrollX, window.scrollY];
       setInteracted(true);
@@ -325,7 +406,7 @@ export default function StorefrontSearch({
   }
 
   const caption = query ? "Search suggestions" : recent.length ? "Recent searches" : "Shop by category";
-  const noMatches = query && !waiting && !unavailable && result && !result.products.length;
+  const noMatches = query && !waiting && !unavailable && result && !result.matches.length;
   return <div ref={root} className={"gn-search gs-search" + (open ? " gn-search-open" : "")}
     onBlur={event => {
       if (event.relatedTarget && !root.current.contains(event.relatedTarget)) setOpen(false);
@@ -365,7 +446,7 @@ export default function StorefrontSearch({
           <X size={17} aria-hidden="true" />
         </button>}
       </form>
-      {open && <button type="button" className="gs-cancel" onMouseDown={event => event.preventDefault()} onClick={dismiss}>Cancel</button>}
+      {open && <button type="button" className="gs-cancel" onMouseDown={event => event.preventDefault()} onClick={dismiss}>Back</button>}
     </div>
     {open && <div className="gn-results gs-results" style={space == null ? undefined : { "--gs-space": space + "px" }}>
       <div className="gs-panel-head">
@@ -380,12 +461,14 @@ export default function StorefrontSearch({
       <div className="gs-scroll" ref={list}>
         {waiting && !(query ? result?.matches.length : categories.length || recent.length) && <p className="gs-message" role="status">Loading products…</p>}
         {unavailable && <div className="gs-message" role="status">Couldn’t load products.
-          <button type="button" onClick={() => refreshProducts()}>Retry</button>
+          <button type="button" onClick={() => { if (current?.failed) { setRemote(null); setRetryAttempt(value => value + 1); } else refreshProducts(); }}>Retry</button>
         </div>}
         {noMatches && <p className="gs-message">No products match “{query}”.</p>}
         {!waiting && !unavailable && !query && !entries.length && <p className="gs-message">No products available yet.</p>}
-        <ul id={listId} role="listbox" aria-label={caption}>
-          {entries.map((option, i) => <li role="presentation" key={option.type + option.href}>
+        <ul id={listId} className={query ? undefined : "gs-discovery-grid"} role="listbox" aria-label={caption}>
+          {entries.map((option, i) => <Fragment key={option.type + option.href}>
+            {option.group && option.group !== entries[i - 1]?.group && <li role="presentation" className="gs-group-title">{option.group}</li>}
+            <li role="presentation" className={!query ? "gs-discovery-" + option.type : undefined}>
             <Link role="option" aria-selected={i === active} id={listId + "-" + i} tabIndex={-1}
               className={"gn-option gs-" + option.type} to={option.href}
               onMouseDown={event => event.preventDefault()}
@@ -395,7 +478,7 @@ export default function StorefrontSearch({
                 finish();
                 if (option.query) onRemember(option.query);
               }}>
-              {option.product ? <span className="gs-thumbnail">
+              {option.preview && !query ? <span className="gs-discovery-photo"><ProductImage product={option.preview} decorative sizes="60px" /></span> : option.product ? <span className="gs-thumbnail">
                 <ProductImage product={option.color ? { ...option.product, selectedColor: option.color } : option.product} decorative eager sizes="48px" />
               </span> : option.type === "recent" ? <Clock3 size={17} /> :
                 option.type === "category" || option.type === "brand" ? <Tag size={17} /> : <Search size={17} />}
@@ -414,11 +497,11 @@ export default function StorefrontSearch({
               onClick={() => { onRemoveRecent(option.label); setActive(-1); input.current.focus({ preventScroll: true }); }}>
               <X size={16} aria-hidden="true" />
             </button>}
-          </li>)}
+          </li></Fragment>)}
         </ul>
       </div>
     </div>}
     <span className="gn-sr" role="status" aria-live="polite">{open && query && !waiting && !unavailable
-      ? (result?.products.length || 0) + " product suggestions" : ""}</span>
+      ? (result?.matches.length || 0) + " product suggestions" : ""}</span>
   </div>;
 }

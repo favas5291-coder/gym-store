@@ -127,7 +127,7 @@ try{
    if(width>=1024){
     assert.ok(Math.abs(suggestions.x-field.x)<=2 && Math.abs(suggestions.width-field.width)<=2,JSON.stringify({field,suggestions}));
    }
-   await page.getByRole('button',{name:'Cancel',exact:true}).click();
+   await page.getByRole('button',{name:'Back',exact:true}).click();
    await panel.waitFor({state:'hidden'});
    assert.ok(await page.getByRole('button',{name:'Focus search',exact:true}).evaluate(el=>el===document.activeElement));
    await input.click();
@@ -183,12 +183,12 @@ try{
   await product.click();
   await page.waitForURL(destination.href);
   await page.getByRole('heading',{name:'Gym Training T-Shirt',exact:true}).waitFor();
-  assert.equal(keyboardUI.mock.requests.filter(r=>r.path==='/api/products' && !r.query && r.method==='GET').length,1);
+  assert.equal(keyboardUI.mock.requests.filter(r=>r.path==='/api/products' && !r.query && r.method==='GET').length,0);
  });await keyboardUI.c.close();
  const recovery=await context(390,{browser:{isMobile:true,hasTouch:true}});
  await check('Search Retry preserves the query and recovers real suggestions',async()=>{
   let attempts=0;
-  await recovery.c.route('**/api/products',async route=>{
+  await recovery.c.route('**/api/products/search-suggestions',async route=>{
    attempts++;
    if(attempts===1) {
     return route.fulfill({status:503,json:{success:false,message:'Catalogue unavailable'}});
@@ -202,7 +202,10 @@ try{
   const retry=panel.getByRole('button',{name:/retry/i});
   await retry.waitFor();
   assert.equal(attempts,1);
-  await retry.click();
+  await Promise.all([
+   recovery.p.waitForResponse(response => new URL(response.url()).pathname === '/api/products/search-suggestions' && response.ok()),
+   retry.click(),
+  ]);
   await panel.locator('a[role="option"][href^="/product/"]').filter({hasText:'Gym Training T-Shirt'}).waitFor();
   assert.equal(await input.inputValue(),'black gym tee');
   assert.equal(attempts,2);
@@ -435,7 +438,7 @@ try{
   const routes=[['home','/'],['shop','/shop'],['product',`/product/${fixtureProductId}`],['account','/account'],['addresses','/addresses'],['orders','/orders'],['order',`/orders/${fixtureOrderId}`],['tracking',`/orders/${fixtureOrderId}/track`],['success',`/order-success?orderId=${fixtureOrderId}`],['returns',`/orders/${fixtureOrderId}/return`],['help','/help'],['kits','/kits']];
   for(const [name,route]of routes)await check(`${width}px ${name}: layout and rendered state`,async()=>{
    await visit(v.p,route);await v.p.waitForTimeout(150);
-   assert.ok(await v.p.locator('main h1,main h2,main .page-heading').count(), 'Page heading is present');
+   await v.p.locator('main h1,main h2,main .page-heading').first().waitFor({state:'visible'});
    const dimensions=await v.p.evaluate(()=>({page:document.documentElement.scrollWidth,viewport:innerWidth}));assert.ok(dimensions.page<=dimensions.viewport+1,JSON.stringify(dimensions));
    if([390,1440].includes(width)||(width===768&&name==='home'))await capture(v.p,`${name}-${width}`);
   });await v.c.close();

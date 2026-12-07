@@ -1,4 +1,5 @@
 // Test-only fixtures. Never imported by the app or used as a catalog fallback.
+import { searchCatalogue } from '../src/utils/smartSearch.js';
 import { createServer } from 'vite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,7 +73,8 @@ export async function mockStorefront(context, products, {signedIn=false, catalog
     requests.push({path:u.pathname, query:u.search, method:req.method()});
     let data={success:true}, status=200;
     const body=req.postDataJSON();
-    if(u.pathname==='/api/products') {
+    if(u.pathname==='/api/products/search-suggestions') {data={success:true,result:searchCatalogue(products,body.term,{limit:4})};}
+    else if(u.pathname==='/api/products') {
       // Opt-in same-origin HTTP avoids WebKit synthetic-route failures when a
       // test immediately navigates documents. Error/empty fixtures stay routed.
       if(catalogueHttp && req.method()==='GET' && !catalogFailure && !empty)return route.continue();

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useCatalog } from "../context/CatalogContext.jsx";
+import { discoveryNeeds, discoveryOffer } from "../utils/discovery.js";
 import { homeCollections } from "../utils/homeCollections.js";
 import { productDepartment } from "../utils/catalog.js";
 import { homeCategorySizes } from "../utils/responsiveProductImage.js";
@@ -85,6 +86,12 @@ export default function HomeProductSections() {
     <CategorySection title="Women’s workout gear" products={categoryRows} gender="Women" id="categories" />
     <CategorySection title="Men’s workout gear" products={categoryRows} gender="Men" />
     <CategorySection title="Accessories & essentials" products={categoryRows} departments={["accessories", "hydration"]} />
+    {categoryRows.length > 0 && <nav className="gm-section" aria-label="Shop by need">
+      <h2>Shop by need</h2>
+      <div className="discovery-refinements">{discoveryNeeds.filter(rule => categoryRows.some(product =>
+        discoveryOffer(product, new URLSearchParams({ need: rule.id })))).map(rule =>
+        <Link key={rule.id} className="discovery-link" to={"/shop?need=" + rule.id}>{rule.label}</Link>)}</div>
+    </nav>}
     <section className="gm-section athletic-support" aria-label="Shopping support">
       <Link to="/orders">Track your order</Link><Link to="/help">Contact GymDrobe</Link><a href="/shipping-and-returns.html">Delivery & exchanges</a>
     </section>

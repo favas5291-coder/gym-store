@@ -29,6 +29,7 @@ import {
 } from "../utils/catalog.js";
 
 import { STOREFRONT_COLLECTIONS, collectionMatchesProduct } from "../utils/storefrontCollections.js";
+import { discoveryConstraints, discoveryLabel, discoveryOffer, refinementChoices } from "../utils/discovery.js";
 import ProductCard from "./ProductCard.jsx";
 import { indexForCatalogue, searchCatalogue } from "../utils/smartSearch.js";
 import { ProductImage } from "./StorefrontShared.jsx";
@@ -74,6 +75,7 @@ const same = (a, b) =>
   normalizeCatalogText(a) === normalizeCatalogText(b);
 
 function chipLabel(key, value) {
+  if (["need", "workout", "refine"].includes(key)) return discoveryLabel(value) || value;
   if (key === "search") {
     return `Search: “${value}”`;
   }
@@ -634,20 +636,30 @@ export default function ProductSection({ storefrontCollection }) {
     [catalogue, storefrontCollection],
   );
 
+  const discoveryActive = ["need", "workout", "refine"].some(key => params.has(key));
+  const discoveryProducts = useMemo(() => {
+    if (!discoveryActive) return products;
+    return products.flatMap(product => {
+      const offer = discoveryOffer(product, params);
+      return offer ? [{ ...product, selectedColor: offer.color, selectedSize: offer.size, discoveryOffer: offer }] : [];
+    });
+  }, [discoveryActive, products, params]);
+  const displayRefinements = Boolean(storefrontCollection || params.get("category") || params.get("need") || params.get("workout"));
+  const choices = useMemo(() => displayRefinements ? refinementChoices(products, params) : [], [displayRefinements, products, params]);
   const searchData = useMemo(() => {
     const term = params.get("search") || "";
     if (!term || ["bestseller", "bestsellers", "new", "new arrivals", "trending", "featured", "top rated"].includes(normalizeCatalogText(term))) return null;
-    return searchCatalogue(indexForCatalogue(products), term, { strict: params.get("literal") === "1" });
-  }, [products, params]);
+    return searchCatalogue(indexForCatalogue(discoveryProducts), term, { strict: params.get("literal") === "1", constraints: discoveryActive ? discoveryConstraints(params) : undefined });
+  }, [discoveryActive, discoveryProducts, params]);
 
   const result = useMemo(
-    () => filterProducts(products, params, searchData),
-    [products, params, searchData],
+    () => filterProducts(discoveryProducts, params, searchData),
+    [discoveryProducts, params, searchData],
   );
 
   const matchedOffers = useMemo(() => new Map(searchData?.matches.map(match => [match.product, match])), [searchData]);
 
-  const total = !loaded && publicRoute.cardPage ? Math.max(result.length, publicRoute.total) : result.length;
+  const total = !discoveryActive && !loaded && publicRoute.cardPage ? Math.max(result.length, publicRoute.total) : result.length;
   const pages = Math.max(
     1,
     Math.ceil(total / PAGE_SIZE),
@@ -828,6 +840,9 @@ export default function ProductSection({ storefrontCollection }) {
       : COLLECTIONS[collection];
   }
 
+  const discoveryTitle = discoveryLabel(params.get("need") || params.get("workout"));
+  if (discoveryTitle && !searchQuery) title = discoveryTitle;
+
   const filters = {
     params,
     change,
@@ -913,6 +928,11 @@ export default function ProductSection({ storefrontCollection }) {
         </nav>
       )}
 
+      {displayRefinements && (choices.length > 0 || params.has("refine")) && <nav className="discovery-refinements" aria-label="Refine these products">
+        {choices.map(rule => <button key={rule.id} type="button" aria-pressed={params.get("refine") === rule.id}
+          onClick={() => change({ refine: params.get("refine") === rule.id ? "" : rule.id })}>{rule.label}</button>)}
+        {params.has("refine") && <button type="button" onClick={() => change({ refine: "" })}>Clear refinement</button>}
+      </nav>}
       <div className="shop-toolbar">
         <button
           type="button"
@@ -1116,7 +1136,7 @@ export default function ProductSection({ storefrontCollection }) {
                         loadPhoto={index < 2 || !window.IntersectionObserver || nearbyPhotos.has(String(product.id || product._id))}
                         key={historyKey + ":" + (product.id || product._id)}
                         product={product}
-                        matchedOffer={matchedOffers.get(product)}
+                        matchedOffer={matchedOffers.get(product) || product.discoveryOffer}
                         rememberSwatch
                       />
                     ))}

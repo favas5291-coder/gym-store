@@ -712,3 +712,9 @@ export function brandLogoUrl(path) {
 export function previewProductSource(token, url, kind, signal) {
   return request("/products/source-preview", { token, method: "POST", body: { url, kind }, signal });
 }
+
+export async function getSearchSuggestions(term, signal) {
+  const data = await request("/products/search-suggestions", { method: "POST", body: { term }, signal });
+  if (!Array.isArray(data?.result?.matches)) throw apiError("Search returned an incomplete response.");
+  return data.result;
+}

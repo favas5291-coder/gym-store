@@ -1820,3 +1820,6 @@ main[data-shopping-bag] { min-height: 100svh; }
     max-width: none;
   }
 }
+.discovery-refinements { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 8px; }
+.discovery-refinements button, .discovery-refinements .discovery-link { min-height: 40px; border: 1px solid #c9cfca; border-radius: 24px; background: white; color: #172b24; padding: 6px 14px; }
+.discovery-refinements button[aria-pressed="true"] { background: #153d33; color: white; }
