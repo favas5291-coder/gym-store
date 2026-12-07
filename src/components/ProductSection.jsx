@@ -1114,12 +1114,10 @@ export default function ProductSection({ storefrontCollection }) {
                       <ProductCard
                         priority={index < 2}
                         loadPhoto={index < 2 || !window.IntersectionObserver || nearbyPhotos.has(String(product.id || product._id))}
-                        key={
-                          product.id ||
-                          product._id
-                        }
+                        key={historyKey + ":" + (product.id || product._id)}
                         product={product}
                         matchedOffer={matchedOffers.get(product)}
+                        rememberSwatch
                       />
                     ))}
                 </div>

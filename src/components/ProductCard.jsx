@@ -41,6 +41,7 @@ import useProductReviews from "../hooks/useProductReviews.js";
 export default function ProductCard({
   product,
   matchedOffer,
+  rememberSwatch = false,
   priority = false,
   featured = false,
   photoSizes = featured ? featuredProductSizes : productGridSizes,
@@ -48,7 +49,19 @@ export default function ProductCard({
   ...legacy
 }) {
   const item = product || legacy;
-  const [cardColor, setCardColor] = useState(null);
+  const [cardColor, setCardColor] = useState(() => {
+    const saved = rememberSwatch && window.history.state?.gymdrobeCardColors?.[item.id];
+    return item.colors?.includes(saved) ? saved : null;
+  });
+  function previewColor(color) {
+    setCardColor(color);
+    if (rememberSwatch) {
+      const state = window.history.state;
+      window.history.replaceState({ ...state, gymdrobeCardColors: {
+        ...state?.gymdrobeCardColors, [item.id]: color,
+      } }, "");
+    }
+  }
   const [previewAlternate, setPreviewAlternate] = useState(false);
 
   function warmAlternate() {
@@ -265,7 +278,7 @@ export default function ProductCard({
         </p>
 
         {Array.isArray(item.colors) && item.colors.length > 0 && <div className="card-colors" role="group" aria-label={`${item.name} colours`}>
-          {item.colors.slice(0, 4).map(color => <button type="button" key={color} aria-label={`Preview ${color} ${item.name}`} aria-pressed={initialQuickColor === color} title={color} onClick={() => setCardColor(color)}>
+          {item.colors.slice(0, 4).map(color => <button type="button" key={color} aria-label={`Preview ${color} ${item.name}`} aria-pressed={initialQuickColor === color} title={color} onClick={() => previewColor(color)}>
             <span aria-hidden="true" style={{ backgroundColor: typeof CSS !== "undefined" && CSS.supports("color", color) ? color : "#b2b2a5" }} />
           </button>)}
           {item.colors.length > 4 && <Link to={path} aria-label={`View all ${item.colors.length} colours`}>+{item.colors.length - 4}</Link>}
