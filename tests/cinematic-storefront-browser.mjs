@@ -202,7 +202,10 @@ try{
   const retry=panel.getByRole('button',{name:/retry/i});
   await retry.waitFor();
   assert.equal(attempts,1);
-  await retry.click();
+  await Promise.all([
+   recovery.p.waitForResponse(response => new URL(response.url()).pathname === '/api/products/search-suggestions' && response.ok()),
+   retry.click(),
+  ]);
   await panel.locator('a[role="option"][href^="/product/"]').filter({hasText:'Gym Training T-Shirt'}).waitFor();
   assert.equal(await input.inputValue(),'black gym tee');
   assert.equal(attempts,2);
