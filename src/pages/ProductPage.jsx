@@ -178,12 +178,12 @@ function ProductDetail({
   const insightVisit = useRef(null);
   useEffect(() => {
     const id = product.id || product._id;
-    const visit = location.key + "/" + id;
+    const visit = location.pathname + "/" + id;
     if (id && insightVisit.current !== visit) {
       insightVisit.current = visit;
       shoppingAction("product_viewed",{product:id});
     }
-  },[product.id,product._id,location.key]);
+  },[product.id,product._id,location.pathname]);
   const navigate = useNavigate();
   const [
     searchParams,

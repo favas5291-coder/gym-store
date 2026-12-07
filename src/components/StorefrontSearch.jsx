@@ -323,7 +323,7 @@ export default function StorefrontSearch({
   function activate() {
     if (!open) {
       prefetchRoute("/shop");
-      shoppingAction("discovery_opened");
+      if (!value.trim()) shoppingAction("discovery_opened");
       entryScroll.current = [window.scrollX, window.scrollY];
       setInteracted(true);
       onOpen();

@@ -116,3 +116,10 @@ export function shoppingAction(name, fields = {}, variant = {}) {
       api(scope,"/shopping-insights/events","POST",body,headers).catch(()=>{});
   });
 }
+
+export function checkoutAdvertisingHeaders(accountToken) {
+  if (!advertisingConfigured || !active || (active.auth || null) !== (accountToken || null)) return {};
+  const choice = readChoices(active);
+  return !choice.pending && choice.advertising && choice.adToken && Date.parse(choice.adExpires) > Date.now()
+    ? {"X-GymDrobe-Marketing":choice.adToken} : {};
+}

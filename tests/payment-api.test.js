@@ -123,6 +123,7 @@ module.exports = {
       guestAccess: () =>
         guest,
 
+      checkoutAdvertisingHeaders: () => ({}),
       customerHeaders: (token) => ({
         ...(token
           ? {

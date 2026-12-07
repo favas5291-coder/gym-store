@@ -1,3 +1,4 @@
+import { checkoutAdvertisingHeaders } from "../utils/shoppingPrivacy.js";
 import {
   customerHeaders,
   guestAccess,
@@ -159,6 +160,8 @@ async function request(
   const creatingOrder =
     method === "POST" &&
     path === "/payments/razorpay/order";
+
+  if (creatingOrder) Object.assign(headers, checkoutAdvertisingHeaders(token));
 
   const uncertain =
     verification || creatingOrder;
