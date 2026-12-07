@@ -585,11 +585,11 @@ export default function ProductSection({ storefrontCollection }) {
   const { key: historyKey } = useLocation();
   const navigationType = useNavigationType();
   useLayoutEffect(() => {
-    if (isNativeApp() || loading || loadError) return;
+    if (isNativeApp() || loadError) return;
     // Remember the offset on the results history entry before a product link
     // changes it. That entry survives a reload on the product detail page.
     const saved = window.history.state?.gymdrobeResultsY;
-    if (navigationType === "POP" && Number.isFinite(saved)) {
+    if (!loading && navigationType === "POP" && Number.isFinite(saved)) {
       window.scrollTo({ top: saved, behavior: "instant" });
     }
     const remember = (event) => {
@@ -629,11 +629,18 @@ export default function ProductSection({ storefrontCollection }) {
   const [drawer, setDrawer] =
     useState(false);
 
+  // The collection response supplies the final order and count. On a tap from
+  // Home, recently received matching offers can already be opened.
+  const previewCollection = Boolean(loading && storefrontCollection && !catalogue.length &&
+    [...params.keys()].every(key => key === "refine"));
+  const collectionSource = useMemo(() => previewCollection
+    ? publicRoute.allKnown(true).filter(product => discoveryOffer(product, params))
+    : catalogue, [previewCollection, catalogue, publicRoute.allKnown, publicRoute.revision, params]);
   const products = useMemo(
-    () => catalogProducts(catalogue).filter(
+    () => catalogProducts(collectionSource).filter(
       product => !storefrontCollection || collectionMatchesProduct(storefrontCollection, product),
     ),
-    [catalogue, storefrontCollection],
+    [collectionSource, storefrontCollection],
   );
 
   const discoveryActive = ["need", "workout", "refine"].some(key => params.has(key));
@@ -1084,7 +1091,7 @@ export default function ProductSection({ storefrontCollection }) {
             </>
           )}
 
-          {loading && !showShopPreview && (
+          {loading && !showShopPreview && !(previewCollection && result.length) && (
             <div className="empty-state">
               <h2>Loading products...</h2>
 
@@ -1113,14 +1120,13 @@ export default function ProductSection({ storefrontCollection }) {
             </div>
           )}
 
-          {!loading &&
+          {(!loading || previewCollection) &&
             !loadError &&
             result.length > 0 && (
               <>
                 <div className="shop-results-head">
                   <span className="muted">
-                    {startIndex}–{endIndex} of{" "}
-                    {total}
+                    {loading ? "\u00a0" : `${startIndex}–${endIndex} of ${total}`}
                   </span>
                 </div>
 
@@ -1142,7 +1148,7 @@ export default function ProductSection({ storefrontCollection }) {
                     ))}
                 </div>
 
-                {pages > 1 && (
+                {!loading && pages > 1 && (
                   <nav
                     className="pagination"
                     aria-label="Product pages"

@@ -51,7 +51,18 @@ try{
    await field.click();
    assert.equal(await term.count(), 0);
    assert.equal(await page.getByRole('option', {name: 'Sold out'}).count(), 0);
-   await page.getByRole('option', {name:'Gym bags', exact:true}).click();
+   let releaseCollection;
+   const hold = new Promise(resolve => { releaseCollection = resolve; });
+   await page.route(url => url.pathname.endsWith('/products') && url.searchParams.get('category') === 'BAG',
+    async route => { await hold; await route.fallback(); });
+   try {
+    await page.getByRole('option', {name:'Gym bags', exact:true}).click();
+    const card = page.locator('.shop-results[aria-busy="true"] .gm-product-card').first();
+    await card.waitFor();
+    assert.match(await card.innerText(), /₹/);
+    assert.ok((await card.locator('a.gm-product-image').getAttribute('href')).includes(products[0].id));
+   } finally { releaseCollection(); }
+   await page.locator('.shop-results[aria-busy="false"]').waitFor();
    await page.waitForURL(url => url.pathname === '/collections/gym-bags');
    assert.equal(await page.evaluate(() => localStorage.getItem('gymdrobe-recent-searches')), null);
   } finally {await view.c.close();}
