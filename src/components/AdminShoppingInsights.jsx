@@ -21,7 +21,7 @@ export default function AdminShoppingInsights({token}) {
     <label>Reporting period <select value={period} onChange={e=>setPeriod(e.target.value)}>{[7,30,90].map(n=><option value={n} key={n}>{n} days</option>)}</select></label>
     {state.error ? <p role="alert">Couldn’t load shopping insights. <button onClick={()=>setRetry(n=>n+1)}>Retry</button></p> :
       !report ? <p role="status">Loading insights…</p> : !report.visitors ? <p>Insufficient data. No consented shopping activity in this period.</p> :
-      <><p>{report.visitors} observed visitors with shopping analytics permission.</p>
+      <><p>{report.visitors} observed visitors with shopping analytics permission. {report.grantedSubjects} current grant records.</p>
         {report.priceFilters?.length > 0 && <div><h3>Explicit price filters</h3><ul>{report.priceFilters.map(row =>
           <li key={JSON.stringify(row._id)}>₹{row._id.min} {row._id.max == null ? "and above" : "to ₹"+row._id.max} · {row.count}</li>)}</ul></div>}
         {report.accounts && <div><h3>Signed-in account exclusions and orders</h3>
@@ -37,5 +37,33 @@ export default function AdminShoppingInsights({token}) {
           ["products","Most-viewed products"],["choices","Needs, workouts and refinements"],["repeatedCategories","Categories viewed in multiple sessions"]]
           .map(([key,title])=>report[key]?.length ? <div key={key}><h3>{title}</h3><ul>{report[key].map(row=>
             <li key={row._id}>{row.label || labels[row._id] || String(row._id).replaceAll("-"," ")} · {row.count}</li>)}</ul></div> : null)}</>}
+  </section>;
+}
+
+export function AdminAdvertisingDiagnostics({token}) {
+  const [opened,setOpened] = useState(false), [state,setState] = useState({});
+  const [retry,setRetry] = useState(0);
+  useEffect(()=>{
+    if (!opened) return;
+    const controller = new AbortController();
+    const base = (import.meta.env.VITE_API_URL || "/api").replace(/\/$/,"");
+    setState({});
+    fetch(base+"/marketing/admin/diagnostics",{headers:{Authorization:"Bearer "+token},cache:"no-store",signal:controller.signal})
+      .then(async r=>{if(!r.ok) throw Error();const data=await r.json();if(!controller.signal.aborted)setState({data:data.diagnostics});})
+      .catch(()=>{if(!controller.signal.aborted)setState({error:true});});
+    return ()=>controller.abort();
+  },[opened,token,retry]);
+  const diagnostics=state.data;
+  return <section className="gd-admin-panel"><h2>Meta delivery</h2>
+    <button type="button" aria-expanded={opened} onClick={()=>setOpened(!opened)}>{opened ? "Close diagnostics" : "View diagnostics"}</button>
+    {opened && (state.error ? <p role="alert">Couldn’t load diagnostics. <button onClick={()=>setRetry(n=>n+1)}>Retry</button></p> :
+      !diagnostics ? <p role="status">Loading delivery results…</p> :
+      <><p>{diagnostics.configuration.testMode ? "Test mode" : "Live mode"} · Past seven days</p>
+        {diagnostics.eventCounts.length ? <ul>{diagnostics.eventCounts.map(row=>
+          <li key={row.eventName+row.state}>{row.eventName} · {row.state} · {row.count}</li>)}</ul> : <p>No events recorded for this dataset and mode.</p>}
+        <p>Catalogue feed · {diagnostics.catalog.rowCount} rows · {diagnostics.catalog.available ? "available" : "unavailable"}</p>
+        {diagnostics.catalog.lastError && <p>Catalogue error · {diagnostics.catalog.lastError}</p>}
+        {diagnostics.worker.lastError && <p>Worker error · {diagnostics.worker.lastError}</p>}
+      </>)}
   </section>;
 }

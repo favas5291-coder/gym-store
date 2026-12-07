@@ -5,6 +5,7 @@ export const insightsConfigured = source.VITE_SHOPPING_INSIGHTS_ENABLED === "tru
 export const advertisingConfigured = source.VITE_META_CHOICES_ENABLED === "true";
 const policy = "shopping-insights-v1";
 let active = null;
+const paused = new Map();
 
 export function privacyScope(account, auth) {
   if ((!account && auth) || (account?.role && !["user","customer"].includes(account.role))) return null;
@@ -12,17 +13,36 @@ export function privacyScope(account, auth) {
 }
 let frame, frameReady;
 function stopPixel() { frame?.remove(); frame = null; frameReady = null; }
-export function bindPrivacy(scope) { if (active?.key !== scope?.key) stopPixel(); active = scope; }
+export function bindPrivacy(scope) {
+  if (active?.key !== scope?.key) stopPixel();
+  active = scope;
+  if (scope?.auth) {
+    const guest = privacyScope(null, null);
+    const previous = readChoices(guest);
+    if (!previous.pending && (previous.analytics || previous.advertising)) {
+      // On a shared phone the next guest must make their own choice.
+      saveChoices(guest, false, false).catch(() => {});
+    }
+  }
+}
 if (advertisingConfigured && typeof window !== "undefined") {
   window.addEventListener("storage", () => { if (!active || !readChoices(active).advertising) stopPixel(); });
 }
 
 export function readChoices(scope) {
+  if (paused.has(scope.key)) return paused.get(scope.key);
   try { return JSON.parse(localStorage.getItem(scope.key)) || {}; } catch { return {}; }
 }
 function persist(scope, changes) {
   const value = { ...readChoices(scope), ...changes };
-  localStorage.setItem(scope.key, JSON.stringify(value));
+  try {
+    localStorage.setItem(scope.key, JSON.stringify(value));
+    paused.delete(scope.key);
+  } catch (error) {
+    paused.set(scope.key, { ...value, analytics:false, advertising:false, pending:true });
+    window.dispatchEvent(new Event("gymdrobe-privacy-change"));
+    throw error;
+  }
   window.dispatchEvent(new Event("gymdrobe-privacy-change"));
   return value;
 }
