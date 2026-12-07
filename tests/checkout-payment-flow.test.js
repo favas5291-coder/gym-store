@@ -723,6 +723,7 @@ async function application({
 
       trackOnce() {},
       shoppingAction() {},
+      async reportVerifiedPaymentStep() {},
       trackEvent() {},
 
       makeId: () =>

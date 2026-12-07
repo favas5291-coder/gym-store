@@ -1,4 +1,4 @@
-import { shoppingAction } from "../utils/shoppingPrivacy.js";
+import { shoppingAction, reportVerifiedPaymentStep } from "../utils/shoppingPrivacy.js";
 import FreeShippingProgress from "../components/FreeShippingProgress.jsx";
 import { ensureGuestAccess, guestAccess } from "../utils/guestCheckout.js";
 
@@ -2017,6 +2017,9 @@ function Checkout({ auth, mode }) {
         throw new Error(
           "Payment confirmation is still pending. Do not pay again; check this order.",
         );
+      }
+      if (orderIsComplete(verified.order)) {
+        reportVerifiedPaymentStep(verified.order._id || verified.order.id || verified.order.orderNumber, token).catch(() => {});
       }
     } catch (failure) {
       if (!mounted.current) {

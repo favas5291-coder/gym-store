@@ -22,6 +22,11 @@ export default function AdminShoppingInsights({token}) {
     {state.error ? <p role="alert">Couldn’t load shopping insights. <button onClick={()=>setRetry(n=>n+1)}>Retry</button></p> :
       !report ? <p role="status">Loading insights…</p> : !report.visitors ? <p>Insufficient data. No consented shopping activity in this period.</p> :
       <><p>{report.visitors} observed visitors with shopping analytics permission. {report.grantedSubjects} current grant records.</p>
+        {report.viewedPriceBands?.length > 0 && <div><h3>Price ranges of products viewed</h3>
+          <p>Based on catalogue prices at the time of each view.</p>
+          <ul>{report.viewedPriceBands.map(row => <li key={row._id}>{
+            ({"under-500":"Under ₹500","500-to-under-1000":"₹500 to under ₹1,000","1000-to-under-2500":"₹1,000 to under ₹2,500","2500-and-above":"₹2,500 and above"})[row._id]
+          } · {row.count}</li>)}</ul></div>}
         {report.priceFilters?.length > 0 && <div><h3>Explicit price filters</h3><ul>{report.priceFilters.map(row =>
           <li key={JSON.stringify(row._id)}>₹{row._id.min} {row._id.max == null ? "and above" : "to ₹"+row._id.max} · {row.count}</li>)}</ul></div>}
         {report.accounts && <div><h3>Signed-in account exclusions and orders</h3>

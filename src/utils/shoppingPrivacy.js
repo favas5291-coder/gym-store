@@ -158,6 +158,18 @@ export function checkoutAdvertisingHeaders(accountToken) {
     ? {"X-GymDrobe-Marketing":choice.adToken} : {};
 }
 
+export async function reportVerifiedPaymentStep(orderId, token) {
+  const scope = active, headers = checkoutAdvertisingHeaders(token);
+  if (!scope || !orderId || !headers["X-GymDrobe-Marketing"]) return;
+  const choice = readChoices(scope);
+  // Only called after the provider callback has been verified by GymDrobe.
+  // The API validates ownership and uses one stable event ID per order.
+  const prepared = await api(scope, "/events", "POST", {
+    eventName:"AddPaymentInfo", sourcePath:"/checkout", orderId, actionId:crypto.randomUUID(),
+  }, { ...customerHeaders(token), ...headers });
+  if (prepared.receipt) await deliverReceipt(scope, choice, prepared.receipt);
+}
+
 export async function reportOrderReceipts(orderId, token) {
   const scope = active, headers = checkoutAdvertisingHeaders(token);
   if (!scope || !orderId || !headers["X-GymDrobe-Marketing"]) return;
