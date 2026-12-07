@@ -1,3 +1,4 @@
+import { shoppingAction } from "../utils/shoppingPrivacy.js";
 import useTouchTap from "../hooks/useTouchTap.js";
 import "../styles/product-gallery-mobile.css";
 import { isNativeApp } from "../native/platform.js";
@@ -174,6 +175,15 @@ function ProductDetail({
   }, [product.id, product._id]);
 
   const location = useLocation();
+  const insightVisit = useRef(null);
+  useEffect(() => {
+    const id = product.id || product._id;
+    const visit = location.key + "/" + id;
+    if (id && insightVisit.current !== visit) {
+      insightVisit.current = visit;
+      shoppingAction("product_viewed",{product:id});
+    }
+  },[product.id,product._id,location.key]);
   const navigate = useNavigate();
   const [
     searchParams,

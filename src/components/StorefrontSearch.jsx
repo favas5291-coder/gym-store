@@ -1,3 +1,4 @@
+import { shoppingAction } from "../utils/shoppingPrivacy.js";
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, ChevronRight, Clock3, Mic, Search, Tag, X } from "lucide-react";
@@ -238,10 +239,10 @@ export default function StorefrontSearch({
     const brands = [...new Set(eligible.map(product => product.brand).filter(Boolean))].slice(0, 6);
     const choices = (rules, type, group) => rules.flatMap(rule => {
       const preview = eligible.find(rule.matches);
-      return preview ? [{ type, group, preview, label: rule.label,
+      return preview ? [{ type, group, preview, choice: rule.id, label: rule.label,
         href: "/shop?" + new URLSearchParams({ [type]: rule.id }) }] : [];
     });
-    return [...initial, ...brands.map(label => ({ type: "brand", group: "Shop brands", label,
+    return [...initial, ...brands.map(label => ({ type: "brand", group: "Shop brands", label, previewProduct: eligible.find(p => p.brand === label),
         href: "/shop?" + new URLSearchParams({ brand: label, availability: "in-stock" }) })),
       ...choices(discoveryNeeds, "need", "Shop by need"), ...choices(discoveryWorkouts, "workout", "Shop by workout")];
   }, [open, query, hintProducts, recent, categories, showSecondary]);
@@ -322,6 +323,7 @@ export default function StorefrontSearch({
   function activate() {
     if (!open) {
       prefetchRoute("/shop");
+      shoppingAction("discovery_opened");
       entryScroll.current = [window.scrollX, window.scrollY];
       setInteracted(true);
       onOpen();
@@ -371,7 +373,15 @@ export default function StorefrontSearch({
     setActive(-1);
   }
 
+  function recordSelection(option) {
+    if (option.choice) shoppingAction(option.type + "_selected", {choice:option.choice});
+    if ((option.type === "category" || option.type === "brand") && (option.preview || option.previewProduct)) {
+      const representative = option.preview || option.previewProduct;
+      shoppingAction(option.type + "_selected", {product:representative.id || representative._id});
+    }
+  }
   function navigateTo(option) {
+    recordSelection(option);
     finish();
     if (option.query) onRemember(option.query);
     navigate(option.href);
@@ -426,6 +436,7 @@ export default function StorefrontSearch({
         event.preventDefault();
         if (!query) { input.current.focus(); return; }
         finish();
+        if (query) shoppingAction("search_submitted");
         onSubmit(query);
       }}>
         <button type="button" ref={trigger} className="gn-icon-button gs-focus" aria-label="Focus search"
@@ -475,6 +486,7 @@ export default function StorefrontSearch({
               onPointerMove={event => { if (event.pointerType === "mouse") setActive(i); }}
               onClick={event => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                recordSelection(option);
                 finish();
                 if (option.query) onRemember(option.query);
               }}>

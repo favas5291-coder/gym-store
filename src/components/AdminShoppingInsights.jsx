@@ -1,0 +1,30 @@
+import { useState, useEffect } from "react";
+const labels = {discovery_opened:"Opened discovery",category_selected:"Selected a category",brand_selected:"Selected a brand",
+  need_selected:"Selected a need",workout_selected:"Selected a workout",refinement_applied:"Applied a refinement",
+  refinement_removed:"Removed a refinement",search_submitted:"Submitted a search",product_viewed:"Viewed a product",
+  wishlist_added:"Added to wishlist",cart_added:"Added to bag",checkout_started:"Started checkout"};
+export default function AdminShoppingInsights({token}) {
+  const [period,setPeriod] = useState("30"), [state,setState] = useState({}), [retry,setRetry] = useState(0);
+  useEffect(()=>{
+    const controller = new AbortController();
+    setState({});
+    const base = (import.meta.env.VITE_API_URL || "/api").replace(/\/$/,"");
+    fetch(base+"/marketing/admin/shopping-insights?days="+period,{headers:{Authorization:"Bearer "+token},
+      cache:"no-store",signal:controller.signal}).then(async response=>{
+      if (!response.ok) throw Error();
+      const data = await response.json(); if (!controller.signal.aborted) setState({report:data.result});
+    }).catch(()=>{if (!controller.signal.aborted) setState({error:true});});
+    return ()=>controller.abort();
+  },[token,period,retry]);
+  const report = state.report;
+  return <section className="gd-admin-panel"><h2>Shopping interests</h2>
+    <label>Reporting period <select value={period} onChange={e=>setPeriod(e.target.value)}>{[7,30,90].map(n=><option value={n} key={n}>{n} days</option>)}</select></label>
+    {state.error ? <p role="alert">Couldn’t load shopping insights. <button onClick={()=>setRetry(n=>n+1)}>Retry</button></p> :
+      !report ? <p role="status">Loading insights…</p> : !report.visitors ? <p>Insufficient data. No consented shopping activity in this period.</p> :
+      <><p>{report.visitors} observed visitors with shopping analytics permission.</p>
+        {[["events","Shopping actions"],["funnel","Visitors at each shopping step"],["categories","Most-viewed categories"],
+          ["products","Most-viewed products"],["choices","Needs, workouts and refinements"],["repeatedCategories","Categories viewed in multiple sessions"]]
+          .map(([key,title])=>report[key]?.length ? <div key={key}><h3>{title}</h3><ul>{report[key].map(row=>
+            <li key={row._id}>{row.label || labels[row._id] || String(row._id).replaceAll("-"," ")} · {row.count}</li>)}</ul></div> : null)}</>}
+  </section>;
+}

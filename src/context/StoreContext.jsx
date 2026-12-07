@@ -1,3 +1,4 @@
+import { shoppingAction } from "../utils/shoppingPrivacy.js";
 import {
   createContext,
   useCallback,
@@ -822,7 +823,7 @@ function ScopedStoreProvider({
       { ...item, quantity: Number(quantity) },
     ]);
 
-    if (saved) notify("Added to your bag.");
+    if (saved) { shoppingAction("cart_added", {product:item.id}, {quantity:Number(quantity),size:item.selectedSize,color:item.selectedColor}); notify("Added to your bag."); }
 
     return true;
   }
@@ -1120,6 +1121,7 @@ function ScopedStoreProvider({
     memory.wishlist = next;
     memory.wishlistMemory = !saved;
     setWishlistState(next);
+    if (saved && !exists) shoppingAction("wishlist_added", {product:canonical.id || canonical._id});
 
     notify(
       saved

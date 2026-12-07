@@ -1,3 +1,4 @@
+import { shoppingAction } from "../utils/shoppingPrivacy.js";
 import {
   useEffect,
   useLayoutEffect,
@@ -753,6 +754,10 @@ export default function ProductSection({ storefrontCollection }) {
     }
 
     setParams(next);
+    if (Object.hasOwn(values,"refine") && values.refine !== params.get("refine")) {
+      const choice = values.refine || params.get("refine");
+      if (choice) shoppingAction(values.refine ? "refinement_applied" : "refinement_removed", {choice});
+    }
 
     if (values.page) {
       document

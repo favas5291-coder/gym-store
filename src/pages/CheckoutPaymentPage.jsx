@@ -1,3 +1,4 @@
+import { shoppingAction } from "../utils/shoppingPrivacy.js";
 import FreeShippingProgress from "../components/FreeShippingProgress.jsx";
 import { ensureGuestAccess, guestAccess } from "../utils/guestCheckout.js";
 
@@ -573,6 +574,7 @@ function Checkout({ auth, mode }) {
   ] = useState(0);
 
   const quoteSubmit = useRef(null);
+  const reportedCheckout = useRef(false);
   const statusRequest = useRef(null);
 
   const [errors, setErrors] =
@@ -990,6 +992,10 @@ function Checkout({ auth, mode }) {
   }, [user, token]);
 
   useEffect(() => {
+    if (review.canCheckout && pricing && !reportedCheckout.current) {
+      reportedCheckout.current = true;
+      shoppingAction("checkout_started");
+    }
     function track() {
       if (
         !review.canCheckout ||
