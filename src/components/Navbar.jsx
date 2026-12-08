@@ -288,7 +288,7 @@ function NavigationSearch({ storefront, webSearch, onSubmit, onClear, ...props }
   }, [location.key, location.search, webSearch]);
 
   const SearchBox = webSearch ? StorefrontSearch : LegacySearchBox;
-  return <SearchBox {...props} value={value} onChange={setValue} routeKey={location.key}
+  return <SearchBox {...props} value={value} onChange={setValue} routeKey={location.key} home={location.pathname === "/"}
     onSubmit={next => {
       const clean = String(next ?? "").trim().slice(0, 120);
       setValue(clean);

@@ -23,6 +23,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - run: npm install --no-save --package-lock=false playwright@1.62.1
       - name: Build against the frozen catalogue
         env:
           VITE_API_URL: http://127.0.0.1:4268/api

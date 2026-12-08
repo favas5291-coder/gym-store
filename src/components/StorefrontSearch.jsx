@@ -145,7 +145,7 @@ function VoiceSearch({ onText }) {
 
 export default function StorefrontSearch({
   value, onChange, onSubmit, onRemember, recent, onClearHistory, onRemoveRecent,
-  onOpen, onDismiss, routeKey, placeholder,
+  onOpen, onDismiss, routeKey, placeholder, home,
 }) {
   const { products, homeProducts, ensureProducts, loaded, fullCatalogError, fullCatalogLoading, refreshProducts } = useCatalog();
   const navigate = useNavigate();
@@ -235,15 +235,15 @@ export default function StorefrontSearch({
   // Hidden lazy images stay deferred. Only the first actionable photo is eager.
   const [prepared, setPrepared] = useState(false);
   useEffect(() => {
-    if (prepared || !categories.length) return;
+    if (!home || prepared || !categories.length) return;
     if ("requestIdleCallback" in window) {
       const id = window.requestIdleCallback(() => setPrepared(true), { timeout: 500 });
       return () => window.cancelIdleCallback(id);
     }
     const id = setTimeout(() => setPrepared(true), 100);
     return () => clearTimeout(id);
-  }, [prepared, categories.length]);
-  const showPanel = open || (prepared && !query);
+  }, [home, prepared, categories.length]);
+  const showPanel = open || (home && prepared && !query);
   const discovery = useMemo(() => {
     if (!showPanel || query) return [];
     const initial = categories;
