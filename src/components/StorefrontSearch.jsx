@@ -223,28 +223,18 @@ export default function StorefrontSearch({
   const showHint = !open && !value && categories.length > 0;
   const waiting = hasQuery && !loaded && ((!current && !(prefixResult && query.toLowerCase() === prefix)) || (current?.legacy && fullCatalogLoading));
   const unavailable = (current?.failed || (current?.legacy && fullCatalogError)) && !waiting;
-  const [showSecondary, setShowSecondary] = useState(false);
-  useEffect(() => {
-    if (!open || query) { setShowSecondary(false); return; }
-    let next;
-    const first = requestAnimationFrame(() => {
-      next = requestAnimationFrame(() => setShowSecondary(true));
-    });
-    return () => { cancelAnimationFrame(first); cancelAnimationFrame(next); };
-  }, [open, Boolean(query)]);
   const [brandRows, setBrandRows] = useState(null);
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
     getBrandLogos({signal:controller.signal}).then(rows => {
-      if (!controller.signal.aborted) setBrandRows(rows);
+      if (!controller.signal.aborted) setBrandRows([...rows].sort((a,b) => Number(Boolean(b.logoPath)) - Number(Boolean(a.logoPath))));
     }).catch(() => {});
     return () => controller.abort();
   }, [open]);
   const discovery = useMemo(() => {
     if (!open || query) return [];
     const initial = categories;
-    if (!showSecondary) return initial;
     const eligible = hintProducts.filter(product => {
       const offer = product.isActive !== false && matchingOffer(product);
       return offer?.available && offer.price > 0;
@@ -259,7 +249,7 @@ export default function StorefrontSearch({
         logo: logoPath && brandLogoUrl(logoPath), href: brandFilterPath(name) + "&availability=in-stock" })),
       ...choices(discoveryNeeds, "need", "Shop by need"),
       ...recent.map(label => ({ type: "recent", group: "Recent searches", label, query: label, href: searchPath(label) }))];
-  }, [open, query, hintProducts, recent, categories, showSecondary, brandRows]);
+  }, [open, query, hintProducts, recent, categories, brandRows]);
   const entries = query ? suggestions(query, result) : discovery;
   if (query && !waiting && !unavailable) {
     if (!entries.length) {
@@ -314,6 +304,31 @@ export default function StorefrontSearch({
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure);
       document.documentElement.classList.remove("gs-searching");
+    };
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const mobile = window.matchMedia("(max-width: 1023px)");
+    const hidden = new Set();
+    function update() {
+      for (const element of hidden) element.inert = false;
+      hidden.clear();
+      if (!mobile.matches) return;
+      for (let current = root.current; current && current.id !== "app"; current = current.parentElement) {
+        for (const sibling of current.parentElement?.children || []) {
+          if (sibling !== current && !sibling.inert) {
+            sibling.inert = true;
+            hidden.add(sibling);
+          }
+        }
+      }
+    }
+    update();
+    mobile.addEventListener("change", update);
+    return () => {
+      mobile.removeEventListener("change", update);
+      for (const element of hidden) element.inert = false;
     };
   }, [open]);
 
@@ -453,7 +468,7 @@ export default function StorefrontSearch({
         finish();
         onSubmit(query);
       }}>
-        <button type="button" ref={trigger} className="gn-icon-button gs-focus" aria-label="Focus search"
+        <button type="button" ref={trigger} tabIndex={open ? -1 : 0} className="gn-icon-button gs-focus" aria-label="Focus search"
           onClick={() => { input.current.focus({ preventScroll: true }); activate(); }}>
           <Search size={20} strokeWidth={1.7} aria-hidden="true" />
         </button>

@@ -1,4 +1,3 @@
-import AdminBrandLogos from "../components/AdminBrandLogos";
 import ProductSourceSuggestions from "../components/ProductSourceSuggestions.jsx";
 import ProductColorImagesEditor from "../components/ProductColorImagesEditor.jsx";
 
@@ -2321,7 +2320,7 @@ function AdminProductsWorkspace({ token }) {
           </button>
         </div>
       </header>
-      <AdminBrandLogos token={token} />
+      <Link className="button secondary" to="/admin/brands">Brands</Link>
 
       {sessionExpired && (
         <div

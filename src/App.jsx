@@ -142,6 +142,7 @@ const FitnessKitsPage = lazy(
   () => import("./pages/FitnessKitsPage.jsx"),
 );
 
+const AdminBrandsPage = lazy(() => import("./components/AdminBrandLogos.jsx"));
 const AdminDashboardPage = lazy(
   () => import("./pages/AdminDashboardPage.jsx"),
 );
@@ -773,6 +774,7 @@ function Layout() {
               ))}
 
               {[
+                ["/admin/brands", AdminBrandsPage],
                 ...(supplierPortalEnabled ? [["/admin/supplier-onboarding", AdminSupplierOnboardingPage]] : []),
                 ...(marketplaceEnabled ? [["/admin/marketplace/*", MarketplaceAdminPage]] : []),
                 [

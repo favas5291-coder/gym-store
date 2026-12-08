@@ -700,9 +700,17 @@ export async function deleteProduct(
   return archiveProduct(token, id, options);
 }
 
-export async function getBrandLogos(options = {}) {
-  const data = await request("/brands", { timeoutMs: 8000, ...options });
-  return Array.isArray(data.brands) ? data.brands : [];
+let pendingBrandList;
+export async function getBrandLogos({ signal } = {}) {
+  if (!pendingBrandList) {
+    pendingBrandList = request("/brands", { timeoutMs: 8000 }).then(data => {
+      if (!Array.isArray(data.brands)) throw apiError("Brand list unavailable.");
+      return data.brands;
+    }).finally(() => { pendingBrandList = undefined; });
+  }
+  const rows = await pendingBrandList;
+  if (signal?.aborted) throw abortError();
+  return rows;
 }
 
 export function brandLogoUrl(path) {

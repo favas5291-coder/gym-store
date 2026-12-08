@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { brandLogoUrl, changeBrandLogo, getAdminBrands } from "../services/productApi";
+import { Link } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import "./AdminBrandLogos.css";
 import BrandPill from "./BrandPill";
 
 function Editor({ brand, token, onSaved, onClose }) {
@@ -39,29 +42,30 @@ function Editor({ brand, token, onSaved, onClose }) {
     <div>Storefront preview</div><BrandPill name={brand.name} logo={preview} />
     <label>Upload logo instead<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => upload(e.target.files[0])}/></label>
     {preview && <button type="button" onClick={() => {setArtwork(null);setRemove(true);}}>Remove logo</button>}
+    <small>Save only artwork GymDrobe has permission to display.</small>
     <div className="gd-brand-actions"><button type="button" onClick={() => run(async () => {
       await changeBrandLogo(encodeURIComponent(brand.key)+"/save",token,{ website, artwork, remove, revision:brand.revision }); onSaved();
     })}>Save brand</button><button type="button" onClick={onClose}>Cancel</button></div>
     <p role="status">{busy ? "Working…" : message}</p>
   </fieldset>;
 }
-export default function AdminBrandLogos({token}) {
-  const [open,setOpen] = useState(false), [rows,setRows] = useState([]), [query,setQuery] = useState(""), [missing,setMissing] = useState(false);
+export default function AdminBrandLogos() {
+  const {token} = useAuth();
+  const [rows,setRows] = useState([]), [query,setQuery] = useState(""), [missing,setMissing] = useState(false);
   const [brand,setBrand] = useState(null), [version,setVersion] = useState(0), [message,setMessage] = useState("");
   useEffect(() => {
-    if (!open) return;
     const controller = new AbortController();
     getAdminBrands(token,controller.signal).then(data => {if (!controller.signal.aborted) setRows(data);})
       .catch(err => {if (!controller.signal.aborted) setMessage(err.message);});
     return () => controller.abort();
-  },[open,token,version]);
-  return <section className="gd-brand-admin"><button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Brands</button>
-    {open && (brand ? <Editor brand={brand} token={token} onClose={() => setBrand(null)} onSaved={() => {setBrand(null);setVersion(v=>v+1);setMessage("Brand saved.");}}/> : <>
+  },[token,version]);
+  return <section className="page gd-brand-admin"><Link to="/admin">Admin overview</Link><h1>Brands</h1>
+    {brand ? <Editor brand={brand} token={token} onClose={() => setBrand(null)} onSaved={() => {setRows([]);setBrand(null);setVersion(v=>v+1);setMessage("Brand saved.");}}/> : <>
       <label>Search brands<input type="search" value={query} onChange={e=>setQuery(e.target.value)}/></label>
       <label><input type="checkbox" checked={missing} onChange={e=>setMissing(e.target.checked)}/> Missing logos</label>
       <p role="status">{message}</p>
       {rows.filter(r=>r.name.toLowerCase().includes(query.toLowerCase()) && (!missing || !r.logoPath)).map(row=>
         <button type="button" key={row.key} onClick={()=>setBrand(row)}><BrandPill name={row.name} logo={row.logoPath && brandLogoUrl(row.logoPath)}/>
           <span>{row.name} · {row.count} published · {row.logoPath ? "Approved" : "Missing logo"}{row.ambiguous && " · Review spelling"}<small>{row.website}</small></span></button>)}
-    </>)}</section>;
+    </>}</section>;
 }
