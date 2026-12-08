@@ -171,6 +171,14 @@ try{
    const rect=document.querySelector('.gn-results')?.getBoundingClientRect();
    return rect && rect.bottom<=visualViewport.offsetTop+visualViewport.height+1 && rect.height>=44;
   });
+  const searchDialog=page.getByRole('dialog',{name:'Search GymDrobe'});
+  await searchDialog.waitFor();
+  const back=searchDialog.getByRole('button',{name:'Back',exact:true});
+  await back.focus();
+  await page.keyboard.press('Shift+Tab');
+  assert.ok(await searchDialog.evaluate(element=>element.contains(document.activeElement)));
+  await page.keyboard.press('Tab');
+  assert.ok(await back.evaluate(element=>element===document.activeElement));
   const first=await panel.getByRole('option').first().boundingBox();
   assert.ok(first.y+first.height<=341,JSON.stringify(first));
   await page.getByRole('button',{name:'Remove shoes',exact:true}).click();

@@ -184,6 +184,7 @@ export default function StorefrontSearch({
   const listId = useId();
   const previousRoute = useRef(routeKey);
   const [open, setOpen] = useState(false);
+  const [compact, setCompact] = useState(() => window.matchMedia("(max-width: 1023px)").matches);
   const [active, setActive] = useState(-1);
   const query = value.trim();
   const hintProducts = products.length ? products : homeProducts;
@@ -254,7 +255,7 @@ export default function StorefrontSearch({
     if (!open) return;
     let second;
     const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => { setFirstPaint(true); prefetchRoute("/shop"); });
+      second = requestAnimationFrame(() => { setFirstPaint(true); });
     });
     return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); setFirstPaint(false); };
   }, [open]);
@@ -267,19 +268,9 @@ export default function StorefrontSearch({
     }).catch(() => {});
     return () => controller.abort();
   }, [open, firstPaint]);
-  // Prepare the small, already-loaded catalogue panel while Home is idle.
-  // Hidden lazy images stay deferred. Only the first actionable photo is eager.
-  const [prepared, setPrepared] = useState(false);
-  useEffect(() => {
-    if (!home || prepared || !categories.length) return;
-    if ("requestIdleCallback" in window) {
-      const id = window.requestIdleCallback(() => setPrepared(true), { timeout: 500 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const id = setTimeout(() => setPrepared(true), 100);
-    return () => clearTimeout(id);
-  }, [home, prepared, categories.length]);
-  const showPanel = open || (home && prepared && !query);
+  // Prepare the first small photograph as soon as Home has its eight cards.
+  // Other thumbnails remain lazy inside the hidden panel until Search opens.
+  const showPanel = open || (home && categories.length > 0 && !query);
   const discovery = useMemo(() => {
     if (!showPanel || query) return [];
     const initial = categories;
@@ -338,7 +329,9 @@ export default function StorefrontSearch({
       root.current.style.setProperty("--gs-height", (viewport?.height ?? window.innerHeight) + "px");
       root.current.style.setProperty("--gs-top", (viewport?.offsetTop || 0) + "px");
       const bottom = viewport ? viewport.height + viewport.offsetTop : window.innerHeight;
-      if (window.matchMedia("(min-width: 1024px)").matches) {
+      const small = window.matchMedia("(max-width: 1023px)").matches;
+      setCompact(small);
+      if (!small) {
         root.current.style.setProperty("--gs-space", Math.max(0, bottom - root.current.getBoundingClientRect().bottom) + "px");
       }
     };
@@ -363,31 +356,6 @@ export default function StorefrontSearch({
     };
   }, [open]);
 
-  useLayoutEffect(() => {
-    if (!open) return;
-    const mobile = window.matchMedia("(max-width: 1023px)");
-    const hidden = new Set();
-    function update() {
-      for (const element of hidden) element.inert = false;
-      hidden.clear();
-      if (!mobile.matches) return;
-      for (let current = root.current; current && current.id !== "app"; current = current.parentElement) {
-        for (const sibling of current.parentElement?.children || []) {
-          if (sibling !== current && !sibling.inert) {
-            sibling.inert = true;
-            hidden.add(sibling);
-          }
-        }
-      }
-    }
-    update();
-    mobile.addEventListener("change", update);
-    return () => {
-      mobile.removeEventListener("change", update);
-      for (const element of hidden) element.inert = false;
-    };
-  }, [open]);
-
   useEffect(() => {
     if (previousRoute.current !== routeKey) {
       previousRoute.current = routeKey;
@@ -409,6 +377,7 @@ export default function StorefrontSearch({
 
   function activate() {
     if (!open) {
+      prefetchRoute("/shop");
       entryScroll.current = [window.scrollX, window.scrollY];
       setInteracted(true);
       onOpen();
@@ -501,11 +470,22 @@ export default function StorefrontSearch({
     groups.get(key).push({ option, i });
   });
   const noMatches = query && !waiting && !unavailable && result && !result.matches.length;
-  return <div ref={root} className={"gn-search gs-search" + (open ? " gn-search-open" : "")}
+  const modal = open && compact;
+  return <div ref={root} role={modal ? "dialog" : undefined} aria-modal={modal || undefined}
+    aria-label={modal ? "Search GymDrobe" : undefined} className={"gn-search gs-search" + (open ? " gn-search-open" : "")}
     onBlur={event => {
       if (event.relatedTarget && !root.current.contains(event.relatedTarget)) setOpen(false);
     }}
     onKeyDown={event => {
+      if (modal && event.key === "Tab" && !event.target.closest("dialog")) {
+        const controls = [...root.current.querySelectorAll("button, input, a[href]")].filter(element =>
+          element.tabIndex >= 0 && !element.disabled && element.getClientRects().length);
+        const first = controls[0], last = controls.at(-1);
+        if ((event.shiftKey && event.target === first) || (!event.shiftKey && event.target === last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first)?.focus();
+        }
+      }
       if (open && event.key === "Escape" && !event.target.closest("dialog")) {
         event.preventDefault();
         event.stopPropagation();
@@ -566,7 +546,7 @@ export default function StorefrontSearch({
                 finish();
                 if (option.query) onRemember(option.query);
               }}>
-              {option.type === "brand" && !query ? <BrandPill name={option.label} logo={option.logo}/> : option.photo && !query ? <span className="gs-discovery-photo"><img src={option.photo} alt="" width="130" height="162" loading="lazy" /></span> : option.thumbnail && !query ? <span className="gs-discovery-photo"><img {...option.thumbnail} width="76" height="76" alt="" decoding="async" loading={i === 0 ? "eager" : "lazy"} fetchPriority={i === 0 ? "high" : "auto"} /></span> : option.product ? <span className="gs-thumbnail">
+              {option.type === "brand" && !query ? <BrandPill name={option.label} logo={option.logo}/> : option.photo && !query ? <span className="gs-discovery-photo"><img src={option.photo} alt="" width="130" height="162" loading="lazy" fetchPriority="low" /></span> : option.thumbnail && !query ? <span className="gs-discovery-photo"><img {...option.thumbnail} width="76" height="76" alt="" decoding="async" loading={i === 0 ? "eager" : "lazy"} fetchPriority={i === 0 ? "high" : "auto"} /></span> : option.product ? <span className="gs-thumbnail">
                 <ProductImage product={option.color ? { ...option.product, selectedColor: option.color } : option.product} decorative eager sizes="48px" />
               </span> : option.type === "recent" ? <Clock3 size={17} /> :
                 option.type === "category" || option.type === "brand" ? <Tag size={17} /> : <Search size={17} />}
