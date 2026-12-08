@@ -2320,6 +2320,7 @@ function AdminProductsWorkspace({ token }) {
           </button>
         </div>
       </header>
+      <Link className="button secondary" to="/admin/brands">Brands</Link>
 
       {sessionExpired && (
         <div

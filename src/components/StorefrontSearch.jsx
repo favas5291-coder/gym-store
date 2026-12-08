@@ -1,15 +1,22 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, ChevronRight, Clock3, Mic, Search, Tag, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronRight, Clock3, Mic, Search, Tag, X } from "lucide-react";
 import { useCatalog } from "../context/CatalogContext.jsx";
 import { productDepartment, normalizeCatalogText } from "../utils/catalog.js";
 import { indexForCatalogue, matchingOffer, searchCatalogue } from "../utils/smartSearch.js";
 import PhotoSearchButton from "./PhotoSearchButton.jsx";
-import { discoveryNeeds, discoveryWorkouts } from "../utils/discovery.js";
-import { getSearchSuggestions } from "../services/productApi.js";
+import BrandPill from "./BrandPill.jsx";
+import { brandKey, brandFilterPath } from "../utils/brandIdentity.js";
+import previews from "../utils/cataloguePhotoPreviews.json" with { type: "json" };
+import { productImageSources } from "../utils/productImages.js";
+import { discoveryNeeds } from "../utils/discovery.js";
+import { brandLogoUrl, getBrandLogos, getSearchSuggestions } from "../services/productApi.js";
 import { prefetchRoute } from "../utils/routePrefetch.js";
 import { categoryPath, ProductImage } from "./StorefrontShared.jsx";
 import "./StorefrontSearch.css";
+
+const needPhotos = { "starting-gym": "/editorial/training-top-250.webp", "carry-gear": "/editorial/starter-bag-250.webp", "stay-hydrated": "/editorial/shaker-360.webp" };
 
 const searchPath = query => "/shop?" + new URLSearchParams({ search: query });
 
@@ -20,6 +27,31 @@ function categoryLabel(value) {
 }
 
 const hintLabels = new Map([["bag", "Gym bags"], ["compression t-shirt", "Compression T-shirts"]]);
+
+function categoryPhoto(product, category) {
+  const sources = productImageSources(product);
+  for (const source of sources) {
+    const preview = previews[source];
+    if (!preview) continue;
+    const [name, , , widths, extension = "webp"] = preview;
+    const path = width => "/media/catalogue/" + name + "-" + width + "." + extension;
+    return { src: path(widths[0]), srcSet: widths.map(w => path(w) + " " + w + "w").join(", "), sizes:"76px" };
+  }
+  const cover = {
+    bag: "/editorial/starter-bag-250.webp",
+    sneakers: "/media/catalogue/dropset-black-192.webp",
+    "shaker bottles": "/editorial/shaker-180.webp",
+    tumbler: "/editorial/shaker-180.webp",
+  }[category.toLowerCase()];
+  const mediaOrigin = new URL(brandLogoUrl("/"), window.location.origin).origin;
+  const local = sources.find(source => {
+    try {
+      const url = new URL(source, window.location.origin);
+      return url.origin === window.location.origin || (url.origin === mediaOrigin && url.pathname.startsWith("/api/"));
+    } catch { return false; }
+  });
+  return cover || local ? { src: cover || local } : null;
+}
 
 function categorySuggestions(products) {
   const groups = new Map();
@@ -37,7 +69,7 @@ function categorySuggestions(products) {
   const firstByDepartment = ["workout", "accessories", "shoes", "hydration", "supplements"]
     .map(department => ranked.find(entry => entry.department === department)).filter(Boolean);
   return [...new Set([...firstByDepartment, ...ranked])].slice(0, 5).map(({ key, preview }) => ({
-    type: "category", group: "Shop categories", preview,
+    type: "category", group: "Shop by category", thumbnail: categoryPhoto(preview, key),
     label: hintLabels.get(key.toLowerCase()) || categoryLabel(key),
     href: categoryPath(key),
   }));
@@ -140,7 +172,7 @@ function VoiceSearch({ onText }) {
 
 export default function StorefrontSearch({
   value, onChange, onSubmit, onRemember, recent, onClearHistory, onRemoveRecent,
-  onOpen, onDismiss, routeKey, placeholder,
+  onOpen, onDismiss, routeKey, placeholder, home,
 }) {
   const { products, homeProducts, ensureProducts, loaded, fullCatalogError, fullCatalogLoading, refreshProducts } = useCatalog();
   const navigate = useNavigate();
@@ -152,8 +184,8 @@ export default function StorefrontSearch({
   const listId = useId();
   const previousRoute = useRef(routeKey);
   const [open, setOpen] = useState(false);
+  const [compact, setCompact] = useState(() => window.matchMedia("(max-width: 1023px)").matches);
   const [active, setActive] = useState(-1);
-  const [space, setSpace] = useState(null);
   const query = value.trim();
   const hintProducts = products.length ? products : homeProducts;
   const hasQuery = open && Boolean(query);
@@ -218,33 +250,45 @@ export default function StorefrontSearch({
   const showHint = !open && !value && categories.length > 0;
   const waiting = hasQuery && !loaded && ((!current && !(prefixResult && query.toLowerCase() === prefix)) || (current?.legacy && fullCatalogLoading));
   const unavailable = (current?.failed || (current?.legacy && fullCatalogError)) && !waiting;
-  const [showSecondary, setShowSecondary] = useState(false);
+  const [firstPaint, setFirstPaint] = useState(false);
   useEffect(() => {
-    if (!open || query) { setShowSecondary(false); return; }
-    let next;
+    if (!open) return;
+    let second;
     const first = requestAnimationFrame(() => {
-      next = requestAnimationFrame(() => setShowSecondary(true));
+      second = requestAnimationFrame(() => { setFirstPaint(true); });
     });
-    return () => { cancelAnimationFrame(first); cancelAnimationFrame(next); };
-  }, [open, Boolean(query)]);
+    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); setFirstPaint(false); };
+  }, [open]);
+  const [brandRows, setBrandRows] = useState(null);
+  useEffect(() => {
+    if (!open || !firstPaint) return;
+    const controller = new AbortController();
+    getBrandLogos({signal:controller.signal}).then(rows => {
+      if (!controller.signal.aborted) setBrandRows([...rows].sort((a,b) => Number(Boolean(b.logoPath)) - Number(Boolean(a.logoPath))));
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [open, firstPaint]);
+  // Prepare the first small photograph as soon as Home has its eight cards.
+  // Other thumbnails remain lazy inside the hidden panel until Search opens.
+  const showPanel = open || (home && categories.length > 0 && !query);
   const discovery = useMemo(() => {
-    if (!open || query) return [];
-    const initial = [...recent.map(label => ({ type: "recent", group: "Recent searches", label, query: label, href: searchPath(label) })), ...categories];
-    if (!showSecondary) return initial;
+    if (!showPanel || query) return [];
+    const initial = categories;
     const eligible = hintProducts.filter(product => {
       const offer = product.isActive !== false && matchingOffer(product);
       return offer?.available && offer.price > 0;
     });
-    const brands = [...new Set(eligible.map(product => product.brand).filter(Boolean))].slice(0, 6);
+    const brands = brandRows || [...new Set(eligible.map(product => product.brand).filter(Boolean))].map(name => ({ name, key: brandKey(name) }));
     const choices = (rules, type, group) => rules.flatMap(rule => {
       const preview = eligible.find(rule.matches);
-      return preview ? [{ type, group, preview, label: rule.label,
+      return preview ? [{ type, group, preview, photo: needPhotos[rule.id], label: rule.label,
         href: "/shop?" + new URLSearchParams({ [type]: rule.id }) }] : [];
     });
-    return [...initial, ...brands.map(label => ({ type: "brand", group: "Shop brands", label,
-        href: "/shop?" + new URLSearchParams({ brand: label, availability: "in-stock" }) })),
-      ...choices(discoveryNeeds, "need", "Shop by need"), ...choices(discoveryWorkouts, "workout", "Shop by workout")];
-  }, [open, query, hintProducts, recent, categories, showSecondary]);
+    return [...initial, ...brands.map(({name,logoPath}) => ({ type: "brand", group: "Shop by brand", label: name,
+        logo: logoPath && brandLogoUrl(logoPath), href: brandFilterPath(name) + "&availability=in-stock" })),
+      ...(firstPaint ? choices(discoveryNeeds, "need", "Shop by need") : []),
+      ...recent.map(label => ({ type: "recent", group: "Recent searches", label, query: label, href: searchPath(label) }))];
+  }, [showPanel, query, hintProducts, recent, categories, brandRows, firstPaint]);
   const entries = query ? suggestions(query, result) : discovery;
   if (query && !waiting && !unavailable) {
     if (!entries.length) {
@@ -282,20 +326,32 @@ export default function StorefrontSearch({
     if (!open) return;
     const viewport = window.visualViewport;
     const measure = () => {
+      root.current.style.setProperty("--gs-height", (viewport?.height ?? window.innerHeight) + "px");
+      root.current.style.setProperty("--gs-top", (viewport?.offsetTop || 0) + "px");
       const bottom = viewport ? viewport.height + viewport.offsetTop : window.innerHeight;
-      setSpace(Math.max(0, Math.floor(bottom - root.current.getBoundingClientRect().bottom)));
+      const small = window.matchMedia("(max-width: 1023px)").matches;
+      setCompact(small);
+      if (!small) {
+        root.current.style.setProperty("--gs-space", Math.max(0, bottom - root.current.getBoundingClientRect().bottom) + "px");
+      }
+    };
+    let frame;
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
     };
     measure();
-    viewport?.addEventListener("resize", measure);
-    viewport?.addEventListener("scroll", measure);
-    window.addEventListener("resize", measure);
-    window.addEventListener("scroll", measure, { passive: true });
+    viewport?.addEventListener("resize", schedule);
+    viewport?.addEventListener("scroll", schedule);
+    window.addEventListener("resize", schedule);
+    window.addEventListener("scroll", schedule, { passive: true });
     document.documentElement.classList.add("gs-searching");
     return () => {
-      viewport?.removeEventListener("resize", measure);
-      viewport?.removeEventListener("scroll", measure);
-      window.removeEventListener("resize", measure);
-      window.removeEventListener("scroll", measure);
+      cancelAnimationFrame(frame);
+      viewport?.removeEventListener("resize", schedule);
+      viewport?.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule);
       document.documentElement.classList.remove("gs-searching");
     };
   }, [open]);
@@ -331,7 +387,7 @@ export default function StorefrontSearch({
   }
 
   function dismiss() {
-    setOpen(false);
+    flushSync(() => setOpen(false));
     setActive(-1);
     input.current.blur();
     trigger.current.focus({ preventScroll: true });
@@ -397,6 +453,7 @@ export default function StorefrontSearch({
       setActive(next);
       const row = document.getElementById(listId + "-" + next);
       if (row && list.current) {
+        row.scrollIntoView({ block:"nearest", inline:"nearest", behavior:"instant" });
         const rect = row.getBoundingClientRect();
         const bounds = list.current.getBoundingClientRect();
         if (rect.top < bounds.top) list.current.scrollTop += rect.top - bounds.top;
@@ -405,13 +462,30 @@ export default function StorefrontSearch({
     }
   }
 
-  const caption = query ? "Search suggestions" : recent.length ? "Recent searches" : "Shop by category";
+  const caption = query ? "Search suggestions" : "Search discovery";
+  const groups = new Map();
+  entries.forEach((option, i) => {
+    const key = query ? "suggestions" : option.group;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({ option, i });
+  });
   const noMatches = query && !waiting && !unavailable && result && !result.matches.length;
-  return <div ref={root} className={"gn-search gs-search" + (open ? " gn-search-open" : "")}
+  const modal = open && compact;
+  return <div ref={root} role={modal ? "dialog" : undefined} aria-modal={modal || undefined}
+    aria-label={modal ? "Search GymDrobe" : undefined} className={"gn-search gs-search" + (open ? " gn-search-open" : "")}
     onBlur={event => {
       if (event.relatedTarget && !root.current.contains(event.relatedTarget)) setOpen(false);
     }}
     onKeyDown={event => {
+      if (modal && event.key === "Tab" && !event.target.closest("dialog")) {
+        const controls = [...root.current.querySelectorAll("button, input, a[href]")].filter(element =>
+          element.tabIndex >= 0 && !element.disabled && element.getClientRects().length);
+        const first = controls[0], last = controls.at(-1);
+        if ((event.shiftKey && event.target === first) || (!event.shiftKey && event.target === last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first)?.focus();
+        }
+      }
       if (open && event.key === "Escape" && !event.target.closest("dialog")) {
         event.preventDefault();
         event.stopPropagation();
@@ -419,6 +493,7 @@ export default function StorefrontSearch({
       }
     }}>
     <div className="gs-input-row">
+      {open && <button type="button" className="gs-cancel" aria-label="Back" onMouseDown={event => event.preventDefault()} onClick={dismiss}><ArrowLeft size={22}/></button>}
       <form className="gn-form" action="/shop" role="search"
         onClick={event => {
           if (event.target === event.currentTarget) input.current.focus({ preventScroll: true });
@@ -428,7 +503,7 @@ export default function StorefrontSearch({
         finish();
         onSubmit(query);
       }}>
-        <button type="button" ref={trigger} className="gn-icon-button gs-focus" aria-label="Focus search"
+        <button type="button" ref={trigger} tabIndex={open ? -1 : 0} className="gn-icon-button gs-focus" aria-label="Focus search"
           onClick={() => { input.current.focus({ preventScroll: true }); activate(); }}>
           <Search size={20} strokeWidth={1.7} aria-hidden="true" />
         </button>
@@ -439,6 +514,7 @@ export default function StorefrontSearch({
           placeholder={showHint ? "" : placeholder} autoComplete="off" autoCapitalize="none" spellCheck={false}
           enterKeyHint="search" maxLength={120} value={value}
           onClick={activate} onFocus={activate} onChange={event => { activate(); setQuery(event.target.value); }} onKeyDown={handleKey} />
+        {open && <VoiceSearch onText={next => {setQuery(next); input.current.focus({preventScroll:true});}} />}
         {showHint && <IdleHint categories={categories} rotate={!interacted} />}
         {value && <button type="button" className="gn-icon-button" aria-label="Clear search"
           onMouseDown={event => event.preventDefault()}
@@ -446,18 +522,8 @@ export default function StorefrontSearch({
           <X size={17} aria-hidden="true" />
         </button>}
       </form>
-      {open && <button type="button" className="gs-cancel" onMouseDown={event => event.preventDefault()} onClick={dismiss}>Back</button>}
     </div>
-    {open && <div className="gn-results gs-results" style={space == null ? undefined : { "--gs-space": space + "px" }}>
-      <div className="gs-panel-head">
-        <h2>{caption}</h2>
-        {!query && recent.length > 0 && <button type="button" className="gs-clear-all"
-          onMouseDown={event => event.preventDefault()} onClick={onClearHistory}>Clear all</button>}
-        {!query && <div className="gs-alternatives">
-          <PhotoSearchButton restoreCamera />
-          <VoiceSearch onText={next => { setQuery(next); input.current.focus({ preventScroll: true }); }} />
-        </div>}
-      </div>
+    {showPanel && <div hidden={!open} className="gn-results gs-results">
       <div className="gs-scroll" ref={list}>
         {waiting && !(query ? result?.matches.length : categories.length || recent.length) && <p className="gs-message" role="status">Loading products…</p>}
         {unavailable && <div className="gs-message" role="status">Couldn’t load products.
@@ -466,9 +532,11 @@ export default function StorefrontSearch({
         {noMatches && <p className="gs-message">No products match “{query}”.</p>}
         {!waiting && !unavailable && !query && !entries.length && <p className="gs-message">No products available yet.</p>}
         <ul id={listId} className={query ? undefined : "gs-discovery-grid"} role="listbox" aria-label={caption}>
-          {entries.map((option, i) => <Fragment key={option.type + option.href}>
-            {option.group && option.group !== entries[i - 1]?.group && <li role="presentation" className="gs-group-title">{option.group}</li>}
-            <li role="presentation" className={!query ? "gs-discovery-" + option.type : undefined}>
+          {[...groups].map(([group, rows]) => <li role="presentation" key={group}>
+            {!query && <div className="gs-group-title">{group}{group === "Recent searches" && <button type="button" onClick={onClearHistory}>Clear all</button>}</div>}
+            <ul role="group" aria-label={group} className={query ? "gs-suggestions" : "gs-strip gs-strip-" + rows[0].option.type + (rows.length > 4 ? " gs-many" : "")}>
+            {rows.map(({option,i}) =>
+            <li key={option.type + option.href} role="presentation" className={!query ? "gs-discovery-" + option.type : undefined}>
             <Link role="option" aria-selected={i === active} id={listId + "-" + i} tabIndex={-1}
               className={"gn-option gs-" + option.type} to={option.href}
               onMouseDown={event => event.preventDefault()}
@@ -478,11 +546,11 @@ export default function StorefrontSearch({
                 finish();
                 if (option.query) onRemember(option.query);
               }}>
-              {option.preview && !query ? <span className="gs-discovery-photo"><ProductImage product={option.preview} decorative sizes="60px" /></span> : option.product ? <span className="gs-thumbnail">
+              {option.type === "brand" && !query ? <BrandPill name={option.label} logo={option.logo}/> : option.photo && !query ? <span className="gs-discovery-photo"><img src={option.photo} alt="" width="130" height="162" loading="lazy" fetchPriority="low" /></span> : option.thumbnail && !query ? <span className="gs-discovery-photo"><img {...option.thumbnail} width="76" height="76" alt="" decoding="async" loading={i === 0 ? "eager" : "lazy"} fetchPriority={i === 0 ? "high" : "auto"} /></span> : option.product ? <span className="gs-thumbnail">
                 <ProductImage product={option.color ? { ...option.product, selectedColor: option.color } : option.product} decorative eager sizes="48px" />
               </span> : option.type === "recent" ? <Clock3 size={17} /> :
                 option.type === "category" || option.type === "brand" ? <Tag size={17} /> : <Search size={17} />}
-              <span className="gs-copy">
+              <span className={"gs-copy" + (option.type === "brand" && !query ? " gn-sr" : "")} aria-hidden={option.type === "brand" && !query || undefined}>
                 <strong>{option.label}</strong>
                 {option.product && <small>{option.price == null ? "Price unavailable" : "₹" + option.price.toLocaleString("en-IN")}
                   {option.product.gender && <span className="gs-variant"> · {option.product.gender}</span>}
@@ -497,8 +565,10 @@ export default function StorefrontSearch({
               onClick={() => { onRemoveRecent(option.label); setActive(-1); input.current.focus({ preventScroll: true }); }}>
               <X size={16} aria-hidden="true" />
             </button>}
-          </li></Fragment>)}
+          </li>)}
+            </ul></li>)}
         </ul>
+        {open && !query && <PhotoSearchButton restoreCamera />}
       </div>
     </div>}
     <span className="gn-sr" role="status" aria-live="polite">{open && query && !waiting && !unavailable

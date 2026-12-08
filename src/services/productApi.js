@@ -700,9 +700,17 @@ export async function deleteProduct(
   return archiveProduct(token, id, options);
 }
 
-export async function getBrandLogos(options = {}) {
-  const data = await request("/brands", { timeoutMs: 8000, ...options });
-  return Array.isArray(data.brands) ? data.brands : [];
+let pendingBrandList;
+export async function getBrandLogos({ signal } = {}) {
+  if (!pendingBrandList) {
+    pendingBrandList = request("/brands", { timeoutMs: 8000 }).then(data => {
+      if (!Array.isArray(data.brands)) throw apiError("Brand list unavailable.");
+      return data.brands;
+    }).finally(() => { pendingBrandList = undefined; });
+  }
+  const rows = await pendingBrandList;
+  if (signal?.aborted) throw abortError();
+  return rows;
 }
 
 export function brandLogoUrl(path) {
@@ -717,4 +725,11 @@ export async function getSearchSuggestions(term, signal) {
   const data = await request("/products/search-suggestions", { method: "POST", body: { term }, signal });
   if (!Array.isArray(data?.result?.matches)) throw apiError("Search returned an incomplete response.");
   return data.result;
+}
+
+export async function getAdminBrands(token, signal) {
+  return (await request("/brands/admin", { token, signal })).brands;
+}
+export function changeBrandLogo(path, token, body) {
+  return request("/brands/admin/" + path, { token, method: "POST", body, timeoutMs: 20000 });
 }

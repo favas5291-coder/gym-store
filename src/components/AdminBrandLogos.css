@@ -1,0 +1,8 @@
+.gd-brand-admin, .gd-brand-editor { display:grid; gap:12px; padding:16px; min-width:0; background:white; }
+.gd-brand-editor { max-width:480px; border:1px solid #d9dfdb; border-radius:12px; }
+.gd-brand-editor legend { font-weight:700; }
+.gd-brand-admin label,.gd-brand-admin small { display:block; overflow-wrap:anywhere; }
+.gd-brand-admin input:not([type=checkbox],[type=radio]) { display:block; box-sizing:border-box; width:100%; padding:10px; margin-top:4px; }
+.gd-brand-admin button { min-height:44px; padding:8px 12px; border:1px solid #d9dfdb; background:white; color:#153f31; border-radius:8px; text-align:left; }
+.gd-brand-admin button:has(.gd-brand-pill), .gd-brand-actions { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+.gd-brand-choice img { object-fit:contain; }

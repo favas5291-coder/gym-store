@@ -1,3 +1,4 @@
+import { brandKey } from "../utils/brandIdentity.js";
 import {
   useEffect,
   useLayoutEffect,
@@ -631,11 +632,16 @@ export default function ProductSection({ storefrontCollection }) {
 
   // The collection response supplies the final order and count. On a tap from
   // Home, recently received matching offers can already be opened.
-  const previewCollection = Boolean(loading && storefrontCollection && !catalogue.length &&
-    [...params.keys()].every(key => key === "refine"));
-  const collectionSource = useMemo(() => previewCollection
-    ? publicRoute.allKnown(true).filter(product => discoveryOffer(product, params))
-    : catalogue, [previewCollection, catalogue, publicRoute.allKnown, publicRoute.revision, params]);
+  const selectedBrand = params.get("brandKey") || params.get("brand");
+  const plainBrandCollection = !storefrontCollection && Boolean(selectedBrand) && params.size === 2 &&
+    params.get("availability") === "in-stock" && (params.has("brandKey") || !selectedBrand.includes(","));
+  const previewCollection = loading && !catalogue.length && (plainBrandCollection ||
+    (storefrontCollection && [...params.keys()].every(key => key === "refine")));
+  const collectionSource = useMemo(() => {
+    if (!previewCollection) return catalogue;
+    return publicRoute.allKnown(true).filter(product =>
+      (!plainBrandCollection || brandKey(product.brand) === brandKey(selectedBrand)) && discoveryOffer(product, params));
+  }, [previewCollection, catalogue, publicRoute.allKnown, publicRoute.revision, params, plainBrandCollection, selectedBrand]);
   const products = useMemo(
     () => catalogProducts(collectionSource).filter(
       product => !storefrontCollection || collectionMatchesProduct(storefrontCollection, product),
