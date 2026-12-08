@@ -1,4 +1,5 @@
 import { brandKey } from "./brandIdentity.js";
+import { catalogueOffer } from "./catalogueOffer.js";
 import { reviewStats } from "./reviews.js";
 import { searchCatalogue } from "./smartSearch.js";
 
@@ -466,6 +467,10 @@ export function filterProducts(
       }
 
       if (availability === "in-stock") {
+        if (exactBrand || brands.length) {
+          const offer = catalogueOffer(product);
+          if (!offer?.available || !(offer.price > 0)) return false;
+        }
         if (getTotalStock(product) <= 0) {
           return false;
         }

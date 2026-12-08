@@ -718,3 +718,10 @@ export async function getSearchSuggestions(term, signal) {
   if (!Array.isArray(data?.result?.matches)) throw apiError("Search returned an incomplete response.");
   return data.result;
 }
+
+export async function getAdminBrands(token, signal) {
+  return (await request("/brands/admin", { token, signal })).brands;
+}
+export function changeBrandLogo(path, token, body) {
+  return request("/brands/admin/" + path, { token, method: "POST", body, timeoutMs: 20000 });
+}

@@ -1,0 +1,7 @@
+#app .gd-brand-pill {
+  display: inline-flex; box-sizing: border-box; width: 128px; height: 52px;
+  padding: 6px 10px; border: 1px solid #d9dfdb; border-radius: 28px;
+  align-items: center; justify-content: center; background: white; color: #173a30;
+  text-align: center; font: 650 14px/1.14 Manrope,system-ui,sans-serif;
+}
+#app .gd-brand-pill img { width: 100%; height: 32px; object-fit: contain; }
