@@ -158,7 +158,6 @@ export default function StorefrontSearch({
   const previousRoute = useRef(routeKey);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const [space, setSpace] = useState(null);
   const query = value.trim();
   const hintProducts = products.length ? products : homeProducts;
   const hasQuery = open && Boolean(query);
@@ -232,8 +231,21 @@ export default function StorefrontSearch({
     }).catch(() => {});
     return () => controller.abort();
   }, [open]);
+  // Prepare the small, already-loaded catalogue panel while Home is idle.
+  // Hidden lazy images stay deferred. Only the first actionable photo is eager.
+  const [prepared, setPrepared] = useState(false);
+  useEffect(() => {
+    if (prepared || !categories.length) return;
+    if ("requestIdleCallback" in window) {
+      const id = window.requestIdleCallback(() => setPrepared(true), { timeout: 500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = setTimeout(() => setPrepared(true), 100);
+    return () => clearTimeout(id);
+  }, [prepared, categories.length]);
+  const showPanel = open || (prepared && !query);
   const discovery = useMemo(() => {
-    if (!open || query) return [];
+    if (!showPanel || query) return [];
     const initial = categories;
     const eligible = hintProducts.filter(product => {
       const offer = product.isActive !== false && matchingOffer(product);
@@ -249,7 +261,7 @@ export default function StorefrontSearch({
         logo: logoPath && brandLogoUrl(logoPath), href: brandFilterPath(name) + "&availability=in-stock" })),
       ...choices(discoveryNeeds, "need", "Shop by need"),
       ...recent.map(label => ({ type: "recent", group: "Recent searches", label, query: label, href: searchPath(label) }))];
-  }, [open, query, hintProducts, recent, categories, brandRows]);
+  }, [showPanel, query, hintProducts, recent, categories, brandRows]);
   const entries = query ? suggestions(query, result) : discovery;
   if (query && !waiting && !unavailable) {
     if (!entries.length) {
@@ -290,19 +302,27 @@ export default function StorefrontSearch({
       root.current.style.setProperty("--gs-height", (viewport?.height ?? window.innerHeight) + "px");
       root.current.style.setProperty("--gs-top", (viewport?.offsetTop || 0) + "px");
       const bottom = viewport ? viewport.height + viewport.offsetTop : window.innerHeight;
-      setSpace(Math.max(0, Math.floor(bottom - root.current.getBoundingClientRect().bottom)));
+      if (window.matchMedia("(min-width: 1024px)").matches) {
+        root.current.style.setProperty("--gs-space", Math.max(0, bottom - root.current.getBoundingClientRect().bottom) + "px");
+      }
+    };
+    let frame;
+    const schedule = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
     };
     measure();
-    viewport?.addEventListener("resize", measure);
-    viewport?.addEventListener("scroll", measure);
-    window.addEventListener("resize", measure);
-    window.addEventListener("scroll", measure, { passive: true });
+    viewport?.addEventListener("resize", schedule);
+    viewport?.addEventListener("scroll", schedule);
+    window.addEventListener("resize", schedule);
+    window.addEventListener("scroll", schedule, { passive: true });
     document.documentElement.classList.add("gs-searching");
     return () => {
-      viewport?.removeEventListener("resize", measure);
-      viewport?.removeEventListener("scroll", measure);
-      window.removeEventListener("resize", measure);
-      window.removeEventListener("scroll", measure);
+      cancelAnimationFrame(frame);
+      viewport?.removeEventListener("resize", schedule);
+      viewport?.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("scroll", schedule);
       document.documentElement.classList.remove("gs-searching");
     };
   }, [open]);
@@ -488,7 +508,7 @@ export default function StorefrontSearch({
         </button>}
       </form>
     </div>
-    {open && <div className="gn-results gs-results" style={space == null ? undefined : { "--gs-space": space + "px" }}>
+    {showPanel && <div hidden={!open} className="gn-results gs-results">
       <div className="gs-scroll" ref={list}>
         {waiting && !(query ? result?.matches.length : categories.length || recent.length) && <p className="gs-message" role="status">Loading products…</p>}
         {unavailable && <div className="gs-message" role="status">Couldn’t load products.
@@ -511,7 +531,7 @@ export default function StorefrontSearch({
                 finish();
                 if (option.query) onRemember(option.query);
               }}>
-              {option.type === "brand" && !query ? <BrandPill name={option.label} logo={option.logo}/> : option.photo && !query ? <span className="gs-discovery-photo"><img src={option.photo} alt="" width="130" height="162" loading="lazy" /></span> : option.preview && !query ? <span className="gs-discovery-photo"><ProductImage product={option.preview} decorative eager={i < 4} sizes={option.type === "need" ? "130px" : "76px"} /></span> : option.product ? <span className="gs-thumbnail">
+              {option.type === "brand" && !query ? <BrandPill name={option.label} logo={option.logo}/> : option.photo && !query ? <span className="gs-discovery-photo"><img src={option.photo} alt="" width="130" height="162" loading="lazy" /></span> : option.preview && !query ? <span className="gs-discovery-photo"><ProductImage product={option.preview} decorative eager={i === 0} fetchPriority={i === 0 ? "high" : "auto"} sizes={option.type === "need" ? "130px" : "76px"} /></span> : option.product ? <span className="gs-thumbnail">
                 <ProductImage product={option.color ? { ...option.product, selectedColor: option.color } : option.product} decorative eager sizes="48px" />
               </span> : option.type === "recent" ? <Clock3 size={17} /> :
                 option.type === "category" || option.type === "brand" ? <Tag size={17} /> : <Search size={17} />}
@@ -533,7 +553,7 @@ export default function StorefrontSearch({
           </li>)}
             </ul></li>)}
         </ul>
-        {!query && <PhotoSearchButton restoreCamera />}
+        {open && !query && <PhotoSearchButton restoreCamera />}
       </div>
     </div>}
     <span className="gn-sr" role="status" aria-live="polite">{open && query && !waiting && !unavailable

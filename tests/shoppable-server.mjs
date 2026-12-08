@@ -1,6 +1,7 @@
 // Both build arms read one frozen public catalogue. Card rows and the single
 // guest estimate were captured from the isolated Express/Mongo reference API.
-import { searchCatalogue } from '../src/utils/smartSearch.js';
+import { brandKey } from "../src/utils/brandIdentity.js";
+import { matchingOffer, searchCatalogue } from '../src/utils/smartSearch.js';
 import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
@@ -93,6 +94,16 @@ async function apiResponse(req, url) {
   }
   if (req.method === 'POST' && route === '/payments/checkout/quote') return checkoutPreview(req);
   if (!['GET', 'HEAD'].includes(req.method)) return [405, {success: false, message: 'Read-only test service.'}];
+  if (route === '/brands') {
+    const brands = new Map();
+    for (const product of catalogue.products) {
+      const offer = matchingOffer(product);
+      const key = brandKey(product.brand);
+      if (!key || product.isActive === false || !offer?.available || !(offer.price > 0)) continue;
+      brands.set(key, { key, name:product.brand, logoPath:key === 'gymdrobe' ? '/brands/gymdrobe/logo/000000000000000000000001' : '' });
+    }
+    return [200, {success:true, brands:[...brands.values()]}];
+  }
   if (route === '/products') {
     await waitForCatalogue();
     return url.searchParams.get('view') === 'cards' ? cardResponse(url.searchParams) : [200, catalogue];
@@ -136,6 +147,10 @@ async function answer(req, res, root) {
     res.end(req.method === 'HEAD' ? undefined : bytes);
   }
 
+  if (url.pathname === '/api/brands/gymdrobe/logo/000000000000000000000001') {
+    const logo = await readFile(new URL('../public/brand/gymdrobe-wordmark-green.webp', import.meta.url));
+    return send(200, 'image/webp', logo, 'public,max-age=3600');
+  }
   if (url.pathname.startsWith('/api/')) {
     const [status, body] = await apiResponse(req, url);
     return send(status, 'application/json', JSON.stringify(body), 'no-store');
