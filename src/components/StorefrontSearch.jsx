@@ -8,6 +8,8 @@ import { indexForCatalogue, matchingOffer, searchCatalogue } from "../utils/smar
 import PhotoSearchButton from "./PhotoSearchButton.jsx";
 import BrandPill from "./BrandPill.jsx";
 import { brandKey, brandFilterPath } from "../utils/brandIdentity.js";
+import previews from "../utils/cataloguePhotoPreviews.json" with { type: "json" };
+import { productImageSources } from "../utils/productImages.js";
 import { discoveryNeeds } from "../utils/discovery.js";
 import { brandLogoUrl, getBrandLogos, getSearchSuggestions } from "../services/productApi.js";
 import { prefetchRoute } from "../utils/routePrefetch.js";
@@ -26,6 +28,31 @@ function categoryLabel(value) {
 
 const hintLabels = new Map([["bag", "Gym bags"], ["compression t-shirt", "Compression T-shirts"]]);
 
+function categoryPhoto(product, category) {
+  const sources = productImageSources(product);
+  for (const source of sources) {
+    const preview = previews[source];
+    if (!preview) continue;
+    const [name, , , widths, extension = "webp"] = preview;
+    const path = width => "/media/catalogue/" + name + "-" + width + "." + extension;
+    return { src: path(widths[0]), srcSet: widths.map(w => path(w) + " " + w + "w").join(", "), sizes:"76px" };
+  }
+  const cover = {
+    bag: "/editorial/starter-bag-250.webp",
+    sneakers: "/media/catalogue/dropset-black-192.webp",
+    "shaker bottles": "/editorial/shaker-180.webp",
+    tumbler: "/editorial/shaker-180.webp",
+  }[category.toLowerCase()];
+  const mediaOrigin = new URL(brandLogoUrl("/"), window.location.origin).origin;
+  const local = sources.find(source => {
+    try {
+      const url = new URL(source, window.location.origin);
+      return url.origin === window.location.origin || (url.origin === mediaOrigin && url.pathname.startsWith("/api/"));
+    } catch { return false; }
+  });
+  return cover || local ? { src: cover || local } : null;
+}
+
 function categorySuggestions(products) {
   const groups = new Map();
   for (const product of products) {
@@ -42,7 +69,7 @@ function categorySuggestions(products) {
   const firstByDepartment = ["workout", "accessories", "shoes", "hydration", "supplements"]
     .map(department => ranked.find(entry => entry.department === department)).filter(Boolean);
   return [...new Set([...firstByDepartment, ...ranked])].slice(0, 5).map(({ key, preview }) => ({
-    type: "category", group: "Shop by category", preview,
+    type: "category", group: "Shop by category", thumbnail: categoryPhoto(preview, key),
     label: hintLabels.get(key.toLowerCase()) || categoryLabel(key),
     href: categoryPath(key),
   }));
@@ -222,15 +249,24 @@ export default function StorefrontSearch({
   const showHint = !open && !value && categories.length > 0;
   const waiting = hasQuery && !loaded && ((!current && !(prefixResult && query.toLowerCase() === prefix)) || (current?.legacy && fullCatalogLoading));
   const unavailable = (current?.failed || (current?.legacy && fullCatalogError)) && !waiting;
-  const [brandRows, setBrandRows] = useState(null);
+  const [firstPaint, setFirstPaint] = useState(false);
   useEffect(() => {
     if (!open) return;
+    let second;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => { setFirstPaint(true); prefetchRoute("/shop"); });
+    });
+    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); setFirstPaint(false); };
+  }, [open]);
+  const [brandRows, setBrandRows] = useState(null);
+  useEffect(() => {
+    if (!open || !firstPaint) return;
     const controller = new AbortController();
     getBrandLogos({signal:controller.signal}).then(rows => {
       if (!controller.signal.aborted) setBrandRows([...rows].sort((a,b) => Number(Boolean(b.logoPath)) - Number(Boolean(a.logoPath))));
     }).catch(() => {});
     return () => controller.abort();
-  }, [open]);
+  }, [open, firstPaint]);
   // Prepare the small, already-loaded catalogue panel while Home is idle.
   // Hidden lazy images stay deferred. Only the first actionable photo is eager.
   const [prepared, setPrepared] = useState(false);
@@ -259,9 +295,9 @@ export default function StorefrontSearch({
     });
     return [...initial, ...brands.map(({name,logoPath}) => ({ type: "brand", group: "Shop by brand", label: name,
         logo: logoPath && brandLogoUrl(logoPath), href: brandFilterPath(name) + "&availability=in-stock" })),
-      ...choices(discoveryNeeds, "need", "Shop by need"),
+      ...(firstPaint ? choices(discoveryNeeds, "need", "Shop by need") : []),
       ...recent.map(label => ({ type: "recent", group: "Recent searches", label, query: label, href: searchPath(label) }))];
-  }, [showPanel, query, hintProducts, recent, categories, brandRows]);
+  }, [showPanel, query, hintProducts, recent, categories, brandRows, firstPaint]);
   const entries = query ? suggestions(query, result) : discovery;
   if (query && !waiting && !unavailable) {
     if (!entries.length) {
@@ -373,7 +409,6 @@ export default function StorefrontSearch({
 
   function activate() {
     if (!open) {
-      prefetchRoute("/shop");
       entryScroll.current = [window.scrollX, window.scrollY];
       setInteracted(true);
       onOpen();
@@ -531,7 +566,7 @@ export default function StorefrontSearch({
                 finish();
                 if (option.query) onRemember(option.query);
               }}>
-              {option.type === "brand" && !query ? <BrandPill name={option.label} logo={option.logo}/> : option.photo && !query ? <span className="gs-discovery-photo"><img src={option.photo} alt="" width="130" height="162" loading="lazy" /></span> : option.preview && !query ? <span className="gs-discovery-photo"><ProductImage product={option.preview} decorative eager={i === 0} fetchPriority={i === 0 ? "high" : "auto"} sizes={option.type === "need" ? "130px" : "76px"} /></span> : option.product ? <span className="gs-thumbnail">
+              {option.type === "brand" && !query ? <BrandPill name={option.label} logo={option.logo}/> : option.photo && !query ? <span className="gs-discovery-photo"><img src={option.photo} alt="" width="130" height="162" loading="lazy" /></span> : option.thumbnail && !query ? <span className="gs-discovery-photo"><img {...option.thumbnail} width="76" height="76" alt="" decoding="async" loading={i === 0 ? "eager" : "lazy"} fetchPriority={i === 0 ? "high" : "auto"} /></span> : option.product ? <span className="gs-thumbnail">
                 <ProductImage product={option.color ? { ...option.product, selectedColor: option.color } : option.product} decorative eager sizes="48px" />
               </span> : option.type === "recent" ? <Clock3 size={17} /> :
                 option.type === "category" || option.type === "brand" ? <Tag size={17} /> : <Search size={17} />}

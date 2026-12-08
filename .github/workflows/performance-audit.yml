@@ -25,9 +25,14 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Measure the actual pull request base
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ -z "$BASE_SHA" ]; then BASE_SHA="$(git rev-parse origin/main)"; fi
+          if [ -n "$HEAD_SHA" ]; then
+            BASE_SHA=$(git merge-base "$HEAD_SHA" "refs/remotes/origin/$GITHUB_BASE_REF")
+          else
+            BASE_SHA=$(git rev-parse origin/main)
+          fi
+          echo "Testing against $BASE_SHA"
           git worktree add --detach /tmp/gymdrobe-before "$BASE_SHA"
           cp tests/performance-audit.mjs /tmp/gymdrobe-before/tests/performance-audit.mjs
           cd /tmp/gymdrobe-before
