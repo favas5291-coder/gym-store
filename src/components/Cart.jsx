@@ -1,3 +1,4 @@
+import ShoppingReminder from "./ShoppingReminder.jsx";
 import {
   useEffect,
   useMemo,
@@ -1217,6 +1218,7 @@ export default function Cart() {
             </p>
           )}
 
+          <ShoppingReminder/>
           <button
             type="button"
             className="button full cart-checkout"

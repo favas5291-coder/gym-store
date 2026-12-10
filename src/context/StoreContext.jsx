@@ -1,3 +1,4 @@
+import {activity as reminderActivity,selections as reminderSelections} from "../services/shoppingReminders.js";
 import {
   createContext,
   useCallback,
@@ -478,10 +479,11 @@ function ScopedStoreProvider({
     };
   }, [user?.id, token, authLoading, catalogReady]);
 
-  const commitCart = useCallback((next) => {
+  const commitCart = useCallback((next, meaningful=true) => {
     if (!accountAvailable()) return false;
 
     const wishes = rawWishlist();
+    if(meaningful)reminderActivity(token,{kind:"cart",cart:reminderSelections(next),removed:reminderSelections(rawCart()).filter(row=>!next.some(x=>(x._id||x.id)===row.id))});
     recordForSync(rawCart(), wishes, next, wishes);
 
     const saved = writeStorage(cartKey, next);
@@ -498,7 +500,7 @@ function ScopedStoreProvider({
     }
 
     return saved;
-  }, [accountAvailable, cartKey, memory, notify, rawCart, rawWishlist, recordForSync]);
+  }, [accountAvailable, cartKey, memory, notify, rawCart, rawWishlist, recordForSync, token]);
 
   const refreshBuyNow = useCallback((item) => {
     if (!accountAvailable()) return false;
@@ -538,7 +540,7 @@ function ScopedStoreProvider({
     setCartState(checked.cart);
 
     if (!sameValue(savedCart, checked.cart)) {
-      const saved = commitCart(checked.cart);
+      const saved = commitCart(checked.cart,false);
 
       if (saved && checked.changes.length) {
         notify(
@@ -601,7 +603,7 @@ function ScopedStoreProvider({
         setCartState(checked.cart);
 
         if (!sameValue(rows, checked.cart)) {
-          commitCart(checked.cart);
+          commitCart(checked.cart,false);
         }
       }
 

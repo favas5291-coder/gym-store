@@ -1,3 +1,4 @@
+import ShoppingReminder from "../components/ShoppingReminder.jsx";
 import useTouchTap from "../hooks/useTouchTap.js";
 import "../styles/product-gallery-mobile.css";
 import { isNativeApp } from "../native/platform.js";
@@ -627,6 +628,7 @@ function ProductDetail({
             </p>
           )}
 
+          <ShoppingReminder view={{id:String(product._id||product.id),size:displayedParams.get("size")||(product.sizes?.length===1?product.sizes[0]:""),colour:selectedColor||""}}/>
           <ProductOptions
             showSupporting={false}
             onSizeChange={size => updateSelection({ size })}
