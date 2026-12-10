@@ -84,9 +84,9 @@ try {
     status: "active",
     reason: "Authorized controlled fixture",
   });
-  const api = async (route, body, actor = f.admin) => {
+  const api = async (route, body, actor = f.admin, method) => {
     const r = await fetch(f.apiURL + route, {
-      method: body ? "POST" : "GET",
+      method: method || (body ? "POST" : "GET"),
       headers: {
         "Content-Type": "application/json",
         ...(typeof actor === "string"
@@ -274,6 +274,50 @@ try {
   assert.equal((await f.Product.findById(product._id)).variants.Black.M, 8);
   console.log(
     "PASS stock lost after capture enters cancellation and refund review, with duplicate callback and zero supplier earnings.",
+  );
+  const route = "/admin/partner-imports/" + connection._id;
+  row.variants[0].stock = 12;
+  const change = await api(
+    route,
+    { revision: connection.configurationRevision, markup: 15 },
+    f.admin,
+    "PATCH",
+  );
+  assert.equal(change.status, 200, JSON.stringify(change.data));
+  const staleEdit = await api(
+    route,
+    { revision: connection.configurationRevision, markup: 20 },
+    f.admin,
+    "PATCH",
+  );
+  assert.equal(staleEdit.status, 409);
+  await tick(sourceReader);
+  assert.equal(
+    (await f.Product.findById(product._id)).variantPrices[0].customerUnitAmount,
+    114885,
+  );
+  const updated = await M.Audit.findOne({
+    connection: connection._id,
+    type: "updated",
+  }).sort({ _id: -1 });
+  assert.ok(updated);
+  const pause = await api(route + "/action", { action: "pause" });
+  assert.equal(pause.status, 200);
+  const laterName = "Edited by administrator";
+  await f.Product.updateOne(
+    { _id: product._id },
+    { $set: { name: laterName } },
+  );
+  assert.equal((await api(route + "/rollback/" + updated._id, {})).status, 400);
+  assert.equal(
+    (await api(route + "/action", { action: "resume" })).status,
+    200,
+  );
+  await tick(sourceReader);
+  assert.equal((await f.Product.findById(product._id)).name, laterName);
+  assert.equal((await api(route + "/report?period=weekly")).status, 200);
+  console.log(
+    "PASS brand markup recalculation, stale settings rejection, pause/resume, protection of later manual edits during rollback and sync, weekly report.",
   );
   console.log(
     "PASS mobile admin URL-only import, background publication after closing browser, refresh, admin authorization, full and COD-advance payments, exact paise, duplicate callbacks, supplier entitlements, stock and unavailable checkout. Synthetic gateway and partner; real Express and Mongo transactions.",
