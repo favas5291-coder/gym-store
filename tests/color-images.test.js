@@ -243,6 +243,7 @@ const common = {
   VirtualTryOnButton: "VirtualTryOnButton",
   FitGuide: "FitGuide",
   ProductOptions: "ProductOptions",
+  ShoppingReminder: "ShoppingReminder",
   DeliveryPincode: "DeliveryPincode",
   ProductReviews: "ProductReviews",
   ProductVideo: "ProductVideo",

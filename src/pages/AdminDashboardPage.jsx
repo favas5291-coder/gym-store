@@ -666,6 +666,7 @@ function Dashboard({ user, token }) {
         <div>
           <p className="eyebrow">GYMDROBE ADMIN</p>
           <h1>Your store at a glance</h1>
+          <a href="/admin/shopping-reminders">Shopping reminders</a>
 
           <p className="gd-admin-muted">
             Welcome, {user.name || "Admin"}. Review your orders,

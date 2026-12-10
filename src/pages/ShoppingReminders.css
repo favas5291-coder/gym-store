@@ -1,0 +1,38 @@
+.reminder-admin {
+  max-width: 52rem;
+  margin: auto;
+  padding: 1rem;
+  color: #123d35;
+}
+.reminder-admin section,
+.shopping-reminder form {
+  display: grid;
+  gap: 0.7rem;
+  padding: 1rem;
+  margin: 1rem 0;
+  background: #faf8f1;
+  border: 1px solid #d9dfd8;
+  border-radius: 0.7rem;
+}
+.reminder-admin input,
+.reminder-admin select,
+.shopping-reminder input,
+.shopping-reminder select {
+  max-width: 100%;
+  padding: 0.55rem;
+}
+.reminder-admin button,
+.shopping-reminder button {
+  padding: 0.65rem 0.9rem;
+  border: 1px solid #376459;
+  border-radius: 0.4rem;
+  color: #123d35;
+  background: white;
+  cursor: pointer;
+}
+.shopping-reminder {
+  margin: 1rem 0;
+}
+.shopping-reminder [role="status"] {
+  display: block;
+}

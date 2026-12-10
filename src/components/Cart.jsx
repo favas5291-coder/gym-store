@@ -1,3 +1,5 @@
+import ShoppingReminder from "./ShoppingReminder.jsx";
+import {activity as reminderActivity,selections as reminderSelections} from "../services/shoppingReminders.js";
 import {
   useEffect,
   useMemo,
@@ -65,7 +67,7 @@ import "./Cart.css";
 
 export default function Cart() {
   const {
-    loading: authLoading,
+    token, loading: authLoading,
   } = useAuth();
 
   const {
@@ -566,7 +568,8 @@ export default function Cart() {
           ),
         )
       ) {
-        navigate("/checkout");
+        reminderActivity(token,{kind:"checkout",cart:reminderSelections(cart)});
+      navigate("/checkout");
         return;
       }
 
@@ -599,6 +602,7 @@ export default function Cart() {
         );
       }
 
+      reminderActivity(token,{kind:"checkout",cart:reminderSelections(cart)});
       navigate("/checkout");
     } catch (error) {
       setCheckoutError(
@@ -1217,6 +1221,7 @@ export default function Cart() {
             </p>
           )}
 
+          <ShoppingReminder/>
           <button
             type="button"
             className="button full cart-checkout"
