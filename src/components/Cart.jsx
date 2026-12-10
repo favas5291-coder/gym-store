@@ -1,5 +1,4 @@
 import ShoppingReminder from "./ShoppingReminder.jsx";
-import {activity as reminderActivity,selections as reminderSelections} from "../services/shoppingReminders.js";
 import {
   useEffect,
   useMemo,
@@ -67,7 +66,7 @@ import "./Cart.css";
 
 export default function Cart() {
   const {
-    token, loading: authLoading,
+    loading: authLoading,
   } = useAuth();
 
   const {
@@ -568,8 +567,7 @@ export default function Cart() {
           ),
         )
       ) {
-        reminderActivity(token,{kind:"checkout",cart:reminderSelections(cart)});
-      navigate("/checkout");
+        navigate("/checkout");
         return;
       }
 
@@ -602,7 +600,6 @@ export default function Cart() {
         );
       }
 
-      reminderActivity(token,{kind:"checkout",cart:reminderSelections(cart)});
       navigate("/checkout");
     } catch (error) {
       setCheckoutError(

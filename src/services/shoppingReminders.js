@@ -10,10 +10,13 @@ export async function api(path, token, body, method) {
   const r = await fetch(base + "/reminders/" + path, {
     method: method || (body ? "POST" : "GET"),
     headers: {
-      ...customerHeaders(token),
+      ...(["link", "availability"].includes(path)
+        ? {}
+        : customerHeaders(token)),
       ...(body ? { "Content-Type": "application/json" } : {}),
     },
     cache: "no-store",
+    keepalive: path === "activity",
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
   const data = await r.json();
@@ -57,9 +60,11 @@ export function selections(cart) {
 }
 let queue = Promise.resolve();
 export function activity(token, data) {
-  const event = crypto.randomUUID(),
-    who = actor(token);
+  const who = actor(token);
   if (!who) return;
+  const event =
+    globalThis.crypto?.randomUUID?.() ||
+    Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
   queue = queue
     .catch(() => {})
     .then(async () => {

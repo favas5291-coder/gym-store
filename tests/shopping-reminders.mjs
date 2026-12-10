@@ -44,6 +44,8 @@ const settings = () =>
       $set: {
         dryRun: false,
         paused: false,
+        emailConfiguration: S.provider.fingerprint("email"),
+        waConfiguration: S.provider.fingerprint("whatsapp"),
         testedEmail: base,
         testedWhatsApp: base,
         delay: 60,
@@ -72,6 +74,7 @@ async function enroll(
   };
   const { id } = await S.challenge(who, b, base);
   assert.equal(sends.at(-1).kind, "verification");
+  await assert.rejects(S.verify(who, { id, code: "000000" }, base), /Invalid/);
   await S.verify(who, { id, code: sends.at(-1).code }, base);
 }
 const event = (kind, body) => ({ kind, event: crypto.randomUUID(), ...body });
@@ -108,6 +111,10 @@ try {
   await Promise.all([restarted.dispatch(at(90)), S.dispatch(at(90))]);
   assert.equal(sends.filter((x) => x.kind === "cart").length, 1);
   const cartURL = sends.at(-1).url;
+  await assert.rejects(
+    S.redeem(new URL(cartURL).hash.slice(1), false, at(1531)),
+    /expired/,
+  );
   await S.activity(owner, event("view", { view }), at(100));
   await S.dispatch(at(160));
   assert.equal(sends.length, 2);
@@ -173,7 +180,7 @@ try {
     0,
   );
   console.log(
-    "PASS mobile product link preserved variant; new guest enabled a one-time email reminder through verified Gmail; unsubscribe stopped the channel.",
+    "PASS mobile product link preserved variant; new guest enabled a one-time email reminder to a Gmail address through the simulated provider; unsubscribe stopped the channel.",
   );
   for (const method of ["cod", "cod-partial", "razorpay"]) {
     await clear();
@@ -261,6 +268,112 @@ try {
   assert.ok(await M.Receipt.exists({ status: "unknown" }));
   console.log(
     "PASS COD/advance and prepaid qualifying orders cancelled; empty cart, removed variant, sold-out stock and signed WhatsApp STOP suppressed; ambiguous provider timeout never retried.",
+  );
+  await clear();
+  await enroll(owner, "future", "email");
+  await M.Cap.deleteMany({});
+  await enroll(owner, "product", "whatsapp");
+  await S.dispatch(at(60));
+  await S.activity(owner, event("view", { view }), at(90));
+  assert.equal((await M.Preference.findById(owner)).channel, "email");
+  await S.dispatch(at(150));
+  assert.equal(sends.filter((x) => x.kind !== "verification").length, 1);
+  await S.activity(owner, event("view", { view }), at(1510));
+  await S.dispatch(at(1570));
+  assert.equal(sends.at(-1).channel, "email");
+  console.log(
+    "PASS a one-time WhatsApp request preserved the existing email preference, and the rolling cap held across both channels.",
+  );
+  const post = async (route, b, actor = f.admin) => {
+    const response = await fetch(f.apiURL + route, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + f.token(actor),
+      },
+      body: JSON.stringify(b),
+    });
+    return { status: response.status, data: await response.json() };
+  };
+  await clear();
+  await enroll();
+  const placedAt = new Date(),
+    started = new Date(+placedAt - 55 * 60000);
+  await M.Preference.updateOne(
+    { _id: owner },
+    {
+      $set: {
+        started,
+        lastAction: started,
+        due: new Date(+placedAt + 5 * 60000),
+      },
+    },
+  );
+  const token = crypto.randomUUID(),
+    checkoutBody = {
+      checkoutToken: token,
+      paymentMethod: "cod-partial",
+      deliveryMethod: "standard",
+      shippingAddress: f.fixtures.shippingAddress,
+      items: [{ id, quantity: 1, selectedSize: "M", selectedColor: "Black" }],
+    };
+  const start = await post(
+    "/payments/razorpay/order",
+    checkoutBody,
+    f.customer,
+  );
+  assert.equal(start.status, 200, JSON.stringify(start.data));
+  const proof = await post(
+    "/payments/razorpay/verify",
+    { ...f.gateway.capture(start.data.razorpayOrderId), checkoutToken: token },
+    f.customer,
+  );
+  assert.equal(proof.status, 200, JSON.stringify(proof.data));
+  const actualOrder = await f.Order.findOne({ checkoutToken: token });
+  assert.ok(
+    actualOrder.payment.amountPaid > 0 && actualOrder.payment.amountDue > 0,
+  );
+  await S.orderPlaced(actualOrder, placedAt);
+  assert.equal((await M.Preference.findById(owner)).status, "cancelled");
+  assert.equal(await S.dispatch(new Date(+placedAt + 5 * 60000)), false);
+  console.log(
+    "PASS real COD-advance HTTP checkout with a synthetic captured payment cancelled the pending reminder before its due time.",
+  );
+  assert.equal(
+    (
+      await post("/reminders/admin/test", {
+        channel: "email",
+        contact: "other@example.test",
+      })
+    ).status,
+    403,
+  );
+  const adminTest = await post("/reminders/admin/test", {
+    channel: "email",
+    contact: "person@gmail.com",
+  });
+  assert.equal(adminTest.status, 200, JSON.stringify(adminTest.data));
+  assert.equal(
+    (
+      await post("/reminders/admin/confirm-test", {
+        id: adminTest.data.id,
+        received: true,
+      })
+    ).status,
+    400,
+  );
+  await S.redeem(new URL(sends.at(-1).unsubscribe).hash.slice(1), true);
+  assert.equal(
+    (
+      await post("/reminders/admin/confirm-test", {
+        id: adminTest.data.id,
+        received: true,
+      })
+    ).status,
+    200,
+  );
+  console.log(
+    "PASS designated test allowlist and activation gate require actual opt-out evidence after test handoff.",
   );
   await page.addInitScript(
     (t) => localStorage.setItem("gymdrobe-auth-token", t),

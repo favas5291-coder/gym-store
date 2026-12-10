@@ -20,6 +20,7 @@ export default function ShoppingReminder({ view }) {
     [message, note] = useState(""),
     [busy, lock] = useState(false),
     [enabled, setEnabled] = useState(false);
+  const [availability, setAvailability] = useState(null);
   const seen = useRef("");
   const signature = JSON.stringify(view || null);
   useEffect(() => {
@@ -41,6 +42,9 @@ export default function ShoppingReminder({ view }) {
   async function begin() {
     show(true);
     select(channel);
+    api("availability", null)
+      .then(setAvailability)
+      .catch(() => {});
     try {
       if (token || (await import("../utils/guestCheckout.js")).guestAccess())
         setEnabled((await api("preference", token)).enabled);
@@ -80,11 +84,21 @@ export default function ShoppingReminder({ view }) {
     <section aria-label="Shopping reminder" className="shopping-reminder">
       {!expanded ? (
         <button type="button" onClick={begin}>
-          Remind me in 1 hour
+          {availability && availability.delay !== 60
+            ? "Remind me in " + availability.delay + " minutes"
+            : "Remind me in 1 hour"}
         </button>
       ) : (
         <form onSubmit={submit}>
           <strong>Shopping reminder</strong>
+          {availability && (
+            <p>
+              {availability.liveEnabled
+                ? ""
+                : "Live reminders are off. Only designated test contacts can verify. "}
+              {availability.delay}-minute inactivity delay.
+            </p>
+          )}
           {!challenge ? (
             <>
               <label>
