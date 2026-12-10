@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import { startMarketplaceFixture } from "./marketplace-fixture.mjs";
 const backend = path.resolve(
   process.env.GYMDROBE_MARKETPLACE_BACKEND_DIR || "../partner-api",
@@ -104,9 +104,15 @@ try {
     (await api("/admin/partner-imports", null, f.customer)).status,
     403,
   );
-  browser = await chromium.launch({
-    executablePath: process.env.GYMDROBE_CHROMIUM_PATH || undefined,
+  const useWebKit = process.env.GYMDROBE_PARTNER_BROWSER === "webkit";
+  const engine = useWebKit ? webkit : chromium;
+  browser = await engine.launch({
+    executablePath:
+      (useWebKit
+        ? process.env.GYMDROBE_WEBKIT_PATH
+        : process.env.GYMDROBE_CHROMIUM_PATH) || undefined,
   });
+  console.log("Mobile browser emulation:", engine.name());
   const ctx = await browser.newContext({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
@@ -143,7 +149,9 @@ try {
   );
   await fs.mkdir("test-results/partner", { recursive: true });
   await reopened.screenshot({
-    path: "test-results/partner/admin-mobile.png",
+    path: useWebKit
+      ? "test-results/partner/admin-webkit.png"
+      : "test-results/partner/admin-mobile.png",
     fullPage: true,
   });
   await ctx.close();
