@@ -640,12 +640,6 @@ export default function AutomaticBrandImporter() {
               />
               <h3>Import history</h3>
               {detail.jobs.map((j) => {
-                const done =
-                  j.imported +
-                  j.updated +
-                  j.skipped +
-                  j.failed +
-                  (j.review || 0);
                 return (
                   <article key={j._id}>
                     <strong>
@@ -653,8 +647,8 @@ export default function AutomaticBrandImporter() {
                       {date(j.createdAt)}
                     </strong>
                     <progress
-                      value={done}
-                      max={Math.max(j.discovered, 1)}
+                      value={j.active && j.expected == null ? undefined : j.discovered}
+                      max={Math.max(j.expected ?? j.discovered, 1)}
                       aria-label="Processed discovered products"
                     />
                     <p>
