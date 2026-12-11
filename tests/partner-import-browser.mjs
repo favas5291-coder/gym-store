@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { fork } from "node:child_process";
+import { once } from "node:events";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -39,6 +41,33 @@ const row = {
     },
   ],
 };
+const catalogue = Array.from({ length: 30 }, (_, i) => {
+  if (!i) return row;
+  const id = "style-" + i;
+  const variants = ["M", "L"].map((size) => ({
+    ...row.variants[0],
+    size,
+    sku: id + "-" + size,
+  }));
+  return {
+    ...row,
+    id,
+    name: "Training style " + i,
+    url: "/products/" + id,
+    inventoryUrl: "/inventory/" + id,
+    variants,
+  };
+});
+row.variants.push({
+  ...row.variants[0],
+  size: "L",
+  stock: 0,
+  availability: false,
+  sku: "TRAIN-L",
+});
+delete catalogue[29].sourcePrice;
+for (const v of catalogue[29].variants) delete v.sourcePrice;
+let largeCatalogue = true;
 const sourceReader = async (_source, url) => {
   const testUrl = new URL(url, origin);
   assert.equal(testUrl.origin, origin);
@@ -51,8 +80,14 @@ const sourceReader = async (_source, url) => {
       url: origin,
     };
   const result = testUrl.pathname.startsWith("/inventory/")
-    ? row
-    : { products: [row] };
+    ? catalogue.find((item) => item.inventoryUrl === testUrl.pathname)
+    : !largeCatalogue
+      ? { products: [row] }
+      : testUrl.pathname === "/page3"
+        ? { products: catalogue.slice(19), total: 30 }
+        : testUrl.pathname === "/page2"
+          ? { products: catalogue.slice(9, 20), next: "/page3", total: 30 }
+          : { products: catalogue.slice(0, 10), next: "/page2", total: 30 };
   return {
     buffer: Buffer.from(JSON.stringify(result)),
     type: "application/json",
@@ -123,25 +158,90 @@ try {
     f.token(f.admin),
   );
   const page = await ctx.newPage();
-  await page.goto(f.url + "/admin/automatic-brand-importer");
-  await page
-    .getByRole("heading", { name: "Automatic Brand Importer" })
-    .waitFor();
+  await page.goto(f.url + "/admin/brands");
+  await page.getByRole("link", { name: "Import brand catalogue" }).click();
+  await page.getByRole("heading", { name: "Import brand catalogue" }).waitFor();
   await page.getByLabel("Official brand website").fill(origin);
   await page
-    .getByRole("button", { name: "Import all products", exact: true })
+    .getByRole("button", { name: "Import and list products", exact: true })
     .first()
     .click();
+  await page.getByLabel("Supplier", { exact: true }).selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Import and list products" }).click();
   await page.getByRole("combobox", { name: "Connected brand" }).waitFor();
   await page.close();
   await tick(sourceReader);
-  const j = await M.Job.findOne();
-  assert.equal(j.published, 1, JSON.stringify(j.issues));
+  const job = await M.Job.findOne();
+  assert.equal(job.page, 1);
+  assert.equal(job.published, 10);
+  const unchanged = await f.Product.create({
+    name: "Unrelated listing",
+    brand: "Other",
+    category: "T-shirt",
+    price: 599,
+    stock: 5,
+    slug: "unrelated-fixture",
+    sku: "UNRELATED",
+    isActive: true,
+  });
+  await M.Job.updateOne({ _id: job._id }, { $set: { due: new Date(0) } });
+  const interrupted = fork(
+    new URL("./partner-interruption.mjs", import.meta.url),
+    { stdio: ["ignore", "inherit", "inherit", "ipc"] },
+  );
+  const checkpoint = once(interrupted, "message");
+  const exit = once(interrupted, "exit");
+  interrupted.send({ dbName: M.Job.db.name });
+  try {
+    const result = await Promise.race([checkpoint, exit]);
+    assert.equal(result[0], "checkpointed");
+    const partial = await M.Job.findById(job._id);
+    assert.equal(partial.status, "partial");
+    assert.equal(partial.discovered, 10);
+    assert.match(partial.scanError, /page two outage/);
+  } finally {
+    interrupted.kill("SIGKILL");
+    await exit;
+  }
+  const tickToEnd = async (id) => {
+    for (let i = 0; i < 10; i++) {
+      const saved = await M.Job.findById(id);
+      if (!saved.active) return saved;
+      await M.Job.updateOne({ _id: id }, { $set: { due: new Date(0) } });
+      await tick(sourceReader);
+    }
+    throw Error("Job did not finish");
+  };
+  const j = await tickToEnd(job._id);
+  assert.deepEqual(
+    [j.discovered, j.expected, j.published, j.review, j.failed],
+    [30, 30, 29, 1, 0],
+    JSON.stringify(j.issues),
+  );
+  assert.match(
+    (await M.Listing.findOne({ externalId: "style-29" })).problem,
+    /selling price/i,
+  );
+  const repeat = await api("/admin/partner-imports", { website: origin });
+  const duplicate = await api("/admin/partner-imports", { website: origin });
+  assert.equal(repeat.data.job, duplicate.data.job);
+  const second = await tickToEnd(repeat.data.job);
+  assert.deepEqual(
+    [second.discovered, second.published, second.skipped, second.review],
+    [30, 0, 29, 1],
+  );
+  assert.equal(await f.Product.countDocuments(), 30);
+  assert.equal(await M.Listing.countDocuments(), 30);
+  assert.equal((await f.Product.findById(unchanged._id)).stock, 5);
+  largeCatalogue = false;
+  console.log(
+    "PASS 30 unique products over three overlapping pages, 29 published, one missing-price draft, page-one checkpoint, double submission, 29 already listed on repeat and unrelated stock preserved.",
+  );
   const product = await f.Product.findOne({ name: row.name });
   assert.equal(product.variantPrices[0].customerUnitAmount, 109890);
   const reopened = await ctx.newPage();
   await reopened.goto(f.url + "/admin/automatic-brand-importer");
-  await reopened.getByText(/1 published/).waitFor();
+  await reopened.getByText(/29 newly published/).waitFor();
   assert.ok(
     await reopened.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -154,6 +254,32 @@ try {
       : "test-results/partner/admin-mobile.png",
     fullPage: true,
   });
+  const shopper = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const shop = await shopper.newPage();
+  await shop.goto(f.url + "/shop?search=" + encodeURIComponent(row.brand));
+  await shop.getByRole("link", { name: row.name, exact: true }).first().click();
+  await shop.getByRole("button", { name: "Size M", exact: true }).click();
+  assert.equal(
+    await shop
+      .getByRole("button", { name: /Size L, unavailable/i })
+      .isDisabled(),
+    true,
+  );
+  await shop
+    .getByRole("button", { name: /add to (cart|bag)/i })
+    .first()
+    .click();
+  await shop.goto(f.url + "/cart");
+  await shop.getByText(row.name, { exact: true }).first().waitFor();
+  await shop.screenshot({ path: "test-results/partner/shopper-cart.png" });
+  console.log(
+    "PASS mobile brand search, product page, sold-out L disabled, Black M added to cart.",
+  );
+  await shopper.close();
   await ctx.close();
   const connection = await M.Connection.findOne();
   const secret = crypto.randomBytes(32).toString("hex");

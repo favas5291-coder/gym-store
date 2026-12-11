@@ -146,6 +146,14 @@ function Policy({ form, set }) {
           </select>
         </label>
       </div>
+      <label>
+        GymDrobe category for uncategorized products
+        <input
+          maxLength={100}
+          value={form.defaultCategory || ""}
+          onChange={(e) => set("defaultCategory", e.target.value)}
+        />
+      </label>
       <CategoryMapping form={form} set={set} />
       <div className="pi-toggles">
         {settings.map(([k, label]) => (
@@ -164,6 +172,7 @@ function Policy({ form, set }) {
 }
 function ConnectionForm({ token, onCreated, run, busy, suppliers }) {
   const [form, update] = useState(initial);
+  const [setup, setSetup] = useState(false);
   const set = (k, v) => update((f) => ({ ...f, [k]: v }));
   return (
     <form
@@ -172,80 +181,92 @@ function ConnectionForm({ token, onCreated, run, busy, suppliers }) {
         e.preventDefault();
         run(async () => {
           const res = await request(token, "", "POST", {
-            ...form,
-            supplier: form.supplier || suppliers[0]?.id,
+            ...(setup ? form : { website: form.website }),
           });
+          if (res.setupRequired) {
+            setSetup(true);
+            return;
+          }
+          setSetup(false);
           update(initial);
           await onCreated(res.source.id);
         });
       }}
     >
-      <h2>Connect a partner</h2>
       <label>
         Official brand website
         <input
           required
           type="url"
           value={form.website}
-          onChange={(e) => set("website", e.target.value)}
+          onChange={(e) => {
+            set("website", e.target.value);
+            setSetup(false);
+          }}
           placeholder="https://"
         />
       </label>
-      <label>
-        Supplier
-        <select
-          required
-          value={form.supplier || suppliers[0]?.id || ""}
-          onChange={(e) => set("supplier", e.target.value)}
-        >
-          <option value="" disabled>
-            Choose a supplier
-          </option>
-          {suppliers.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name} · {s.status}
-            </option>
-          ))}
-        </select>
-      </label>
-      <Link to="/admin/suppliers">Manage or create a supplier</Link>
-      <details>
-        <summary>Integration and pricing settings</summary>
-        <label>
-          Authorized feed URL
-          <input
-            type="url"
-            value={form.feed}
-            onChange={(e) => set("feed", e.target.value)}
-          />
-        </label>
-        <label>
-          Brand name override
-          <input
-            value={form.brand}
-            onChange={(e) => set("brand", e.target.value)}
-          />
-        </label>
-        <label>
-          Supplier reservation API (optional)
-          <input
-            type="url"
-            value={form.reservationUrl || ""}
-            onChange={(e) => set("reservationUrl", e.target.value)}
-          />
-        </label>
-        <label>
-          Partner Authorization header
-          <input
-            type="password"
-            autoComplete="off"
-            value={form.credential || ""}
-            onChange={(e) => set("credential", e.target.value)}
-          />
-        </label>
-        <Policy form={form} set={set} />
-      </details>
-      <button disabled={busy}>Import all products</button>
+      {setup && (
+        <>
+          <h2>Brand settings</h2>
+          <label>
+            Supplier
+            <select
+              required
+              aria-label="Supplier"
+              value={form.supplier}
+              onChange={(e) => set("supplier", e.target.value)}
+            >
+              <option value="" disabled>
+                Choose a supplier
+              </option>
+              {suppliers.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} · {s.status}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Link to="/admin/suppliers">Manage or create a supplier</Link>
+          <details>
+            <summary>Integration and pricing settings</summary>
+            <label>
+              Authorized feed URL
+              <input
+                type="url"
+                value={form.feed}
+                onChange={(e) => set("feed", e.target.value)}
+              />
+            </label>
+            <label>
+              Brand name override
+              <input
+                value={form.brand}
+                onChange={(e) => set("brand", e.target.value)}
+              />
+            </label>
+            <label>
+              Supplier reservation API (optional)
+              <input
+                type="url"
+                value={form.reservationUrl || ""}
+                onChange={(e) => set("reservationUrl", e.target.value)}
+              />
+            </label>
+            <label>
+              Partner Authorization header
+              <input
+                type="password"
+                autoComplete="off"
+                value={form.credential || ""}
+                onChange={(e) => set("credential", e.target.value)}
+              />
+            </label>
+            <Policy form={form} set={set} />
+          </details>
+        </>
+      )}
+      <button disabled={busy}>Import and list products</button>
     </form>
   );
 }
@@ -302,6 +323,35 @@ function Edit({ source, save }) {
     </details>
   );
 }
+function FailedProducts({ token, id, run }) {
+  const [rows, setRows] = useState([]);
+  const [more, setMore] = useState(false);
+  async function load(after) {
+    const data = await request(
+      token,
+      "/" + id + "/failures" + (after ? "?after=" + after : ""),
+    );
+    setRows((previous) => (after ? [...previous, ...data.rows] : data.rows));
+    setMore(data.rows.length === 50);
+  }
+  return (
+    <details
+      onToggle={(e) => {
+        if (e.currentTarget.open) run(() => load());
+      }}
+    >
+      <summary>Inspect failures</summary>
+      {rows.map((row) => (
+        <p key={row._id}>{row.message}</p>
+      ))}
+      {more && (
+        <button onClick={() => run(() => load(rows.at(-1)._id))}>
+          More failures
+        </button>
+      )}
+    </details>
+  );
+}
 function Products({ token, id, run, refresh }) {
   const [rows, setRows] = useState([]),
     [more, setMore] = useState(false);
@@ -343,9 +393,15 @@ function Products({ token, id, run, refresh }) {
           }}
         >
           <h3>{row.source?.name}</h3>
+          {row.problem && <p>Needs review · {row.problem}</p>}
           <p>
-            Selling price {money(row.applied?.fields?.price * 100)} · Estimated
-            net {money(row.estimatedProfitPaise)}
+            Selling price{" "}
+            {money(
+              row.applied?.fields?.price == null
+                ? null
+                : row.applied.fields.price * 100,
+            )}{" "}
+            · Estimated net {money(row.estimatedProfitPaise)}
           </p>
           <div className="pi-fields">
             {[
@@ -460,7 +516,7 @@ export default function AutomaticBrandImporter() {
   return (
     <main className="pi-page">
       <Link to="/admin">← Admin dashboard</Link>
-      <h1>Automatic Brand Importer</h1>
+      <h1>Import brand catalogue</h1>
       {message && <p role="alert">{message}</p>}
       <ConnectionForm
         {...{ token, run, busy, suppliers }}
@@ -584,11 +640,17 @@ export default function AutomaticBrandImporter() {
               />
               <h3>Import history</h3>
               {detail.jobs.map((j) => {
-                const done = j.imported + j.updated + j.skipped + j.failed;
+                const done =
+                  j.imported +
+                  j.updated +
+                  j.skipped +
+                  j.failed +
+                  (j.review || 0);
                 return (
                   <article key={j._id}>
                     <strong>
-                      {j.status} · {date(j.createdAt)}
+                      {j.status === "partial" ? "Partial" : j.status} ·{" "}
+                      {date(j.createdAt)}
                     </strong>
                     <progress
                       value={done}
@@ -596,18 +658,24 @@ export default function AutomaticBrandImporter() {
                       aria-label="Processed discovered products"
                     />
                     <p>
-                      {done} of {j.discovered} discovered ·{" "}
-                      {Math.max(0, j.discovered - done)} remaining on discovered
-                      pages · {j.imported} new · {j.published} published ·{" "}
-                      {j.updated} updated · {j.skipped} skipped · {j.failed}{" "}
-                      failed
+                      {j.discovered} unique products found ·{" "}
+                      {j.expected == null
+                        ? "Brand total unavailable"
+                        : "Source total " + j.expected}{" "}
+                      · {j.published} newly published · {j.updated} updated ·{" "}
+                      {j.skipped} already listed · {j.review || 0} needing
+                      review · {j.failed} failed
                     </p>
+                    {j.scanError && <p>{j.scanError}</p>}
                     {j.issues.map((e, i) => (
                       <div key={i}>{e}</div>
                     ))}
                   </article>
                 );
               })}
+              {!!detail.failures && (
+                <FailedProducts key={id} {...{ token, id, run }} />
+              )}
               <Products key={id} {...{ token, id, run, refresh }} />
               <details>
                 <summary>Reports and alerts</summary>
