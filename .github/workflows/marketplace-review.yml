@@ -69,6 +69,7 @@ jobs:
           node tests/marketplace-browser.mjs
           node tests/partner-import-browser.mjs
           GYMDROBE_PARTNER_BROWSER=webkit node tests/partner-import-browser.mjs
+          node tests/shopping-reminders.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -76,6 +77,7 @@ jobs:
           path: |
             test-results/marketplace/
             test-results/partner/
+            test-results/reminders/
           retention-days: 14
       - name: Stop disposable database
         if: always()

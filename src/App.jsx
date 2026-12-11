@@ -64,6 +64,8 @@ function shoppingPage(name, loader) {
 
 const Shop = shoppingPage("Shop", () => import("./pages/Shop.jsx"));
 const InstallAppPage = lazy(() => import("./pages/InstallAppPage.jsx"));
+const ReminderLink=lazy(()=>import("./pages/ReminderLink.jsx"));
+const AdminShoppingReminders=lazy(()=>import("./pages/AdminShoppingReminders.jsx"));
 const ProductPage = shoppingPage("ProductPage", () => import("./pages/ProductPage.jsx"));
 
 const CartPage = lazy(
@@ -622,6 +624,7 @@ function Layout() {
             fallback={<PageLoading compactLabel={{ "/cart": "Loading your bag", "/login": "Loading sign-in" }[currentPath]} />}
           >
             <Routes>
+              <Route path="/shopping-reminder" element={<ReminderLink/>}/>
               <Route path="/categories" element={<NativeCategoriesPage />} />
               <Route path="/search" element={<NativeSearchPage />} />
               <Route
@@ -777,6 +780,7 @@ function Layout() {
               {[
                 ["/admin/brands", AdminBrandsPage],
                 ["/admin/automatic-brand-importer", AutomaticBrandImporter],
+                ["/admin/shopping-reminders",AdminShoppingReminders],
                 ...(supplierPortalEnabled ? [["/admin/supplier-onboarding", AdminSupplierOnboardingPage]] : []),
                 ...(marketplaceEnabled ? [["/admin/marketplace/*", MarketplaceAdminPage]] : []),
                 [
