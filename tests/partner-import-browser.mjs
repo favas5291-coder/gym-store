@@ -213,6 +213,7 @@ try {
     .first()
     .click();
   await page.getByText("Integration and pricing settings").click();
+  assert.equal(await page.getByLabel("Pricing method").inputValue(), "smart99");
   await page.getByLabel("Calculate markup on").selectOption("supplierCost");
   assert.equal(
     await page.getByLabel("Official brand website").inputValue(),
@@ -377,7 +378,7 @@ try {
     "PASS 30 unique products over three overlapping pages, 29 published, one missing-price draft, page-one checkpoint, double submission, 29 already listed on repeat and unrelated stock preserved.",
   );
   const product = await f.Product.findOne({ name: row.name });
-  assert.equal(product.variantPrices[0].customerUnitAmount, 55000);
+  assert.equal(product.variantPrices[0].customerUnitAmount, 59900);
   const reopened = await ctx.newPage();
   await reopened.goto(f.url + "/admin/automatic-brand-importer");
   await reopened.getByText(/29 newly published/).waitFor();
@@ -419,6 +420,30 @@ try {
     "PASS mobile brand search, product page, sold-out L disabled, Black M added to cart.",
   );
   await shopper.close();
+  const pricing = await ctx.newPage();
+  await pricing.goto(f.url + "/admin/brands");
+  await pricing.getByRole("link", { name: "Pricing Automation" }).click();
+  await pricing.getByRole("button", { name: "Preview price changes" }).click();
+  await pricing
+    .getByRole("button", {
+      name: "Apply Smart Pricing to All Imported Products",
+    })
+    .waitFor();
+  for (const width of [390, 1440]) {
+    await pricing.setViewportSize({ width, height: 844 });
+    await pricing.evaluate(()=>window.scrollTo(0,0));await pricing.waitForTimeout(450);
+    assert.ok(
+      await pricing.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await pricing.screenshot({
+      path:
+        "test-results/partner/pricing-" + engine.name() + "-" + width + ".png",
+      fullPage: true,
+    });
+  }
+  assert.equal((await f.Product.findById(product._id)).price, 599);
   await ctx.close();
   const connection = await M.Connection.findOne();
   const secret = crypto.randomBytes(32).toString("hex");
@@ -486,7 +511,7 @@ try {
       const order = await f.Order.findOne({
         checkoutToken: body.checkoutToken,
       });
-      assert.equal(order.items[0].price, 550);
+      assert.equal(order.items[0].price, 599);
       assert.equal(
         await f.S.M.Entitlement.countDocuments({ order: order._id }),
         1,
@@ -550,13 +575,34 @@ try {
   );
   const route = "/admin/partner-imports/" + connection._id;
   row.variants[0].stock = 12;
-  const change = await api(
-    route,
-    { revision: connection.configurationRevision, markup: 15 },
-    f.admin,
-    "PATCH",
+  const pricePath = "/admin/partner-imports/pricing";
+  const input = {
+    source: connection.id,
+    rule: {
+      priceMode: "percentage",
+      markup: 15,
+      pricingBasis: "supplierCost",
+      syncPrice: true,
+    },
+  };
+  assert.equal(
+    (await api(pricePath + "/preview", input, f.customer)).status,
+    403,
   );
+  const plan = await api(pricePath + "/preview", input);
+  assert.equal(plan.status, 200, JSON.stringify(plan.data).slice(0, 400));
+  assert.equal(plan.data.totals.products, 30);
+  assert.equal(plan.data.totals.protected, 0);
+  const changeBody = { ...input, token: plan.data.token };
+  assert.equal((await api(pricePath + "/apply", changeBody)).status, 400);
+  changeBody.confirm = true;
+  assert.equal(
+    (await api(pricePath + "/apply", { ...changeBody, token: "bad" })).status,
+    400,
+  );
+  const change = await api(pricePath + "/apply", changeBody);
   assert.equal(change.status, 200, JSON.stringify(change.data));
+  assert.equal((await api(pricePath + "/apply", changeBody)).status, 400);
   const staleEdit = await api(
     route,
     { revision: connection.configurationRevision, markup: 20 },
@@ -568,6 +614,25 @@ try {
   assert.equal(
     (await f.Product.findById(product._id)).variantPrices[0].customerUnitAmount,
     57500,
+  );
+  const restore = { source: connection.id, action: "restore" };
+  const restorePlan = await api(pricePath + "/preview", restore);
+  assert.equal(restorePlan.data.rules[0].after.priceMode, "smart99");
+  assert.equal(
+    (
+      await api(pricePath + "/apply", {
+        ...restore,
+        confirm: true,
+        token: restorePlan.data.token,
+      })
+    ).status,
+    200,
+  );
+  await tick(sourceReader);
+  assert.equal((await f.Product.findById(product._id)).price, 599);
+  assert.equal((await f.Order.findById(cancelled._id)).items[0].price, 599);
+  console.log(
+    "PASS price preview is read-only, 599 checkout, confirmed change to percentage, stale rejection, restore and historical order preservation.",
   );
   const updated = await M.Audit.findOne({
     connection: connection._id,

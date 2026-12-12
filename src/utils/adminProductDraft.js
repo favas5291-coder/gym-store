@@ -1988,6 +1988,10 @@ export function payloadFor(
     payload.confirmSupplierStock = true;
   }
 
+  if(draft.sourceSellingPrice){
+    payload.sourceSellingPrice=draft.sourceSellingPrice;
+    if(draft.sourceMrp)payload.sourceMrp=draft.sourceMrp;
+  }
   return payload;
 }
 
