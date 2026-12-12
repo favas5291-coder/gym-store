@@ -550,19 +550,29 @@ function Layout() {
                 Customers
               </Link>
 
-              <Link
-                className="text-link"
-                to={marketplaceEnabled ? "/admin/marketplace" : "/admin/suppliers"}
-              >
-                Suppliers
-              </Link>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0 16px", alignItems: "center" }}>
+                <Link
+                  className="text-link"
+                  to={marketplaceEnabled ? "/admin/marketplace" : "/admin/suppliers"}
+                >
+                  Suppliers
+                </Link>
 
-              <Link
-                className="text-link"
-                to="/admin/kits"
-              >
-                Fitness Kits
-              </Link>
+                <Link
+                  className="text-link"
+                  to="/admin/automatic-brand-importer"
+                  aria-current={currentPath === "/admin/automatic-brand-importer" ? "page" : undefined}
+                >
+                  Import brand products
+                </Link>
+
+                <Link
+                  className="text-link"
+                  to="/admin/kits"
+                >
+                  Fitness Kits
+                </Link>
+              </div>
 
               <Link
                 className="text-link"

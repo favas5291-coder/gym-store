@@ -65,8 +65,8 @@ row.variants.push({
   availability: false,
   sku: "TRAIN-L",
 });
-delete catalogue[29].sourcePrice;
-for (const v of catalogue[29].variants) delete v.sourcePrice;
+delete catalogue[29].supplierCost;
+for (const v of catalogue[29].variants) delete v.supplierCost;
 let largeCatalogue = true;
 const sourceReader = async (_source, url) => {
   const testUrl = new URL(url, origin);
@@ -158,16 +158,65 @@ try {
     f.token(f.admin),
   );
   const page = await ctx.newPage();
-  await page.goto(f.url + "/admin/brands");
-  await page.getByRole("link", { name: "Import brand catalogue" }).click();
-  await page.getByRole("heading", { name: "Import brand catalogue" }).waitFor();
+  await fs.mkdir("test-results/partner", { recursive: true });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(f.url + "/admin/brands");
+    const nav = page.getByRole("navigation", { name: "Admin quick access" });
+    const link = nav.getByRole("link", { name: "Import brand products" });
+    await link.waitFor();
+    const labels = (await nav.getByRole("link").allTextContents()).map((s) =>
+      s.trim(),
+    );
+    const i = labels.indexOf("Suppliers");
+    assert.deepEqual(labels.slice(i, i + 3), [
+      "Suppliers",
+      "Import brand products",
+      "Fitness Kits",
+    ]);
+    await link.click();
+    await page.getByLabel("Official brand website").waitFor();
+    await page.reload();
+    await page.getByLabel("Official brand website").waitFor();
+    assert.equal(await link.getAttribute("aria-current"), "page");
+    await page.evaluate(() => document.fonts.ready);
+    const positions = await nav.getByRole("link").evaluateAll(links => links.map(a=>a.getBoundingClientRect().top));
+    assert.ok(Math.abs(positions[i]-positions[i+1]) < 4, "Importer must sit beside Suppliers");
+    await page.screenshot({
+      path:
+        "test-results/partner/navigation-" +
+        engine.name() +
+        "-" +
+        width +
+        ".png",
+    });
+    await page.goto(f.url + "/admin/brands");
+    await page
+      .locator(".gd-brand-admin")
+      .getByRole("link", { name: "Import brand products" })
+      .click();
+    await page
+      .getByRole("heading", { name: "Import brand products" })
+      .waitFor();
+  }
+  console.log(
+    "PASS Admin tools link order, active state, refresh and Brands shortcut at 1440 and 390 px.",
+  );
   await page.getByLabel("Official brand website").fill(origin);
   await page
-    .getByRole("button", { name: "Import and list products", exact: true })
+    .getByRole("button", { name: "Import all products", exact: true })
     .first()
     .click();
+  await page.getByText("Integration and pricing settings").click();
+  await page.getByLabel("Calculate markup on").selectOption("supplierCost");
+  assert.equal(
+    await page.getByLabel("Official brand website").inputValue(),
+    origin,
+  );
   await page.getByLabel("Supplier", { exact: true }).selectOption({ index: 1 });
-  await page.getByRole("button", { name: "Import and list products" }).click();
+  await page.getByRole("button", { name: "Import all products" }).click();
+  await page.getByRole("combobox", { name: "Connected brand" }).waitFor();
+  await page.reload();
   await page.getByRole("combobox", { name: "Connected brand" }).waitFor();
   await page.close();
   await tick(sourceReader);
@@ -220,7 +269,7 @@ try {
   );
   assert.match(
     (await M.Listing.findOne({ externalId: "style-29" })).problem,
-    /selling price/i,
+    /supplier cost/i,
   );
   const repeat = await api("/admin/partner-imports", { website: origin });
   const duplicate = await api("/admin/partner-imports", { website: origin });
@@ -238,7 +287,7 @@ try {
     "PASS 30 unique products over three overlapping pages, 29 published, one missing-price draft, page-one checkpoint, double submission, 29 already listed on repeat and unrelated stock preserved.",
   );
   const product = await f.Product.findOne({ name: row.name });
-  assert.equal(product.variantPrices[0].customerUnitAmount, 109890);
+  assert.equal(product.variantPrices[0].customerUnitAmount, 55000);
   const reopened = await ctx.newPage();
   await reopened.goto(f.url + "/admin/automatic-brand-importer");
   await reopened.getByText(/29 newly published/).waitFor();
@@ -347,7 +396,7 @@ try {
       const order = await f.Order.findOne({
         checkoutToken: body.checkoutToken,
       });
-      assert.equal(order.items[0].price, 1098.9);
+      assert.equal(order.items[0].price, 550);
       assert.equal(
         await f.S.M.Entitlement.countDocuments({ order: order._id }),
         1,
@@ -428,7 +477,7 @@ try {
   await tick(sourceReader);
   assert.equal(
     (await f.Product.findById(product._id)).variantPrices[0].customerUnitAmount,
-    114885,
+    57500,
   );
   const updated = await M.Audit.findOne({
     connection: connection._id,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getSuppliers } from "../services/supplierApi";
 import "./AutomaticBrandImporter.css";
@@ -13,6 +13,7 @@ const initial = {
   supplier: "",
   brand: "",
   markup: 10,
+  pricingBasis: "retail",
   rounding: "paise",
   interval: 5,
   autoPublish: true,
@@ -94,6 +95,16 @@ function Policy({ form, set }) {
   return (
     <>
       <div className="pi-fields">
+        <label>
+          Calculate markup on
+          <select
+            value={form.pricingBasis || "retail"}
+            onChange={(e) => set("pricingBasis", e.target.value)}
+          >
+            <option value="retail">Public retail price</option>
+            <option value="supplierCost">Agreed supplier cost</option>
+          </select>
+        </label>
         <label>
           Markup (%)
           <input
@@ -184,7 +195,7 @@ function ConnectionForm({ token, onCreated, run, busy, suppliers }) {
             ...(setup ? form : { website: form.website }),
           });
           if (res.setupRequired) {
-            setSetup(true);
+            setSetup(res.message);
             return;
           }
           setSetup(false);
@@ -203,12 +214,13 @@ function ConnectionForm({ token, onCreated, run, busy, suppliers }) {
             set("website", e.target.value);
             setSetup(false);
           }}
-          placeholder="https://"
+          placeholder="https://coitonic.com"
         />
       </label>
       {setup && (
         <>
-          <h2>Brand settings</h2>
+          <h2>Supplier connection required</h2>
+          <p role="status">{setup}</p>
           <label>
             Supplier
             <select
@@ -266,7 +278,7 @@ function ConnectionForm({ token, onCreated, run, busy, suppliers }) {
           </details>
         </>
       )}
-      <button disabled={busy}>Import and list products</button>
+      <button disabled={busy}>Import all products</button>
     </form>
   );
 }
@@ -393,6 +405,9 @@ function Products({ token, id, run, refresh }) {
           }}
         >
           <h3>{row.source?.name}</h3>
+          {row.product && !row.problem && (
+            <Link to={"/product/" + row.product}>Open product</Link>
+          )}
           {row.problem && <p>Needs review · {row.problem}</p>}
           <p>
             Selling price{" "}
@@ -440,6 +455,8 @@ function Products({ token, id, run, refresh }) {
 }
 export default function AutomaticBrandImporter() {
   const { token } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const selectedSource = params.get("source");
   const [sources, setSources] = useState([]),
     [suppliers, setSuppliers] = useState([]),
     [id, setId] = useState(""),
@@ -458,7 +475,11 @@ export default function AutomaticBrandImporter() {
       .then(([brands, s]) => {
         if (active) {
           setSuppliers(s.suppliers);
-          setId(brands[0]?.id || "");
+          setId(
+            brands.find((b) => b.id === selectedSource)?.id ||
+              brands[0]?.id ||
+              "",
+          );
         }
       })
       .catch((e) => {
@@ -467,7 +488,7 @@ export default function AutomaticBrandImporter() {
     return () => {
       active = false;
     };
-  }, [list, token]);
+  }, [list, token, selectedSource]);
   const refresh = useCallback(
     async (signal) => {
       if (!id) return;
@@ -516,13 +537,13 @@ export default function AutomaticBrandImporter() {
   return (
     <main className="pi-page">
       <Link to="/admin">← Admin dashboard</Link>
-      <h1>Import brand catalogue</h1>
+      <h1>Import brand products</h1>
       {message && <p role="alert">{message}</p>}
       <ConnectionForm
         {...{ token, run, busy, suppliers }}
         onCreated={async (selected) => {
           await list();
-          setId(selected);
+          setParams({ source: selected }, { replace: true });
           if (id === selected) await refresh();
         }}
       />
@@ -530,7 +551,12 @@ export default function AutomaticBrandImporter() {
         <section className="pi-panel">
           <label>
             Connected brand
-            <select value={id} onChange={(e) => setId(e.target.value)}>
+            <select
+              value={id}
+              onChange={(e) =>
+                setParams({ source: e.target.value }, { replace: true })
+              }
+            >
               {sources.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -608,13 +634,15 @@ export default function AutomaticBrandImporter() {
                 ))}
               </div>
               <p>
-                Last successful sync {date(source.lastSuccess)}
+                Last successful stock sync {date(source.lastStockSync)}
+                <br />
+                Last successful price sync {date(source.lastPriceSync)}
                 <br />
                 Next scheduled sync {date(source.nextRun)}
               </p>
               <div className="pi-actions">
                 {[
-                  ["import", "Import all products"],
+                  ["import", "Reimport connected brand"],
                   ["sync", "Sync now"],
                   [
                     source.paused ? "resume" : "pause",
@@ -643,11 +671,19 @@ export default function AutomaticBrandImporter() {
                 return (
                   <article key={j._id}>
                     <strong>
-                      {j.status === "partial" ? "Partial" : j.status} ·{" "}
-                      {date(j.createdAt)}
+                      {j.status === "partial"
+                        ? "Partial import"
+                        : j.status === "connection-required"
+                          ? "Supplier connection required"
+                          : j.status}{" "}
+                      · {date(j.createdAt)}
                     </strong>
                     <progress
-                      value={j.active && j.expected == null ? undefined : j.discovered}
+                      value={
+                        j.active && j.expected == null
+                          ? undefined
+                          : j.discovered
+                      }
                       max={Math.max(j.expected ?? j.discovered, 1)}
                       aria-label="Processed discovered products"
                     />
@@ -660,7 +696,14 @@ export default function AutomaticBrandImporter() {
                       {j.skipped} already listed · {j.review || 0} needing
                       review · {j.failed} failed
                     </p>
-                    {j.scanError && <p>{j.scanError}</p>}
+                    {j.scanError && (
+                      <p>
+                        {j.scanError}{" "}
+                        {j.active
+                          ? "The worker will retry automatically."
+                          : "Update the feed or credentials in Connection settings."}
+                      </p>
+                    )}
                     {j.issues.map((e, i) => (
                       <div key={i}>{e}</div>
                     ))}
