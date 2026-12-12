@@ -1,3 +1,4 @@
+import BrandPrice from "./BrandPrice.jsx";
 import {
   useCallback,
   useState,
@@ -192,7 +193,7 @@ export default function ProductCard({
           )}
         </Link>
 
-        {(item.badge || (featured && price.discount > 0)) && (
+        {(item.badge || (featured && item.offerUntil==null && price.discount > 0)) && (
           <span className="gm-product-badge">
             {item.badge || `${price.discount}% off`}
           </span>
@@ -247,11 +248,11 @@ export default function ProductCard({
 
         {colourDescription && <p className="gm-product-colour">{colourDescription}</p>}
         <p className="gm-product-price">
-          <strong>
+<BrandPrice product={item} size={offer?.size} color={offer?.color} price={price.selling}>          <strong>
             {!offer && item.variantPrices?.length ? "Price unavailable" : money(price.selling)}
           </strong>
 
-          {price.discount > 0 && (
+          {item.offerUntil==null && price.discount > 0 && (
             <>
               <del>
                 {money(price.price)}
@@ -260,7 +261,7 @@ export default function ProductCard({
               {!featured && <span>{price.discount}% OFF</span>}
             </>
           )}
-        </p>
+</BrandPrice>        </p>
 
         <p
           className={

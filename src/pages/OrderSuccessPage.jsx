@@ -1,3 +1,4 @@
+import {RecordedPrice} from "../components/BrandPrice";
 import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -456,7 +457,7 @@ export default function OrderSuccessPage() {
 
               <p>
                 Recorded unit price:{" "}
-                {showMoney(item.price)}
+                {showMoney(item.price)}<RecordedPrice item={item}/>
               </p>
             </div>
           </article>

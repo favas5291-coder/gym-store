@@ -1,3 +1,4 @@
+import OfferCollection from "../components/OfferCollection";
 import { Link } from "react-router-dom";
 
 import { useStore } from "../context/StoreContext.jsx";
@@ -48,6 +49,8 @@ export default function OffersPage() {
         </Link>
       </div>
 
+      <OfferCollection/>
+      <h2>Coupons</h2>
       <p className="muted">
         Coupon minimums use your item subtotal after product discounts.
         One coupon per order. Standard delivery becomes free at{" "}

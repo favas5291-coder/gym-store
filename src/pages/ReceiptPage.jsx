@@ -1,3 +1,4 @@
+import {RecordedPrice} from "../components/BrandPrice";
 import { Link, useParams } from "react-router-dom";
 
 import useCustomerOrder from "../hooks/useCustomerOrder.js";
@@ -199,6 +200,7 @@ export default function ReceiptPage() {
         "Line INR before order savings",
         "Kit",
         "Allocated item total INR",
+        "Brand list INR at purchase",
       ],
 
       ...items.map((item) => [
@@ -218,6 +220,7 @@ export default function ReceiptPage() {
         )?.name || "",
 
         allocatedTotal(item),
+        item.brandListPaise ? item.brandListPaise/100 : "",
       ]),
 
       [],
@@ -488,7 +491,7 @@ export default function ReceiptPage() {
                   <td>{item.quantity}</td>
 
                   <td>
-                    {showMoney(item.price)}
+                    {showMoney(item.price)}{item.brandListPaise && <RecordedPrice item={item}/>}
                   </td>
 
                   <td>

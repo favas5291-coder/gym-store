@@ -290,6 +290,7 @@ async function application({
 
       selectedBag: (rows) => rows,
 
+      useDeadline: () => 0,
       reviewCart: () => ({
         rows: [],
         canCheckout: false,

@@ -1990,6 +1990,8 @@ export function payloadFor(
 
   if(draft.sourceSellingPrice){
     payload.sourceSellingPrice=draft.sourceSellingPrice;
+    if(draft.sourceRegularPrice)payload.sourceRegularPrice=draft.sourceRegularPrice;
+    if(draft.sourceSaleEnd)payload.sourceSaleEnd=draft.sourceSaleEnd;
     if(draft.sourceMrp)payload.sourceMrp=draft.sourceMrp;
   }
   return payload;

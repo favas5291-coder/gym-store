@@ -1,3 +1,4 @@
+import BrandPrice from "./BrandPrice";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { claimHomeVideo, releaseHomeVideo } from "../utils/homeMedia.js";
@@ -94,7 +95,7 @@ function Playlist({ clips, fallback }) {
       </div>
       <div className="home-feature-copy">
         <h3>{product.name}</h3>
-        <p>{money(priceDetails(product).selling)}</p>
+        <p><BrandPrice product={product} price={priceDetails(product).selling}>{money(priceDetails(product).selling)}</BrandPrice></p>
         <Link className="button" to={to}>Shop this product</Link>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import {RecordedPrice} from "../components/BrandPrice";
 import { guestAccess } from "../utils/guestCheckout.js";
 
 import KitFulfillmentTracking from "../components/KitFulfillmentTracking.jsx";
@@ -938,7 +939,7 @@ function OrderDetail({
 
                   <p>
                     Purchased unit price:{" "}
-                    {showMoney(unit)}
+                    {showMoney(unit)}<RecordedPrice item={item}/>
                   </p>
 
                   <strong>

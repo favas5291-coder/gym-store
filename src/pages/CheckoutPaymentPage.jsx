@@ -1,3 +1,4 @@
+import {useDeadline} from "../components/BrandPrice";
 import FreeShippingProgress from "../components/FreeShippingProgress.jsx";
 import { ensureGuestAccess, guestAccess } from "../utils/guestCheckout.js";
 
@@ -643,6 +644,7 @@ function Checkout({ auth, mode }) {
     },
   );
 
+  useDeadline(Math.min(...review.rows.map(r=>r.comparison?.until??Infinity)));
   const hasKits = containsKit(items);
 
   const kitIssue = kitSelectionIssue(
@@ -3843,8 +3845,7 @@ function Checkout({ auth, mode }) {
                   !pending && (
                     <div>
                       <dt>
-                        Product savings
-                        included above
+                        Savings against reference prices included above
                       </dt>
 
                       <dd>

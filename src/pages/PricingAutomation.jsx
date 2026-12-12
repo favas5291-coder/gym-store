@@ -12,8 +12,14 @@ const initial = {
   markup: 10,
   rounding: "paise",
   syncPrice: true,
+  autoOffers: true,
+  offerCollection: true,
+  minBadge: 1,
 };
 const labels = {
+  comparisons: "Eligible comparisons",
+  badges: "With badges",
+  missingReference: "No brand list price",
   products: "Imported products",
   automatic: "Automatic",
   manual: "Manual",
@@ -58,6 +64,9 @@ function download(rows) {
       "Product",
       "Size",
       "Colour",
+      "Brand list INR",
+      "Savings INR",
+      "Percent off",
       "Source INR",
       "MRP",
       "Supplier cost",
@@ -75,6 +84,9 @@ function download(rows) {
         r.name,
         o.size,
         o.color,
+        o.regularPrice,
+        o.comparison?.savings / 100 || "",
+        o.comparison?.percent ?? "",
         o.retail,
         o.mrp,
         o.supplierCost,
@@ -196,7 +208,8 @@ export default function PricingAutomation() {
       <h1>Pricing Automation</h1>
       <p>
         New brands add at least ₹99 to the current selling price and round up to
-        a price ending in 99. Preview a new rule before applying it to existing products.
+        a price ending in 99. Preview a new rule before applying it to existing
+        products.
       </p>
       <fieldset className="pi-panel" disabled={busy}>
         <label>
@@ -208,7 +221,20 @@ export default function PricingAutomation() {
               show(null);
               history(null);
               say("");
-              change(initial);
+              const selected = brands.find((c) => c.id === e.target.value);
+              change(
+                selected
+                  ? {
+                      ...initial,
+                      ...Object.fromEntries(
+                        Object.keys(initial).map((k) => [
+                          k,
+                          selected[k] ?? initial[k],
+                        ]),
+                      ),
+                    }
+                  : initial,
+              );
             }}
           >
             <option value="">All imported brands</option>
@@ -242,7 +268,40 @@ export default function PricingAutomation() {
         <div className="pi-fields">
           <PriceRule form={rule} set={set} />
         </div>
+        <h2>Automatic offers</h2>
+        <p>
+          Use each option’s active brand list price. A verified list price above
+          the selling price shows a strikethrough and savings. Expired
+          comparisons disappear automatically.
+        </p>
         <div className="pi-toggles">
+          <label>
+            <input
+              type="checkbox"
+              checked={rule.autoOffers}
+              onChange={(e) => set("autoOffers", e.target.checked)}
+            />
+            Show verified brand comparisons
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={rule.offerCollection}
+              onChange={(e) => set("offerCollection", e.target.checked)}
+            />
+            Include in Offers
+          </label>
+          <label>
+            Badge minimum (%)
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="1"
+              value={rule.minBadge}
+              onChange={(e) => set("minBadge", Number(e.target.value))}
+            />
+          </label>
           <label>
             <input
               type="checkbox"
@@ -257,6 +316,9 @@ export default function PricingAutomation() {
           prices and can prevent checkout if the supplier price changes.
         </p>
         <div className="pi-actions">
+          <button onClick={() => preview("offers")}>
+            Preview automatic offers
+          </button>
           <button onClick={() => preview("apply")}>
             Preview price changes
           </button>
@@ -289,9 +351,11 @@ export default function PricingAutomation() {
       {plan && (
         <section className="pi-panel">
           <h2>
-            {plan.input.action === "restore"
-              ? "Restore previous rule"
-              : "Price preview"}
+            {plan.input.action === "offers"
+              ? "Offer settings only · current pricing rules retained"
+              : plan.input.action === "restore"
+                ? "Restore previous rule"
+                : "Price preview"}
           </h2>
           <p>
             Source prices will be verified again during sync. Changing a rule
@@ -327,11 +391,15 @@ export default function PricingAutomation() {
           </p>
           <div className="pi-actions">
             <button onClick={confirm} disabled={busy}>
-              {plan.input.action === "restore"
-                ? "Confirm previous pricing rule"
-                : !source && rule.priceMode === "smart99"
-                  ? "Apply Smart Pricing to All Imported Products"
-                  : "Confirm pricing changes"}
+              {plan.input.action === "offers"
+                ? source
+                  ? "Apply automatic offers to this brand"
+                  : "Apply Automatic Offers to All Imported Products"
+                : plan.input.action === "restore"
+                  ? "Confirm previous pricing rule"
+                  : !source && rule.priceMode === "smart99"
+                    ? "Apply Smart Pricing to All Imported Products"
+                    : "Confirm pricing changes"}
             </button>
             <button className="quiet" onClick={() => download(plan.rows)}>
               Export pricing report
@@ -367,6 +435,17 @@ export default function PricingAutomation() {
                   </b>{" "}
                   · {rupees(o.current)} → <b>{rupees(o.proposed)}</b>
                   <p>
+                    {o.comparison && (
+                      <>
+                        <del>
+                          Brand list price {rupees(o.comparison.reference)}
+                        </del>{" "}
+                        <strong>{rupees(o.proposed)}</strong> ·{" "}
+                        {o.comparison.percent}% off · Save{" "}
+                        {rupees(o.comparison.savings)}
+                        <br />
+                      </>
+                    )}
                     Source {rupees(o.sourcePaise)} · Markup{" "}
                     {rupees(o.baseMarkupPaise)} · Rounding{" "}
                     {rupees(o.adjustmentPaise)} · Net {rupees(o.profitPaise)}

@@ -227,6 +227,7 @@ const common = {
   ...cart,
   ...purchase,
   ...pricing,
+  BrandPrice: "BrandPrice",
   ...information,
 
   h,

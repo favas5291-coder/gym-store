@@ -1,3 +1,4 @@
+import BrandPrice from "./BrandPrice.jsx";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
@@ -117,7 +118,7 @@ function suggestions(query, result) {
     if (color) selection.set("colour", color);
     if (size) selection.set("size", size);
     const href = "/product/" + encodeURIComponent(product.id) + (selection.size ? "?" + selection : "");
-    return { type: "product", label: product.name, product, price, available, color, href };
+    return { type: "product", label: product.name, product, price, available, color, size, href };
   });
   const sections = [
     ...result.categories.slice(0, 2).map(label => ({ type: "category", label })),
@@ -552,7 +553,7 @@ export default function StorefrontSearch({
                 option.type === "category" || option.type === "brand" ? <Tag size={17} /> : <Search size={17} />}
               <span className={"gs-copy" + (option.type === "brand" && !query ? " gn-sr" : "")} aria-hidden={option.type === "brand" && !query || undefined}>
                 <strong>{option.label}</strong>
-                {option.product && <small>{option.price == null ? "Price unavailable" : "₹" + option.price.toLocaleString("en-IN")}
+                {option.product && <small><BrandPrice product={option.product} size={option.size} color={option.color} price={option.price}>{option.price == null ? "Price unavailable" : "₹" + option.price.toLocaleString("en-IN")}</BrandPrice>
                   {option.product.gender && <span className="gs-variant"> · {option.product.gender}</span>}
                   {!option.available ? " · Out of stock" : ""}</small>}
               </span>
