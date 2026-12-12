@@ -42,7 +42,9 @@
     "@capgo/capacitor-social-login": "8.7.5",
     "@mediapipe/tasks-vision": "1.0.1",
     "cors": "^2.8.6",
+    "fflate": "^0.8.2",
     "lucide-react": "1.62.0",
+    "papaparse": "^5.5.3",
     "react": "19.1.1",
     "react-dom": "19.1.1",
     "react-router-dom": "7.18.4"

@@ -216,6 +216,7 @@ try {
   await page.getByText("Integration and pricing settings").click();
   assert.equal(await page.getByLabel("Pricing method").inputValue(), "smart99");
   await page.getByLabel("Calculate markup on").selectOption("supplierCost");
+  await page.getByLabel("Publish validated products").check();
   assert.equal(
     await page.getByLabel("Official brand website").inputValue(),
     origin,
@@ -382,6 +383,9 @@ try {
   assert.equal(product.variantPrices[0].customerUnitAmount, 59900);
   const reopened = await ctx.newPage();
   await reopened.goto(f.url + "/admin/automatic-brand-importer");
+  await reopened.locator(".pub-grid h4").first().waitFor();
+  assert.equal(await reopened.locator(".pub-totals b").first().innerText(), "30");
+  await reopened.getByText("Import history", { exact: true }).click();
   await reopened.getByText(/29 newly published/).waitFor();
   assert.ok(
     await reopened.evaluate(

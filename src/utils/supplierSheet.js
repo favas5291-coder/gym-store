@@ -1,0 +1,153 @@
+import Papa from "papaparse";
+import { unzipSync, strFromU8 } from "fflate";
+const header = ["Product ID", "Variant ID", "SKU", "Product", "Option", "MRP"];
+const code = (v) =>
+  String(v ?? "")
+    .trim()
+    .replace(/^'/, "");
+const safe = (v) =>
+  v == null ? "" : (/^[\s]*[=+@-]/.test(String(v)) ? "'" : "") + String(v);
+export function template(rows) {
+  return (
+    "\ufeff" +
+    Papa.unparse(
+      [
+        header,
+        ...rows.flatMap((r) =>
+          r.variants.map((v) =>
+            [
+              r.key,
+              v.key === "v_undefined" ? "" : v.key,
+              v.sku,
+              r.name,
+              v.option,
+              "",
+            ].map(safe),
+          ),
+        ),
+      ],
+      { quotes: true },
+    )
+  );
+}
+// Read values only. No hyperlinks, formulas, macros, embedded objects or remote resources.
+export function excelRows(bytes) {
+  let size = 0,
+    n = 0;
+  const files = unzipSync(bytes, {
+    filter(f) {
+      if (++n > 1500) throw Error("Too many files in this workbook.");
+      if (!/^xl\/(sharedStrings|worksheets\/sheet1)\.xml$/.test(f.name))
+        return false;
+      if ((size += f.originalSize) > 12000000)
+        throw Error("Split the price list into smaller files.");
+      return true;
+    },
+  });
+  function xml(name) {
+    const buf = files["xl/" + name + ".xml"];
+    if (!buf) return null;
+    const raw = strFromU8(buf);
+    if (/<!DOCTYPE|<!ENTITY/i.test(raw))
+      throw Error("Use a plain supplier workbook.");
+    const doc = new DOMParser().parseFromString(raw, "application/xml");
+    if (doc.querySelector("parsererror, f"))
+      throw Error("Upload plain cell values without formulas.");
+    return doc;
+  }
+  const strings = Array.from(
+    xml("sharedStrings")?.querySelectorAll("si") || [],
+    (s) => s.textContent,
+  );
+  const sheet = xml("worksheets/sheet1");
+  if (!sheet) throw Error("Put the supplier list on Sheet 1.");
+  return Array.from(sheet.querySelectorAll("row"), (row) => {
+    const cells = [];
+    for (const cell of row.querySelectorAll("c")) {
+      const col = cell.getAttribute("r")?.match(/^[A-Z]{1,2}(?=\d)/)?.[0];
+      if (!col) continue;
+      const index =
+        [...col].reduce((s, c) => s * 26 + c.charCodeAt(0) - 64, 0) - 1;
+      const value = cell.querySelector("v, is")?.textContent || "";
+      cells[index] =
+        cell.getAttribute("t") === "s" ? strings[Number(value)] : value;
+    }
+    return cells;
+  });
+}
+export async function readSheet(file, rows) {
+  if (file.size > 5000000) throw Error("Choose a CSV or XLSX file under 5 MB.");
+  let data;
+  if (/\.xlsx$/i.test(file.name))
+    data = excelRows(new Uint8Array(await file.arrayBuffer()));
+  else if (/\.csv$/i.test(file.name)) {
+    const parsed = Papa.parse(await file.text(), { skipEmptyLines: "greedy" });
+    if (parsed.errors.length) throw Error("Check the CSV columns and quotes.");
+    data = parsed.data;
+  } else throw Error("Save the price list as CSV or Excel (.xlsx).");
+  return matchRows(data, rows);
+}
+export function matchRows(data, rows) {
+  const names = (data[0] || []).map((x) =>
+    code(x)
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, ""),
+  );
+  const col = (...keys) => names.findIndex((k) => keys.includes(k));
+  const amount = col("mrp", "mrpinr", "maximumretailprice", "verifiedmrp"),
+    pid = col("productid", "productkey"),
+    vid = col("variantid"),
+    sku = col("sku", "variantsku", "productsku");
+  if (amount < 0 || Math.max(pid, vid, sku) < 0)
+    throw Error("Include MRP and a product ID, variant ID or SKU column.");
+  const byId = new Map(),
+    bySku = new Map(),
+    out = new Map();
+  function add(map, key, target) {
+    if (!key) return;
+    map.set(key, map.has(key) ? null : target);
+  }
+  for (const r of rows) {
+    add(byId, r.key, { p: r.key, id: r.key });
+    for (const v of r.variants) {
+      const target = {
+        p: r.key,
+        id: v.key === "v_undefined" ? r.key : v.key,
+        sku: code(v.sku).toUpperCase(),
+      };
+      if (v.key !== "v_undefined") add(byId, v.key, target);
+      if (target.id !== r.key || r.variants.length === 1)
+        add(bySku, target.sku, target);
+    }
+  }
+  data.slice(1).forEach((row, i) => {
+    const raw = code(row[amount]);
+    if (!raw) return;
+    const p = code(row[pid]).replace(/^p_/, ""),
+      v = code(row[vid]).replace(/^v_/, ""),
+      s = code(row[sku]).toUpperCase();
+    const target = v
+      ? byId.get("v_" + v)
+      : s
+        ? bySku.get(s)
+        : byId.get("p_" + p);
+    const error = (msg) => {
+      throw Error("Row " + (i + 2) + " · " + msg);
+    };
+    if (
+      !target ||
+      !/^([pv]_\d{1,24})$/.test(target.id) ||
+      (p && target.p !== "p_" + p) ||
+      (s && target.sku !== s)
+    )
+      error("Unmatched or ambiguous item. Use the template IDs.");
+    const value = raw.replace(/^₹\s*/, "");
+    if (!/^\d{1,8}(\.\d{1,2})?$/.test(value) || Number(value) <= 0)
+      error("Enter a positive MRP in rupees.");
+    if (out.has(target.id) && out.get(target.id) !== value)
+      error("Conflicting MRPs for one item.");
+    out.set(target.id, value);
+  });
+  if (!out.size) throw Error("No filled MRP cells were found.");
+  return [...out].map((pair) => pair.join(",")).join("\n");
+}

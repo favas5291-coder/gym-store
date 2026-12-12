@@ -21,7 +21,7 @@ const initial = {
   pricingBasis: "retail",
   rounding: "paise",
   interval: 1440,
-  autoPublish: true,
+  autoPublish: false,
   mrpRequired: true,
   syncStock: true,
   syncPrice: true,
@@ -211,6 +211,7 @@ function ConnectionForm({ token, onCreated, run, busy, suppliers }) {
             </select>
           </label>
           <Link to="/admin/suppliers">Manage or create a supplier</Link>
+          <p>Import for review first. To publish eligible products immediately, enable automatic publishing in the settings below.</p>
           <details>
             <summary>Integration and pricing settings</summary>
             <label>
@@ -425,7 +426,7 @@ function Products({ token, id, run, refresh }) {
   );
 }
 export default function AutomaticBrandImporter() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const [params, setParams] = useSearchParams();
   const selectedSource = params.get("source");
   const [sources, setSources] = useState([]),
@@ -509,7 +510,8 @@ export default function AutomaticBrandImporter() {
     <main className="pi-page">
       <Link to="/admin">← Admin dashboard</Link>
       <h1>Import brand products</h1>
-      <Link to="/admin/brands/inventory">Inventory Sync</Link> · <Link to="/admin/brands/pricing">Pricing Automation</Link>
+      <p className="pi-steps">1 · Add a brand <span>→</span> 2 · Review <span>→</span> 3 · Publish</p>
+
       {message && <p role="alert">{message}</p>}
       <ConnectionForm
         {...{ token, run, busy, suppliers }}
@@ -536,9 +538,10 @@ export default function AutomaticBrandImporter() {
               ))}
             </select>
           </label>
-          {source && (
+          {source && source.id===id && (
             <>
-              <h2>{source.name}</h2>
+              <ImportRepair key={"repair-"+source.id+"-"+source.revision} {...{source,request,token,refresh,busy,run,detail,user}}/>
+              <details id="advanced"><summary>Advanced settings</summary>
               {source.logoCandidate && (
                 <div>
                   <img
@@ -607,7 +610,7 @@ export default function AutomaticBrandImporter() {
                   </div>
                 ))}
               </div>
-              <ImportRepair key={"repair-"+source.id} {...{source,request,token,refresh,busy,run}}/>
+
               <p>
                 Last successful stock sync {date(source.lastStockSync)}
                 <br />
@@ -641,10 +644,12 @@ export default function AutomaticBrandImporter() {
                   })
                 }
               />
-              <h3>Import history</h3>
+              </details>
+              <details><summary>Import history</summary>
               {detail.jobs.map((j) => {
                 return (
                   <article key={j._id}>
+                    {j.mode==="prepare"&&<p>Private catalogue check</p>}
                     <strong>
                       {j.status === "partial"
                         ? "Partial import"
@@ -688,6 +693,7 @@ export default function AutomaticBrandImporter() {
               {!!detail.failures && (
                 <FailedProducts key={id} {...{ token, id, run }} />
               )}
+              </details>
               <Products key={id} {...{ token, id, run, refresh }} />
               <details>
                 <summary>Reports and alerts</summary>
@@ -768,6 +774,7 @@ export default function AutomaticBrandImporter() {
           )}
         </section>
       )}
+      <nav aria-label="Brand tools"><Link to="/admin/brands/inventory">Inventory Sync</Link> · <Link to="/admin/brands/pricing">Pricing Automation</Link></nav>
     </main>
   );
 }

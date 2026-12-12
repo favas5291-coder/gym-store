@@ -127,3 +127,52 @@
 .pi-repair article {clear:both}
 .pi-repair button {max-width:100%; white-space:normal; margin:6px 0}
 .pi-repair .pi-toggles input {flex:none}
+.pi-steps{display:flex;gap:10px;font-weight:600;align-items:center;font-size:clamp(13px,2vw,16px);margin:0 0 18px}
+.pi-steps span{color:#829c89}
+.pi-page summary{font-weight:650}
+.pi-page form.pi-panel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}
+.pi-page form.pi-panel>*{grid-column:1/-1;min-width:0}
+.pi-page form.pi-panel>label:first-child{margin:0;grid-column:1}
+.pi-page form.pi-panel>label:first-child+button{grid-column:2}
+.pi-page :is(section,details,article,div){min-width:0}
+.publication{overflow-wrap:anywhere;font-size:15px;line-height:1.45}
+.publication button,.publication input,.publication select{max-width:100%;white-space:normal}
+.publication small{display:block;font-size:13px;color:#51655d}
+.publication [id],.pi-page #advanced{scroll-margin-top:190px}
+.pub-heading,.pub-issues>div{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pub-heading h2{font-size:23px;margin:4px 0}
+.pub-heading span,.pub-check span{font-weight:650;padding:4px 10px;border-radius:20px;background:#e1efe5;font-size:13px}
+.pub-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:16px 4px;border-radius:12px;color:#fff;background:#10443b;margin:14px 0;text-align:center;font-size:13px}
+.pub-totals b{display:block;font-size:clamp(20px,3vw,27px);line-height:1.3}
+.pub-totals div+div{border-left:1px solid #ffffff40}
+.pub-caption{font-size:14px;color:#4a6059}
+.pub-issues,.pub-result{background:#fff;border:1px solid #dbdfd6;padding:16px;border-radius:12px}
+.pub-issues h3,.pub-grid h4{margin:0}
+.pub-issues small{margin-bottom:12px}
+.pub-issues>div{border-top:1px solid #e6e9e4;padding:10px 0}
+.pub-issues button,.pub-issues a{color:#114c40;background:#edf4ef;font-weight:600;border-radius:8px;padding:10px;text-decoration:none}
+.pi-page .pub-check{display:flex;align-items:center;gap:8px;font-size:14px;margin:6px 0;min-height:38px}
+.pi-page .pub-check input{width:19px;min-height:19px;flex:none;accent-color:#124c40}
+#publish-action{display:grid;gap:10px;margin:18px 0;text-align:center}
+#publish-action p{font-size:14px;margin:0}
+#publish-action button{font-weight:650;padding:14px}
+#publish-action .pub-fix{color:#124c40;border:1px solid #124c40;background:white}
+#publish-action a{color:#124c40;font-weight:bold;padding:10px}
+.pub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,183px),1fr));gap:12px;margin:16px 0}
+.pi-page .pub-grid article{padding:10px;background:white;border:1px solid #e2e4de;border-radius:12px;font-size:14px}
+.pub-grid img{display:block;width:100%;aspect-ratio:4/5;object-fit:contain;background:#fafafa;border-radius:8px}
+.pub-grid h4{font-size:15px;margin:6px 0}
+.pub-grid [data-state=Attention]{background:#fff1d7;color:#835012}
+.pub-grid [data-state=Published]{background:#e1edf9;color:#154d81}
+.pub-grid details{margin:6px 0;font-size:13px}
+.publication [role=alert]{color:#903b20}
+@media(max-width:580px){
+.pi-page{padding-inline:12px}
+.pi-page form.pi-panel>label:first-child+button{grid-column:1/-1}
+.pub-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.pi-page .pub-grid article{padding:7px}
+.pub-issues button,.pub-issues a{width:100%;text-align:center;box-sizing:border-box}
+.pub-totals{font-size:12px}
+.pub-issues{padding:12px}
+.pi-page .pub-check span{padding:4px 6px}
+}

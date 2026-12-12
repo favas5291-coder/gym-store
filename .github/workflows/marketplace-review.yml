@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: favas5291-coder/gym-drobe-backend
-          ref: e4213e89caac9e094cc9db6c22212705714746a4
+          ref: 9bf17fc1eef2669829057868d39ebc7f88eff5c0
           path: .qa-marketplace-backend
       - run: npm ci --prefix .qa-marketplace-backend
       - name: Isolated browser tooling
