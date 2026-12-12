@@ -120,3 +120,10 @@
 @media (max-width: 560px) {
   .pi-page > form.pi-panel > button { width: 100%; }
 }
+.pi-repair { margin: 20px 0; padding:16px; background:#fff; border:1px solid #d8ded7; border-radius:14px; overflow-wrap:anywhere }
+.pi-repair h3 {margin:8px 0}
+.pi-repair textarea {width:100%; min-width:0; min-height:90px; box-sizing:border-box}
+.pi-repair img {float:left; object-fit:contain; margin-right:14px}
+.pi-repair article {clear:both}
+.pi-repair button {max-width:100%; white-space:normal; margin:6px 0}
+.pi-repair .pi-toggles input {flex:none}

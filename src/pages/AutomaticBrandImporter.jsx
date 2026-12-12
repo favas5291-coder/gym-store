@@ -1,3 +1,4 @@
+import ImportRepair from "../components/ImportRepair";
 import PriceRule from "../components/PriceRule";
 import {priceMethods} from "../utils/smartPrice";
 import { useCallback, useEffect, useState } from "react";
@@ -136,6 +137,7 @@ function Policy({ form, set }) {
       </label>
       <CategoryMapping form={form} set={set} />
       <div className="pi-toggles">
+        {!form.id && <label><input type="checkbox" checked={!!form.statusSales} onChange={e=>set("statusSales",e.target.checked)}/>Shopify supplier guarantees one unit per available variant when counts are hidden</label>}
         {settings.filter(([k])=>!form.id||k!=="syncPrice").map(([k, label]) => (
           <label key={k}>
             <input
@@ -575,10 +577,12 @@ export default function AutomaticBrandImporter() {
                   : source.lastError ||
                     (source.stale ? "Awaiting fresh inventory" : "Connected")}
               </p>
+              {detail.total>0 && !detail.counts.active&&<p role="status">No active listings. Check publication requirements below before reimporting.</p>}
               <div className="pi-numbers">
                 {[
                   [detail.total, "Imported"],
                   [detail.counts.active, "Active"],
+                  [detail.review??"—","Needs review"],
                   [detail.counts.outOfStock, "Out of stock"],
                   [detail.failures, "Failed products"],
                   [
@@ -603,6 +607,7 @@ export default function AutomaticBrandImporter() {
                   </div>
                 ))}
               </div>
+              <ImportRepair key={"repair-"+source.id} {...{source,request,token,refresh,busy,run}}/>
               <p>
                 Last successful stock sync {date(source.lastStockSync)}
                 <br />

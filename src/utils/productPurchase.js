@@ -140,6 +140,7 @@ export function purchaseState(
       "Enter a whole-number quantity of at least 1.";
   } else if (qty > stock) {
     message =
+      product.availabilityOptions?.length ? "Limit one per selection. Reduce your quantity." :
       `Only ${stock} available for this selection. ` +
       "Reduce your quantity.";
   } else if (qty > MAX_PURCHASE_QUANTITY) {

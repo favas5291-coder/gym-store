@@ -1,0 +1,29 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { getTotalStock, getVariantStock } from "../src/utils/cartUtils.js";
+import { catalogueOffer } from "../src/utils/catalogueOffer.js";
+test("status-only products expose one purchasable option without fabricating counted stock", () => {
+  const p = {
+    stock: 0,
+    stockStatus: "in-stock",
+    variants: { Grey: { S: 0, M: 0 } },
+    sizes: ["S", "M"],
+    colors: ["Grey"],
+    availabilityOptions: [
+      { size: "S", color: "Grey", available: false, remaining: 0 },
+      { size: "M", color: "Grey", available: true, remaining: 1 },
+    ],
+    variantPrices: [
+      { size: "S", color: "Grey", customerUnitAmount: 59900 },
+      { size: "M", color: "Grey", customerUnitAmount: 69900 },
+    ],
+  };
+  assert.equal(getTotalStock(p), 1);
+  assert.equal(getVariantStock(p, "S", "Grey"), 0);
+  assert.equal(getVariantStock(p, "M", "Grey"), 1);
+  assert.equal(getVariantStock(p, "M", "Red"), 0);
+  assert.equal(catalogueOffer(p).price, 699);
+  p.availabilityOptions[1].remaining = 0;
+  assert.equal(catalogueOffer(p).available, false);
+  assert.equal(getTotalStock(p), 0);
+});
