@@ -145,6 +145,7 @@ export function getTotalStock(product) {
     return 0;
   }
 
+  if (product.availabilityOptions?.length && !hasVariants(product)) return getVariantStock(product);
   if (!hasVariants(product)) {
     return count(product.stock);
   }
@@ -193,6 +194,8 @@ export function getVariantStock(
     return 0;
   }
 
+  const allowance = product.availabilityOptions?.find(v=>v.size===(option(selectedSize)||"") && v.color===(option(selectedColor)||""));
+  if (allowance) return allowance.available && allowance.remaining===1 ? 1 : 0;
   if (!hasVariants(product)) {
     return count(product.stock);
   }
@@ -610,7 +613,7 @@ export function validateCartItem(
 
   if (qty > stock) {
     return fail(
-      `Only ${stock} available for this selection.`,
+      product.availabilityOptions?.length ? "Limit one per selection." : `Only ${stock} available for this selection.`,
     );
   }
 

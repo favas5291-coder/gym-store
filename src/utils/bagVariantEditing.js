@@ -124,7 +124,7 @@ export function previewBagVariant(
 
     return fail(
       stockShortage
-        ? `Only ${state.stock} available. The combined quantity would be ${combinedQuantity}. Choose another option or adjust your bag quantity first.`
+        ? product?.availabilityOptions?.length ? "Limit one per selection. Adjust your bag quantity first." : `Only ${state.stock} available. The combined quantity would be ${combinedQuantity}. Choose another option or adjust your bag quantity first.`
         : state.message,
     );
   }

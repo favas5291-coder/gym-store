@@ -600,6 +600,8 @@ function ProductOptionsContent({
       ? totalStock <= 0
         ? "Out of stock"
         : "This combination is unavailable. Choose another option."
+      : product.availabilityOptions?.length
+        ? "Available · Limit one per selection, verified at checkout"
       : state.stock <= 5
         ? `Only ${state.stock} available for this selection`
         : `${state.stock} available for this selection`;
