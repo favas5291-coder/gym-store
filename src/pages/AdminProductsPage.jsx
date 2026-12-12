@@ -1,3 +1,5 @@
+import {editorSource} from "../utils/smartPrice";
+import {PriceBreakdown} from "../components/PriceRule";
 import ProductSourceSuggestions from "../components/ProductSourceSuggestions.jsx";
 import ProductColorImagesEditor from "../components/ProductColorImagesEditor.jsx";
 
@@ -75,12 +77,12 @@ const SECTIONS = [
     title: "3. Price",
 
     help:
-      "Enter the original price in rupees and an accurate discount.",
+      "Enter the current source selling price to calculate the final price, or set a manual price below.",
 
     fields: [
       [
         "price",
-        "Original price (₹)",
+        "Listing price (₹)",
         "999",
         "number",
         true,
@@ -519,6 +521,7 @@ function ProductEditor({
     setDraft((current) => ({
       ...current,
       [name]: value,
+      ...(["price","discount"].includes(name)?{sourceSellingPrice:"",sourceMrp:""}:{}),
 
       ...(
         [
@@ -701,9 +704,10 @@ function ProductEditor({
               url={draft.meeshoProductLink || ""}
               token={token}
               allowPrice={!Number(draft.discount)}
-              onPrice={value => change("price", String(value))}
+              onPrice={value=>setDraft(current=>({...current,...editorSource(value)}))}
               onDetails={result => setDraft(current => ({
                 ...current,
+                ...(!current.price && result.currency==="INR" && result.low>0 && result.low===result.high ? editorSource(result.low) : {}),
                 name: current.name || result.name,
                 category: current.category || options.categories.find(category => category.toLowerCase() === result.category.toLowerCase()) || "",
               }))}
@@ -878,6 +882,15 @@ function ProductEditor({
                   {section.help}
                 </p>
 
+                {section.id==="pricing"&&<div className="ap-price-preview">
+                  <label>Original website selling price (₹)
+                  <input type="number" min="0.01" step="0.01" inputMode="decimal" placeholder="500" value={draft.sourceSellingPrice||""} onChange={e=>setDraft(current=>({...current,...editorSource(e.target.value)}))}/></label>
+                  {draft.sourceSellingPrice&&<>
+                    <label>Verified MRP (₹), if applicable<input type="number" min={draft.price||0.01} step=".01" value={draft.sourceMrp||""} onChange={e=>change("sourceMrp",e.target.value)}/></label>
+                    <PriceBreakdown value={draft.sourceSellingPrice}/>
+                    <p>Editing the listing price or discount switches to manual pricing.</p>
+                  </>}
+                </div>}
                 {section.id === "options" && (
                   <VariantLabelFields
                     draft={draft}

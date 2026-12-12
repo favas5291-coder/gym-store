@@ -1,3 +1,5 @@
+import PriceRule from "../components/PriceRule";
+import {priceMethods} from "../utils/smartPrice";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -13,6 +15,8 @@ const initial = {
   supplier: "",
   brand: "",
   markup: 10,
+  priceMode:"smart99",
+  fixedAmount:99,
   pricingBasis: "retail",
   rounding: "paise",
   interval: 1440,
@@ -97,44 +101,7 @@ function Policy({ form, set }) {
   return (
     <>
       <div className="pi-fields">
-        <label>
-          Calculate markup on
-          <select
-            value={form.pricingBasis || "retail"}
-            onChange={(e) => set("pricingBasis", e.target.value)}
-          >
-            <option value="retail">Public retail price</option>
-            <option value="supplierCost">Agreed supplier cost</option>
-          </select>
-        </label>
-        <label>
-          Markup (%)
-          <input
-            type="number"
-            list="partner-markups"
-            min="0"
-            max="1000"
-            step=".01"
-            required
-            value={form.markup}
-            onChange={(e) => set("markup", e.target.value)}
-          />
-          <datalist id="partner-markups">
-            {[5, 10, 15, 20].map((n) => (
-              <option key={n} value={n} />
-            ))}
-          </datalist>
-        </label>
-        <label>
-          Round selling prices
-          <select
-            value={form.rounding}
-            onChange={(e) => set("rounding", e.target.value)}
-          >
-            <option value="paise">Nearest paise</option>
-            <option value="rupee">Nearest rupee</option>
-          </select>
-        </label>
+        {form.id?<Link to={"/admin/brands/pricing?source="+form.id}>Preview and change pricing</Link>:<PriceRule form={form} set={set}/>}
         <label>
           Synchronization
           <select
@@ -169,7 +136,7 @@ function Policy({ form, set }) {
       </label>
       <CategoryMapping form={form} set={set} />
       <div className="pi-toggles">
-        {settings.map(([k, label]) => (
+        {settings.filter(([k])=>!form.id||k!=="syncPrice").map(([k, label]) => (
           <label key={k}>
             <input
               type="checkbox"
@@ -540,7 +507,7 @@ export default function AutomaticBrandImporter() {
     <main className="pi-page">
       <Link to="/admin">← Admin dashboard</Link>
       <h1>Import brand products</h1>
-      <Link to="/admin/brands/inventory">Inventory Sync</Link>
+      <Link to="/admin/brands/inventory">Inventory Sync</Link> · <Link to="/admin/brands/pricing">Pricing Automation</Link>
       {message && <p role="alert">{message}</p>}
       <ConnectionForm
         {...{ token, run, busy, suppliers }}
@@ -628,7 +595,7 @@ export default function AutomaticBrandImporter() {
                       detail.counts.active,
                     "Active listings with known costs",
                   ],
-                  [source.markup + "%", "Markup"],
+                  [source.priceMode==="percentage"?source.markup+"%":priceMethods[source.priceMode], "Pricing method"],
                 ].map(([v, k]) => (
                   <div key={k}>
                     <strong>{v}</strong>
