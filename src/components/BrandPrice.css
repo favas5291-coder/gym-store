@@ -1,0 +1,73 @@
+.gd-reference.gd-reference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  line-height: 1.4;
+  color: #123e34;
+  white-space: normal;
+}
+.gd-reference.gd-reference > strong {
+  font-weight: 750;
+  color: #103a31;
+}
+.gd-reference.gd-reference > span,
+.gd-reference.gd-reference del {
+  font-size: 12px;
+  font-weight: 500;
+  color: #55615d;
+  background: none;
+  padding: 0;
+}
+.gd-reference.gd-reference b {
+  font-size: 11px;
+  background: #e5f3e9;
+  color: #11503d;
+  padding: 3px 6px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.gd-reference small {
+  flex-basis: 100%;
+  font-size: 14px;
+}
+.gm-product-price .gd-reference > span {
+  order: 3;
+  flex-basis: 100%;
+}
+.gd-deals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 20px 12px;
+  margin: 20px 0;
+}
+.gd-deals-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0;
+}
+.gd-deals-filters select {
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #b2c8bb;
+  color: #104336;
+  background: #fffdf6;
+  min-height: 44px;
+}
+
+#app .premium-storefront .gm-product-price .gd-reference > span,
+#app .premium-storefront .gm-product-price .gd-reference del {
+  color:#52605c;
+  font-size:12px;
+  line-height:1.35;
+}
+#app .premium-storefront .gm-product-price > .gd-reference {
+  font-size:15px;
+  color:#103a31;
+  white-space:normal;
+  height:auto;
+}
+@media(max-width:540px){
+  .gd-deals {grid-template-columns:repeat(2,minmax(0,1fr))}
+}

@@ -35,6 +35,7 @@ const row = {
       color: "Black",
       sku: "TRAIN-M",
       sourcePrice: 999,
+      regularPrice: 1299,
       stock: 12,
       supplierCost: 500,
       taxRateBps: 0,
@@ -403,6 +404,7 @@ try {
   await shop.goto(f.url + "/shop?search=" + encodeURIComponent(row.brand));
   await shop.getByRole("link", { name: row.name, exact: true }).first().click();
   await shop.getByRole("button", { name: "Size M", exact: true }).click();
+  await shop.locator(".detail-price .gd-reference").getByText("53% OFF").waitFor({timeout:7000});
   assert.equal(
     await shop
       .getByRole("button", { name: /Size L, unavailable/i })
@@ -423,6 +425,8 @@ try {
   const pricing = await ctx.newPage();
   await pricing.goto(f.url + "/admin/brands");
   await pricing.getByRole("link", { name: "Pricing Automation" }).click();
+  await pricing.getByRole("button",{name:"Preview automatic offers"}).click();
+  await pricing.getByRole("button",{name:"Apply Automatic Offers to All Imported Products"}).waitFor();
   await pricing.getByRole("button", { name: "Preview price changes" }).click();
   await pricing
     .getByRole("button", {
@@ -512,6 +516,7 @@ try {
         checkoutToken: body.checkoutToken,
       });
       assert.equal(order.items[0].price, 599);
+      assert.equal(order.items[0].brandListPaise,129900);
       assert.equal(
         await f.S.M.Entitlement.countDocuments({ order: order._id }),
         1,

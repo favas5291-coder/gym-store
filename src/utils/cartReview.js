@@ -1,3 +1,4 @@
+import {brandOffer} from "./brandOffer.js";
 import {
   getCartItemKey,
   getKitGroup,
@@ -65,15 +66,16 @@ export function reviewCart(
     const unitPrice =
       ready && product
         ? currentPriceKnown
-          ? getDiscountedPrice(product)
+          ? getDiscountedPrice(product,item.selectedSize,item.selectedColor)
           : null
         : cachedPrice;
 
+    const comparison=ready && brandOffer(product,item.selectedSize,item.selectedColor,unitPrice);
     const originalUnit =
       ready && product && currentPriceKnown
         ? Math.max(
             unitPrice,
-            getOriginalPrice(product),
+            comparison?comparison.reference/100:product.offerUntil!=null?unitPrice:getOriginalPrice(product,item.selectedSize,item.selectedColor),
           )
         : unitPrice;
 
@@ -152,6 +154,7 @@ export function reviewCart(
       unitPrice,
       lineTotal,
       lineOriginal,
+      comparison,
       priceSafe,
       lineSafe,
       pool,

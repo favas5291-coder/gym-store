@@ -500,6 +500,7 @@ async function application({
       calculateOrderPricing,
       resolveCoupon,
       FREE_SHIPPING_LIMIT,
+      useDeadline: () => 0,
       reviewCart,
 
       localStorage: local,

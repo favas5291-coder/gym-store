@@ -1,15 +1,28 @@
 import { useState } from "react";
 import { priceMethods, suggestedPrice, rupees } from "../utils/smartPrice";
-export function PriceBreakdown({ value, rule }) {
+export function PriceBreakdown({ value, rule, reference }) {
   const q = suggestedPrice(value, rule);
   return q ? (
     <p aria-live="polite">
       {rupees(q.original)} + {rupees(q.base)} markup + {rupees(q.extra)}{" "}
       rounding = <strong>{rupees(q.total)}</strong>
+      {Number(reference) * 100 > q.total && rule?.autoOffers !== false && (
+        <>
+          <br />
+          Brand list price <del>{rupees(Math.round(reference * 100))}</del> ·
+          Save {rupees(Math.round(reference * 100) - q.total)} ·{" "}
+          {Math.floor(
+            ((Math.round(reference * 100) - q.total) * 100) /
+              Math.round(reference * 100),
+          )}
+          % off
+        </>
+      )}
     </p>
   ) : null;
 }
 export default function PriceRule({ form, set }) {
+  const [reference, setReference] = useState("");
   const [sample, change] = useState("500");
   return (
     <>
@@ -91,7 +104,17 @@ export default function PriceRule({ form, set }) {
               onChange={(e) => change(e.target.value)}
             />
           </label>
-          <PriceBreakdown value={sample} rule={form} />
+          <label>
+            Example brand list price (₹)
+            <input
+              type="number"
+              min="0.01"
+              step=".01"
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+            />
+          </label>
+          <PriceBreakdown value={sample} reference={reference} rule={form} />
         </div>
       )}
     </>

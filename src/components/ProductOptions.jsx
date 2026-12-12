@@ -1,3 +1,4 @@
+import BrandPrice from "./BrandPrice.jsx";
 import { ArrowRight } from "lucide-react";
 import "./ProductColorImages.css";
 import "./PurchaseFlow.css";
@@ -653,14 +654,14 @@ function ProductOptionsContent({
       aria-busy={busy}
     >
       <div className="detail-price">
-        <strong>
+<BrandPrice detail product={product} size={size} color={color} price={state.priceAvailable?sellingPrice:null}>        <strong>
           {state.priceAvailable
             ? money(sellingPrice)
             : "Price unavailable"}
         </strong>
 
         {state.priceAvailable &&
-          discount > 0 &&
+          product.offerUntil==null && discount > 0 &&
           originalPrice > sellingPrice && (
             <>
               <del>
@@ -670,7 +671,7 @@ function ProductOptionsContent({
               <span>{discount}% OFF</span>
             </>
           )}
-      </div>
+</BrandPrice>      </div>
 
       <p className="tax-note">
         Shipping and any eligible coupon savings

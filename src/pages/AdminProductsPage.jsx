@@ -521,7 +521,7 @@ function ProductEditor({
     setDraft((current) => ({
       ...current,
       [name]: value,
-      ...(["price","discount"].includes(name)?{sourceSellingPrice:"",sourceMrp:""}:{}),
+      ...(["price","discount"].includes(name)?{sourceSellingPrice:"",sourceMrp:"",sourceRegularPrice:"",sourceSaleEnd:""}:{}),
 
       ...(
         [
@@ -707,7 +707,7 @@ function ProductEditor({
               onPrice={value=>setDraft(current=>({...current,...editorSource(value)}))}
               onDetails={result => setDraft(current => ({
                 ...current,
-                ...(!current.price && result.currency==="INR" && result.low>0 && result.low===result.high ? editorSource(result.low) : {}),
+                ...(!current.price && result.currency==="INR" && result.low>0 && result.low===result.high ? {...editorSource(result.low),sourceRegularPrice:result.regularPrice||"",sourceSaleEnd:result.saleEnd||""} : {}),
                 name: current.name || result.name,
                 category: current.category || options.categories.find(category => category.toLowerCase() === result.category.toLowerCase()) || "",
               }))}
@@ -887,7 +887,9 @@ function ProductEditor({
                   <input type="number" min="0.01" step="0.01" inputMode="decimal" placeholder="500" value={draft.sourceSellingPrice||""} onChange={e=>setDraft(current=>({...current,...editorSource(e.target.value)}))}/></label>
                   {draft.sourceSellingPrice&&<>
                     <label className="ap-field">Verified MRP (₹), if applicable<input type="number" min={draft.price||0.01} step=".01" value={draft.sourceMrp||""} onChange={e=>change("sourceMrp",e.target.value)}/></label>
-                    <PriceBreakdown value={draft.sourceSellingPrice}/>
+                    <label className="ap-field">Verified brand list price (₹)<input type="number" min=".01" step=".01" value={draft.sourceRegularPrice||""} onChange={e=>change("sourceRegularPrice",e.target.value)}/></label>
+                    <PriceBreakdown value={draft.sourceSellingPrice} reference={draft.sourceRegularPrice}/>
+                    <small>Standalone comparisons expire after 24 hours or sooner if the promotion ends. Connect a brand for automatic refresh.</small>
                     <p>Editing the listing price or discount switches to manual pricing.</p>
                   </>}
                 </div>}

@@ -1,7 +1,8 @@
+import {useDeadline} from "./BrandPrice.jsx";
 import ShoppingReminder from "./ShoppingReminder.jsx";
 import {
   useEffect,
-  useMemo,
+
   useRef,
   useState,
 } from "react";
@@ -123,11 +124,8 @@ export default function Cart() {
     !loading &&
     !catalogError;
 
-  const review = useMemo(
-    () => reviewCart(cart, products, ready),
-    [cart, products, ready],
-  );
-
+  const review=reviewCart(cart,products,ready);
+  useDeadline(Math.min(...review.rows.map(r=>r.comparison?.until??Infinity)));
   const {
     rows,
     itemCount,
@@ -845,12 +843,12 @@ export default function Cart() {
                           : "Check price / quantity"}
                       </strong>
 
-                      {item.lineSavings > 0 && (
-                        <del className="muted">
+                      {item.lineSavings > 0 && (<>
+                        {item.comparison && <small>Brand list price </small>}<del className="muted">
                           {money(
                             item.lineOriginal,
                           )}
-                        </del>
+                        </del></>
                       )}
                     </div>
                   </div>
@@ -867,7 +865,7 @@ export default function Cart() {
 
                   {item.lineSavings > 0 && (
                     <p className="positive">
-                      Product savings:{" "}
+                      {item.comparison?"Savings against brand list price":"Product savings"}{" "}
                       {money(
                         item.lineSavings,
                       )}
@@ -1120,8 +1118,7 @@ export default function Cart() {
                 <dl>
                   <div>
                     <dt>
-                      Items before product
-                      discounts
+                      Item reference total
                     </dt>
 
                     <dd>
@@ -1134,7 +1131,7 @@ export default function Cart() {
                   {review.productSavings > 0 && (
                     <div>
                       <dt>
-                        Product savings
+                        Savings against reference prices
                       </dt>
 
                       <dd className="positive">

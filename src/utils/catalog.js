@@ -1,3 +1,9 @@
+import {brandOffer} from "./brandOffer.js";
+function comparisonPercent(product) {
+  if(product.offerUntil==null) return getDiscountPercentage(product);
+  const o=catalogueOffer(product);
+  return o?.available ? brandOffer(product,o.size,o.color,o.price)?.percent||0 : 0;
+}
 import { brandKey } from "./brandIdentity.js";
 import { catalogueOffer } from "./catalogueOffer.js";
 import { reviewStats } from "./reviews.js";
@@ -460,7 +466,7 @@ export function filterProducts(
 
       if (
         params.get("discount") &&
-        getDiscountPercentage(product) <
+        comparisonPercent(product) <
           number(params.get("discount"))
       ) {
         return false;
@@ -523,8 +529,8 @@ export function filterProducts(
       reviewStats(b).rating - reviewStats(a).rating,
 
     discount: (a, b) =>
-      getDiscountPercentage(b) -
-      getDiscountPercentage(a),
+      comparisonPercent(b) -
+      comparisonPercent(a),
 
     newest: (a, b) =>
       Number(Boolean(b.isNew ?? b.isNewArrival)) -
