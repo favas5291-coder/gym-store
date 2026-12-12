@@ -59,7 +59,7 @@ export default function AdminBrandLogos() {
       .catch(err => {if (!controller.signal.aborted) setMessage(err.message);});
     return () => controller.abort();
   },[token,version]);
-  return <section className="page gd-brand-admin"><Link to="/admin">Admin overview</Link><div className="gd-brand-actions"><h1>Brands</h1><Link className="text-link" to="/admin/automatic-brand-importer">Import brand products</Link></div>
+  return <section className="page gd-brand-admin"><Link to="/admin">Admin overview</Link><div className="gd-brand-actions"><h1>Brands</h1><Link className="text-link" to="/admin/automatic-brand-importer">Import brand products</Link><Link className="text-link" to="/admin/brands/inventory">Inventory Sync</Link></div>
     {brand ? <Editor brand={brand} token={token} onClose={() => setBrand(null)} onSaved={() => {setRows([]);setBrand(null);setVersion(v=>v+1);setMessage("Brand saved.");}}/> : <>
       <label>Search brands<input type="search" value={query} onChange={e=>setQuery(e.target.value)}/></label>
       <label><input type="checkbox" checked={missing} onChange={e=>setMissing(e.target.checked)}/> Missing logos</label>

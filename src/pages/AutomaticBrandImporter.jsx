@@ -15,7 +15,7 @@ const initial = {
   markup: 10,
   pricingBasis: "retail",
   rounding: "paise",
-  interval: 5,
+  interval: 1440,
   autoPublish: true,
   mrpRequired: true,
   syncStock: true,
@@ -39,15 +39,17 @@ const money = (amount) =>
         currency: "INR",
       }).format(amount / 100);
 const date = (value) => (value ? new Date(value).toLocaleString() : "—");
-const frequencies = [
+export const frequencies = [
   [0, "Manual or signed webhook"],
   [5, "Every 5 minutes"],
   [15, "Every 15 minutes"],
   [30, "Every 30 minutes"],
   [60, "Hourly"],
-  [1440, "Daily"],
+  [360, "Every 6 hours"],
+  [720, "Every 12 hours"],
+  [1440, "Daily · 3 AM IST"],
 ];
-async function request(token, path = "", method = "GET", body, signal) {
+export async function request(token, path = "", method = "GET", body, signal) {
   const res = await fetch(api + "/admin/partner-imports" + path, {
     method,
     signal,
@@ -538,6 +540,7 @@ export default function AutomaticBrandImporter() {
     <main className="pi-page">
       <Link to="/admin">← Admin dashboard</Link>
       <h1>Import brand products</h1>
+      <Link to="/admin/brands/inventory">Inventory Sync</Link>
       {message && <p role="alert">{message}</p>}
       <ConnectionForm
         {...{ token, run, busy, suppliers }}

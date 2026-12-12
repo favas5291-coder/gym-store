@@ -2321,6 +2321,7 @@ function AdminProductsWorkspace({ token }) {
         </div>
       </header>
       <Link className="button secondary" to="/admin/brands">Brands</Link>
+      <Link className="button secondary" to="/admin/brands/inventory?status=out">Out of stock · Imported products</Link>
 
       {sessionExpired && (
         <div
