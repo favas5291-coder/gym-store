@@ -883,10 +883,10 @@ function ProductEditor({
                 </p>
 
                 {section.id==="pricing"&&<div className="ap-price-preview">
-                  <label>Original website selling price (₹)
+                  <label className="ap-field">Original website selling price (₹)
                   <input type="number" min="0.01" step="0.01" inputMode="decimal" placeholder="500" value={draft.sourceSellingPrice||""} onChange={e=>setDraft(current=>({...current,...editorSource(e.target.value)}))}/></label>
                   {draft.sourceSellingPrice&&<>
-                    <label>Verified MRP (₹), if applicable<input type="number" min={draft.price||0.01} step=".01" value={draft.sourceMrp||""} onChange={e=>change("sourceMrp",e.target.value)}/></label>
+                    <label className="ap-field">Verified MRP (₹), if applicable<input type="number" min={draft.price||0.01} step=".01" value={draft.sourceMrp||""} onChange={e=>change("sourceMrp",e.target.value)}/></label>
                     <PriceBreakdown value={draft.sourceSellingPrice}/>
                     <p>Editing the listing price or discount switches to manual pricing.</p>
                   </>}
