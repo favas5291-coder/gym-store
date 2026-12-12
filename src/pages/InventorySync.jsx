@@ -1,3 +1,4 @@
+import { sold, inventoryPhoto } from "./inventoryDisplay";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -23,11 +24,6 @@ const date = (x) =>
     : "—";
 const state = (r) =>
   r.discontinued ? "discontinued" : r.inventory?.state || "unknown";
-const sold = (r) =>
-  r.inventory?.options
-    .filter((v) => !v.count)
-    .map((v) => [v.color, v.size].filter(Boolean).join(" ") || "All")
-    .join(", ");
 const name = (r) => r.product?.name || r.source?.name || r.externalId;
 const sku = (r) =>
   r.source?.sku ||
@@ -50,6 +46,7 @@ function download(rows) {
       "Brand",
       "SKU",
       "Status",
+      "Quantity unknown",
       "Unavailable options",
       "Last verified IST",
       "Issue",
@@ -59,6 +56,7 @@ function download(rows) {
       r.product?.brand,
       sku(r),
       statuses[state(r)],
+      r.inventory?.quantityUnknown || !r.inventory ? "Yes" : "No",
       sold(r),
       date(r.lastVerified),
       r.verificationError || r.problem,
@@ -161,6 +159,10 @@ export default function InventorySync() {
         <div>
           <h1>Inventory Sync</h1>
           <p>All times in IST · Daily checks at 3 AM</p>
+          <p>
+            Supplier availability includes review drafts. Only validated
+            listings can be purchased.
+          </p>
         </div>
         <button disabled={busy} onClick={() => check("all")}>
           Sync all brands now
@@ -331,11 +333,17 @@ export default function InventorySync() {
           {!data.rows.length && <p>No matching products.</p>}
           {data.rows.map((r) => {
             const c = sources.find((c) => c._id === r.connection);
+            const image = inventoryPhoto(r, c);
             return (
               <article key={r._id}>
                 <div>
-                  {r.product?.image && (
-                    <img src={r.product.image} loading="lazy" alt="" />
+                  {image && (
+                    <img
+                      src={image}
+                      referrerPolicy="no-referrer"
+                      loading="lazy"
+                      alt=""
+                    />
                   )}
                 </div>
                 <div>
@@ -344,6 +352,7 @@ export default function InventorySync() {
                     {r.product?.brand || c?.name} · {sku(r)}
                   </p>
                   <strong>{statuses[state(r)]}</strong>
+                  {r.inventory?.quantityUnknown && " · Quantity unknown"}
                   {c?.stale && " · Stale"}
                   {r.inventory?.previous &&
                     " · Previously " + statuses[r.inventory.previous]}
