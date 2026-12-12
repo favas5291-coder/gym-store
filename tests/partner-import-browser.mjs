@@ -180,8 +180,13 @@ try {
     await page.getByLabel("Official brand website").waitFor();
     assert.equal(await link.getAttribute("aria-current"), "page");
     await page.evaluate(() => document.fonts.ready);
-    const positions = await nav.getByRole("link").evaluateAll(links => links.map(a=>a.getBoundingClientRect().top));
-    assert.ok(Math.abs(positions[i]-positions[i+1]) < 4, "Importer must sit beside Suppliers");
+    const positions = await nav
+      .getByRole("link")
+      .evaluateAll((links) => links.map((a) => a.getBoundingClientRect().top));
+    assert.ok(
+      Math.abs(positions[i] - positions[i + 1]) < 4,
+      "Importer must sit beside Suppliers",
+    );
     await page.screenshot({
       path:
         "test-results/partner/navigation-" +
@@ -282,6 +287,91 @@ try {
   assert.equal(await f.Product.countDocuments(), 30);
   assert.equal(await M.Listing.countDocuments(), 30);
   assert.equal((await f.Product.findById(unchanged._id)).stock, 5);
+  const inv = "/admin/partner-imports/inventory";
+  const syncSource = await M.Connection.findOne();
+  const { migrate, digest } = require(
+    path.join(backend, "utils/partner/inventory"),
+  );
+  assert.equal(syncSource.interval, 1440);
+  assert.equal(syncSource.nextRun.toISOString().slice(11), "21:30:00.000Z");
+  assert.equal((await api(inv, null, f.customer)).status, 403);
+  await M.Connection.updateOne(
+    { _id: syncSource._id },
+    { $set: { nextRun: new Date(0) } },
+  );
+  await migrate();
+  catalogue[1].variants.forEach((v) => (v.stock = 0));
+  await tick(sourceReader);
+  const pendingSyncJob = await M.Job.findOne({ active: true });
+  assert.ok(pendingSyncJob);
+  await tickToEnd(pendingSyncJob._id);
+  const sold = await api(inv + "?status=out");
+  assert.equal(sold.status, 200, JSON.stringify(sold.data));
+  assert.equal(sold.data.rows.length, 1);
+  assert.equal(sold.data.stats.errors, 0);
+  assert.equal(sold.data.stats.out, 1);
+  assert.equal(sold.data.stats.partial, 1);
+  assert.equal(sold.data.stats.unknown, 1);
+  assert.equal(sold.data.stats.sold, 3);
+  assert.equal(
+    (await f.Product.findById(sold.data.rows[0].product._id)).stock,
+    0,
+  );
+  const invPage = await ctx.newPage();
+  await invPage.goto(f.url + "/admin/brands");
+  await invPage.getByRole("link", { name: "Inventory Sync" }).click();
+  await invPage
+    .getByText("Monitored products", { exact: false })
+    .first()
+    .waitFor();
+  await invPage.locator('select[aria-label="status"]').selectOption("out");
+  await invPage.locator(".gd-inventory article").first().waitFor();
+  assert.equal(await invPage.locator(".gd-inventory article").count(), 1);
+  for (const width of [390, 1440]) {
+    await invPage.setViewportSize({ width, height: 844 });
+    assert.ok(
+      await invPage.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await invPage.screenshot({
+      path:
+        "test-results/partner/inventory-" +
+        engine.name() +
+        "-" +
+        width +
+        ".png",
+      fullPage: true,
+    });
+  }
+  await invPage.close();
+  const checkStock = async () => {
+    const queued = await api(inv, { action: "all" });
+    assert.equal(queued.data.count, 1);
+    return tickToEnd((await M.Job.findOne({ active: true }))._id);
+  };
+  await checkStock();
+  assert.equal(await M.Audit.countDocuments({ type: "sold-out" }), 1);
+  catalogue[1].variants[0].stock = 3;
+  await checkStock();
+  assert.equal(
+    (await f.Product.findById(sold.data.rows[0].product._id)).stock,
+    3,
+  );
+  assert.equal((await api(inv + "?status=restocked")).data.rows.length, 1);
+  process.env.INVENTORY_REPORT_EMAIL = "inventory@example.test";
+  let reports = 0;
+  const report = () =>
+    digest(Date.parse("2026-12-12T23:00:00Z"), async ({ text }) => {
+      reports++;
+      assert.match(text, /products.*30/i);
+    });
+  await Promise.all([report(), report()]);
+  assert.equal(reports, 1);
+  assert.equal((await M.Digest.findOne()).status, "sent");
+  console.log(
+    "PASS daily IST default, missed schedule recovery, sold-out filters, status totals, repeat suppression, restock and single daily digest.",
+  );
   largeCatalogue = false;
   console.log(
     "PASS 30 unique products over three overlapping pages, 29 published, one missing-price draft, page-one checkpoint, double submission, 29 already listed on repeat and unrelated stock preserved.",
