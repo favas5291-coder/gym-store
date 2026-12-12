@@ -176,7 +176,7 @@ function validateBagQuantity(
       valid: false,
       stock: result.stock,
       message:
-        `Only ${remaining} available for this selection after the other options in your bag.`,
+        product.availabilityOptions?.length ? "Limit one per selection across your bag." : `Only ${remaining} available for this selection after the other options in your bag.`,
     };
   }
 

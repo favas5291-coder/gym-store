@@ -258,7 +258,7 @@ export default function Cart() {
           details.push(`now ${money(row.unitPrice)} each`);
         }
         if (row.maxQuantity !== previous.maxQuantity) {
-          details.push(`${row.maxQuantity} available for this selection`);
+          details.push(row.product?.availabilityOptions?.length ? (row.maxQuantity ? "limit one per selection" : "unavailable") : `${row.maxQuantity} available for this selection`);
         }
         return details.length ? [`${row.product?.name || previous.product?.name || "Item"}: ${details.join(", ")}.`] : [];
       });
@@ -1015,7 +1015,9 @@ export default function Cart() {
                   >
                     {item.message ||
                       (
-                        item.stockRemaining <
+                        product.availabilityOptions?.length && item.stock > 0
+                          ? "Limit one per selection. Verified at checkout."
+                          : item.stockRemaining <
                         item.stock
                           ? `Up to ${item.maxQuantity} for this option after other bag items sharing its stock.`
                           : item.maxQuantity <

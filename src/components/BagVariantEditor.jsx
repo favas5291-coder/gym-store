@@ -105,7 +105,7 @@ function Editor({ item, onClose }) {
   );
 
   const unitPrice = productPriceAvailable(product)
-    ? getDiscountedPrice(product)
+    ? getDiscountedPrice(product, selectedSize, selectedColor)
     : null;
 
   const canSave =
@@ -418,7 +418,7 @@ function Editor({ item, onClose }) {
           {authLoading
             ? "Checking your account…"
             : preview.message ||
-              `${preview.stock} available for this selection. Stock is checked again at checkout.`}
+              (product?.availabilityOptions?.length ? "Limit one per selection. Verified at checkout." : `${preview.stock} available for this selection. Stock is checked again at checkout.`)}
         </p>
 
         {error && (
