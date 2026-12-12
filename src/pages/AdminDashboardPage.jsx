@@ -129,6 +129,7 @@ function AdminMenu() {
     ["/admin/orders", "Orders"],
     ["/admin/products", "Products"],
     ["/admin/brands", "Brands"],
+    ["/admin/automatic-brand-importer", "Automatic Brand Importer"],
     ["/admin/customers", "Customers"],
     ["/admin/returns", "Returns"],
     ["/admin/support", "Support"],

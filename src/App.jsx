@@ -144,6 +144,7 @@ const FitnessKitsPage = lazy(
   () => import("./pages/FitnessKitsPage.jsx"),
 );
 
+const AutomaticBrandImporter = lazy(() => import("./pages/AutomaticBrandImporter.jsx"));
 const AdminBrandsPage = lazy(() => import("./components/AdminBrandLogos.jsx"));
 const AdminDashboardPage = lazy(
   () => import("./pages/AdminDashboardPage.jsx"),
@@ -778,6 +779,7 @@ function Layout() {
 
               {[
                 ["/admin/brands", AdminBrandsPage],
+                ["/admin/automatic-brand-importer", AutomaticBrandImporter],
                 ["/admin/shopping-reminders",AdminShoppingReminders],
                 ...(supplierPortalEnabled ? [["/admin/supplier-onboarding", AdminSupplierOnboardingPage]] : []),
                 ...(marketplaceEnabled ? [["/admin/marketplace/*", MarketplaceAdminPage]] : []),

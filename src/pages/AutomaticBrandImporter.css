@@ -1,0 +1,109 @@
+.pi-page {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 24px 16px 100px;
+  color: #183b34;
+}
+.pi-page h1 {
+  font-size: clamp(1.8rem, 4vw, 2.7rem);
+  line-height: 1.12;
+  margin: 22px 0;
+}
+.pi-panel {
+  border: 1px solid #d8ded7;
+  border-radius: 16px;
+  background: #fbfaf6;
+  padding: clamp(16px, 3vw, 28px);
+  margin-bottom: 20px;
+}
+.pi-page label {
+  display: grid;
+  gap: 5px;
+  margin: 12px 0;
+  font-weight: 600;
+}
+.pi-page input,
+.pi-page select,
+.pi-page button {
+  min-height: 44px;
+  border-radius: 8px;
+  font: inherit;
+  padding: 8px 12px;
+  box-sizing: border-box;
+}
+.pi-page input,
+.pi-page select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #adbbb2;
+  background: white;
+  color: #20332c;
+}
+.pi-page button {
+  background: #134d40;
+  color: white;
+  border: 0;
+  cursor: pointer;
+}
+.pi-page button:disabled {
+  opacity: 0.6;
+}
+.pi-page details {
+  margin: 16px 0;
+  border-block-start: 1px solid #d4dcd5;
+  padding-top: 12px;
+}
+.pi-page summary {
+  cursor: pointer;
+  padding: 8px 0;
+}
+.pi-fields,
+.pi-numbers {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+}
+.pi-toggles,
+.pi-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.pi-toggles label {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 2px 0;
+  font-weight: 500;
+}
+.pi-toggles input {
+  min-height: 20px;
+  width: 20px;
+  accent-color: #134d40;
+}
+.pi-numbers > div {
+  padding: 12px;
+  background: white;
+  border-radius: 8px;
+}
+.pi-numbers strong {
+  display: block;
+  font-size: 1.4rem;
+}
+.pi-page article {
+  padding: 10px 0;
+  border-top: 1px solid #d8ded7;
+}
+.pi-page progress {
+  display: block;
+  width: 100%;
+  accent-color: #134d40;
+}
+.pi-page p,
+.pi-page article {
+  overflow-wrap: anywhere;
+}
+.pi-page :focus-visible {
+  outline: 2px solid #166a52;
+  outline-offset: 2px;
+}

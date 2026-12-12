@@ -1,0 +1,462 @@
+import assert from "node:assert/strict";
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { chromium, webkit } from "playwright";
+import { startMarketplaceFixture } from "./marketplace-fixture.mjs";
+const backend = path.resolve(
+  process.env.GYMDROBE_MARKETPLACE_BACKEND_DIR || "../partner-api",
+);
+const require = createRequire(path.join(backend, "package.json"));
+process.env.PARTNER_IMPORT_ENABLED = "true";
+process.env.PARTNER_IMPORT_KEY = crypto.randomBytes(32).toString("hex");
+const data = require(path.join(backend, "tests/fixtures/marketplace-data.cjs"));
+const origin = "https://authorized-fixture.gymdrobe.com";
+const row = {
+  id: "training-shirt",
+  name: data.draft.name,
+  brand: data.draft.brand,
+  category: data.draft.category,
+  images: [origin + "/shirt.webp"],
+  url: "/products/training-shirt",
+  currency: "INR",
+  sourcePrice: 999,
+  mrp: 1499,
+  stock: 12,
+  inventoryUrl: "/inventory/training-shirt",
+  fulfillmentReady: true,
+  commercialDetails: data.draft,
+  variants: [
+    {
+      size: "M",
+      color: "Black",
+      sku: "TRAIN-M",
+      sourcePrice: 999,
+      stock: 12,
+      supplierCost: 500,
+      taxRateBps: 0,
+    },
+  ],
+};
+const catalogue = Array.from({ length: 30 }, (_, i) => {
+  if (!i) return row;
+  const id = "style-" + i;
+  const variants = ["M", "L"].map((size) => ({
+    ...row.variants[0],
+    size,
+    sku: id + "-" + size,
+  }));
+  return {
+    ...row,
+    id,
+    name: "Training style " + i,
+    url: "/products/" + id,
+    inventoryUrl: "/inventory/" + id,
+    variants,
+  };
+});
+row.variants.push({
+  ...row.variants[0],
+  size: "L",
+  stock: 0,
+  availability: false,
+  sku: "TRAIN-L",
+});
+delete catalogue[29].sourcePrice;
+for (const v of catalogue[29].variants) delete v.sourcePrice;
+let largeCatalogue = true;
+const sourceReader = async (_source, url) => {
+  const testUrl = new URL(url, origin);
+  assert.equal(testUrl.origin, origin);
+  if (testUrl.pathname === "/")
+    return {
+      buffer: Buffer.from(
+        '<link rel="product-feed" href="/partner-catalogue">',
+      ),
+      type: "text/html",
+      url: origin,
+    };
+  const result = testUrl.pathname.startsWith("/inventory/")
+    ? catalogue.find((item) => item.inventoryUrl === testUrl.pathname)
+    : !largeCatalogue
+      ? { products: [row] }
+      : testUrl.pathname === "/page3"
+        ? { products: catalogue.slice(19), total: 30 }
+        : testUrl.pathname === "/page2"
+          ? { products: catalogue.slice(9, 20), next: "/page3", total: 30 }
+          : { products: catalogue.slice(0, 10), next: "/page2", total: 30 };
+  return {
+    buffer: Buffer.from(JSON.stringify(result)),
+    type: "application/json",
+    url: testUrl.href,
+  };
+};
+require(path.join(backend, "utils/partner/access.js")).read = sourceReader;
+const f = await startMarketplaceFixture();
+let browser;
+try {
+  const M = require(path.join(backend, "models/PartnerImport"));
+  const { tick } = require(path.join(backend, "utils/partner/worker"));
+  await Promise.all(Object.values(M).map((m) => m.createIndexes()));
+  const invite = await f.S.createAccount(f.admin, {
+    email: "partner-fixture@example.test",
+    business: data.business("Authorized Fixture Supplier"),
+    terms: data.terms,
+  });
+  await f.S.activate(null, {
+    code: invite.invitationCode,
+    name: "Test supplier",
+    password: "Fixture-Supplier-Only-123",
+    acceptTerms: true,
+    termsDigest: invite.account.termsDigest,
+  });
+  const a = await f.S.M.Account.findById(invite.account.id);
+  await f.S.setStatus(f.admin, a.id, {
+    revision: a.__v,
+    status: "active",
+    reason: "Authorized controlled fixture",
+  });
+  const api = async (route, body, actor = f.admin, method) => {
+    const r = await fetch(f.apiURL + route, {
+      method: method || (body ? "POST" : "GET"),
+      headers: {
+        "Content-Type": "application/json",
+        ...(typeof actor === "string"
+          ? { "X-GymDrobe-Guest": actor }
+          : actor
+            ? { Authorization: "Bearer " + f.token(actor) }
+            : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    return { status: r.status, data: await r.json() };
+  };
+  assert.equal((await api("/admin/partner-imports", null, null)).status, 401);
+  assert.equal(
+    (await api("/admin/partner-imports", null, f.customer)).status,
+    403,
+  );
+  const useWebKit = process.env.GYMDROBE_PARTNER_BROWSER === "webkit";
+  const engine = useWebKit ? webkit : chromium;
+  browser = await engine.launch({
+    executablePath:
+      (useWebKit
+        ? process.env.GYMDROBE_WEBKIT_PATH
+        : process.env.GYMDROBE_CHROMIUM_PATH) || undefined,
+  });
+  console.log("Mobile browser emulation:", engine.name());
+  const ctx = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  await ctx.addInitScript(
+    (t) => localStorage.setItem("gymdrobe-auth-token", t),
+    f.token(f.admin),
+  );
+  const page = await ctx.newPage();
+  await page.goto(f.url + "/admin/brands");
+  await page.getByRole("link", { name: "Import brand catalogue" }).click();
+  await page.getByRole("heading", { name: "Import brand catalogue" }).waitFor();
+  await page.getByLabel("Official brand website").fill(origin);
+  await page
+    .getByRole("button", { name: "Import and list products", exact: true })
+    .first()
+    .click();
+  await page.getByLabel("Supplier", { exact: true }).selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Import and list products" }).click();
+  await page.getByRole("combobox", { name: "Connected brand" }).waitFor();
+  await page.close();
+  await tick(sourceReader);
+  const job = await M.Job.findOne();
+  assert.equal(job.page, 1);
+  assert.equal(job.published, 10);
+  const unchanged = await f.Product.create({
+    name: "Unrelated listing",
+    brand: "Other",
+    category: "T-shirt",
+    price: 599,
+    stock: 5,
+    slug: "unrelated-fixture",
+    sku: "UNRELATED",
+    isActive: true,
+  });
+  await M.Job.updateOne({ _id: job._id }, { $set: { due: new Date(0) } });
+  const interrupted = fork(
+    new URL("./partner-interruption.mjs", import.meta.url),
+    { stdio: ["ignore", "inherit", "inherit", "ipc"] },
+  );
+  const checkpoint = once(interrupted, "message");
+  const exit = once(interrupted, "exit");
+  interrupted.send({ dbName: M.Job.db.name });
+  try {
+    const result = await Promise.race([checkpoint, exit]);
+    assert.equal(result[0], "checkpointed");
+    const partial = await M.Job.findById(job._id);
+    assert.equal(partial.status, "partial");
+    assert.equal(partial.discovered, 10);
+    assert.match(partial.scanError, /page two outage/);
+  } finally {
+    interrupted.kill("SIGKILL");
+    await exit;
+  }
+  const tickToEnd = async (id) => {
+    for (let i = 0; i < 10; i++) {
+      const saved = await M.Job.findById(id);
+      if (!saved.active) return saved;
+      await M.Job.updateOne({ _id: id }, { $set: { due: new Date(0) } });
+      await tick(sourceReader);
+    }
+    throw Error("Job did not finish");
+  };
+  const j = await tickToEnd(job._id);
+  assert.deepEqual(
+    [j.discovered, j.expected, j.published, j.review, j.failed],
+    [30, 30, 29, 1, 0],
+    JSON.stringify(j.issues),
+  );
+  assert.match(
+    (await M.Listing.findOne({ externalId: "style-29" })).problem,
+    /selling price/i,
+  );
+  const repeat = await api("/admin/partner-imports", { website: origin });
+  const duplicate = await api("/admin/partner-imports", { website: origin });
+  assert.equal(repeat.data.job, duplicate.data.job);
+  const second = await tickToEnd(repeat.data.job);
+  assert.deepEqual(
+    [second.discovered, second.published, second.skipped, second.review],
+    [30, 0, 29, 1],
+  );
+  assert.equal(await f.Product.countDocuments(), 30);
+  assert.equal(await M.Listing.countDocuments(), 30);
+  assert.equal((await f.Product.findById(unchanged._id)).stock, 5);
+  largeCatalogue = false;
+  console.log(
+    "PASS 30 unique products over three overlapping pages, 29 published, one missing-price draft, page-one checkpoint, double submission, 29 already listed on repeat and unrelated stock preserved.",
+  );
+  const product = await f.Product.findOne({ name: row.name });
+  assert.equal(product.variantPrices[0].customerUnitAmount, 109890);
+  const reopened = await ctx.newPage();
+  await reopened.goto(f.url + "/admin/automatic-brand-importer");
+  await reopened.getByText(/29 newly published/).waitFor();
+  assert.ok(
+    await reopened.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
+  await fs.mkdir("test-results/partner", { recursive: true });
+  await reopened.screenshot({
+    path: useWebKit
+      ? "test-results/partner/admin-webkit.png"
+      : "test-results/partner/admin-mobile.png",
+    fullPage: true,
+  });
+  const shopper = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const shop = await shopper.newPage();
+  await shop.goto(f.url + "/shop?search=" + encodeURIComponent(row.brand));
+  await shop.getByRole("link", { name: row.name, exact: true }).first().click();
+  await shop.getByRole("button", { name: "Size M", exact: true }).click();
+  assert.equal(
+    await shop
+      .getByRole("button", { name: /Size L, unavailable/i })
+      .isDisabled(),
+    true,
+  );
+  await shop
+    .getByRole("button", { name: /add to (cart|bag)/i })
+    .first()
+    .click();
+  await shop.goto(f.url + "/cart");
+  await shop.getByText(row.name, { exact: true }).first().waitFor();
+  await shop.screenshot({ path: "test-results/partner/shopper-cart.png" });
+  console.log(
+    "PASS mobile brand search, product page, sold-out L disabled, Black M added to cart.",
+  );
+  await shopper.close();
+  await ctx.close();
+  const connection = await M.Connection.findOne();
+  const secret = crypto.randomBytes(32).toString("hex");
+  const { encrypt } = require(path.join(backend, "utils/partner/access.js"));
+  await M.Connection.updateOne(
+    { _id: connection._id },
+    { $set: { webhookKey: encrypt(secret, origin) } },
+  );
+  const stamp = String(Math.floor(Date.now() / 1000)),
+    payload = JSON.stringify({ event: "inventory.changed" });
+  const sig = crypto
+    .createHmac("sha256", secret)
+    .update(stamp + "." + payload)
+    .digest("hex");
+  const deliver = (signature) =>
+    fetch(f.apiURL + "/partner-events/" + connection._id, {
+      method: "POST",
+      body: payload,
+      headers: {
+        "Content-Type": "application/json",
+        "x-partner-timestamp": stamp,
+        "x-partner-signature": signature,
+      },
+    });
+  assert.equal((await deliver("")).status, 401);
+  for (let attempt = 0; attempt < 2; attempt++)
+    assert.equal((await deliver(sig)).status, 200);
+  assert.equal(
+    await M.Receipt.countDocuments({ connection: connection._id }),
+    1,
+  );
+  assert.equal((await M.Connection.findById(connection._id)).pendingSync, true);
+  console.log(
+    "PASS unsigned webhook rejected, signed delivery scheduled a refresh, replay acknowledged once.",
+  );
+  const reqBody = (method) => ({
+    checkoutToken: crypto.randomUUID(),
+    paymentMethod: method,
+    deliveryMethod: "standard",
+    shippingAddress: data.shippingAddress,
+    items: [
+      {
+        id: String(product._id),
+        quantity: 1,
+        selectedSize: "M",
+        selectedColor: "Black",
+      },
+    ],
+  });
+  const guest = await api("/payments/guest-session", {}, null);
+  assert.equal(guest.status, 201, JSON.stringify(guest.data));
+  for (const actor of [f.customer, guest.data.guestToken]) {
+    for (const method of ["razorpay", "cod-partial"]) {
+      const body = reqBody(method),
+        start = await api("/payments/razorpay/order", body, actor);
+      assert.equal(start.status, 200, JSON.stringify(start.data));
+      const proof = {
+        ...f.gateway.capture(start.data.razorpayOrderId),
+        checkoutToken: body.checkoutToken,
+      };
+      for (let n = 0; n < 2; n++) {
+        const verify = await api("/payments/razorpay/verify", proof, actor);
+        assert.equal(verify.status, 200, JSON.stringify(verify.data));
+      }
+      const order = await f.Order.findOne({
+        checkoutToken: body.checkoutToken,
+      });
+      assert.equal(order.items[0].price, 1098.9);
+      assert.equal(
+        await f.S.M.Entitlement.countDocuments({ order: order._id }),
+        1,
+      );
+      assert.equal(
+        (await f.S.M.Entitlement.findOne({ order: order._id })).pendingAmount,
+        50000,
+      );
+      assert.equal(
+        await f.S.M.Fulfilment.countDocuments({ order: order._id }),
+        1,
+      );
+      console.log(
+        JSON.stringify({
+          method,
+          guest: typeof actor === "string",
+          selling: order.items[0].price,
+          total: order.pricing.finalTotal,
+          paid: order.payment.amountPaid,
+          due: order.payment.amountDue,
+          supplierPayablePaise: 50000,
+          duplicateCallbackEffects: 0,
+        }),
+      );
+    }
+  }
+  assert.equal((await f.Product.findById(product._id)).variants.Black.M, 8);
+  const pending = reqBody("razorpay");
+  const accepted = await api("/payments/razorpay/order", pending, f.customer);
+  assert.equal(accepted.status, 200);
+  const captured = {
+    ...f.gateway.capture(accepted.data.razorpayOrderId),
+    checkoutToken: pending.checkoutToken,
+  };
+  row.variants[0].stock = 0;
+  const blocked = await api(
+    "/payments/razorpay/order",
+    reqBody("razorpay"),
+    f.customer,
+  );
+  assert.equal(blocked.status, 409);
+  assert.equal(f.gateway.orders.size, 5);
+  for (let n = 0; n < 2; n++) {
+    const review = await api("/payments/razorpay/verify", captured, f.customer);
+    assert.equal(review.status, 409, JSON.stringify(review.data));
+  }
+  const cancelled = await f.Order.findOne({
+    checkoutToken: pending.checkoutToken,
+  });
+  assert.equal(cancelled.status, "cancelled");
+  const entries = await f.S.M.Entitlement.find({ order: cancelled._id });
+  assert.equal(entries.length, 1);
+  await f.F.earnings(f.admin, String(a._id));
+  const reversed = await f.S.M.Entitlement.findById(entries[0]._id);
+  assert.equal(reversed.targetAmount, 0);
+  assert.equal(reversed.pendingAmount, 0);
+  assert.equal(reversed.paidAmount, 0);
+  assert.equal((await f.Product.findById(product._id)).variants.Black.M, 8);
+  console.log(
+    "PASS stock lost after capture enters cancellation and refund review, with duplicate callback and zero supplier earnings.",
+  );
+  const route = "/admin/partner-imports/" + connection._id;
+  row.variants[0].stock = 12;
+  const change = await api(
+    route,
+    { revision: connection.configurationRevision, markup: 15 },
+    f.admin,
+    "PATCH",
+  );
+  assert.equal(change.status, 200, JSON.stringify(change.data));
+  const staleEdit = await api(
+    route,
+    { revision: connection.configurationRevision, markup: 20 },
+    f.admin,
+    "PATCH",
+  );
+  assert.equal(staleEdit.status, 409);
+  await tick(sourceReader);
+  assert.equal(
+    (await f.Product.findById(product._id)).variantPrices[0].customerUnitAmount,
+    114885,
+  );
+  const updated = await M.Audit.findOne({
+    connection: connection._id,
+    type: "updated",
+  }).sort({ _id: -1 });
+  assert.ok(updated);
+  const pause = await api(route + "/action", { action: "pause" });
+  assert.equal(pause.status, 200);
+  const laterName = "Edited by administrator";
+  await f.Product.updateOne(
+    { _id: product._id },
+    { $set: { name: laterName } },
+  );
+  assert.equal((await api(route + "/rollback/" + updated._id, {})).status, 400);
+  assert.equal(
+    (await api(route + "/action", { action: "resume" })).status,
+    200,
+  );
+  await tick(sourceReader);
+  assert.equal((await f.Product.findById(product._id)).name, laterName);
+  assert.equal((await api(route + "/report?period=weekly")).status, 200);
+  console.log(
+    "PASS brand markup recalculation, stale settings rejection, pause/resume, protection of later manual edits during rollback and sync, weekly report.",
+  );
+  console.log(
+    "PASS mobile admin URL-only import, background publication after closing browser, refresh, admin authorization, full and COD-advance payments, exact paise, duplicate callbacks, supplier entitlements, stock and unavailable checkout. Synthetic gateway and partner; real Express and Mongo transactions.",
+  );
+} finally {
+  if (browser) await browser.close();
+  await f.close();
+}
