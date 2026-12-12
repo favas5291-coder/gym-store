@@ -107,3 +107,16 @@
   outline: 2px solid #166a52;
   outline-offset: 2px;
 }
+.internal-workspace .admin-shortcuts a[aria-current="page"] {
+  color: #10483c;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.pi-page > form.pi-panel > button {
+  min-width: min(100%, 220px);
+  font-weight: 650;
+}
+@media (max-width: 560px) {
+  .pi-page > form.pi-panel > button { width: 100%; }
+}
