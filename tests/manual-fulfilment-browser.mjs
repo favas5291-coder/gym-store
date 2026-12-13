@@ -400,6 +400,11 @@ try {
     engine.name(),
   );
 } finally {
+  // Saving a tracking update triggers an asynchronous queue refresh. Drain
+  // its intercepted fetch before Playwright disposes the request context.
+  for (const context of browser?.contexts() ?? []) {
+    await context.unrouteAll({ behavior: "wait" });
+  }
   await browser?.close();
   if (server)
     await new Promise((resolve) => {
