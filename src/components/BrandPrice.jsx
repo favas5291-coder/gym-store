@@ -38,7 +38,6 @@ export default function BrandPrice({
   children,
 }) {
   const offer = brandOffer(product, size, color, price);
-  useDeadline(product?.previewStatus?.estimateUntil);
   useDeadline(product?.catalogueOnly ? product.previewStatus?.expires : offer?.until);
   if (product?.catalogueOnly) return <strong className="gd-verifying">{previewStatus(product, color, size).label}</strong>;
   if (!offer) return children;

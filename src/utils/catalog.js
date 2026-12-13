@@ -1,4 +1,3 @@
-import { previewStatus } from "./previewStatus.js";
 import {brandOffer} from "./brandOffer.js";
 function comparisonPercent(product) {
   if(product.offerUntil==null) return getDiscountPercentage(product);
@@ -369,7 +368,7 @@ export function filterProducts(
   const amounts = new Map();
   function publicPrice(product) {
     if (!amounts.has(product)) amounts.set(product, product.catalogueOnly
-      ? previewStatus(product).estimate : getDiscountedPrice(product));
+      ? null : getDiscountedPrice(product));
     return amounts.get(product);
   }
   function sortAmount(a, b, direction) {

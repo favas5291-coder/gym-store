@@ -75,7 +75,7 @@ export default function AutomationPage() {
         <Link to="/admin/manual-fulfilment">Manage customer orders →</Link>
       </section>
       <div className="op-team">
-        <Manager title="Inventory manager" role={inventory} stale={error} metrics={[
+        <Manager title="Brand research & inventory manager" role={inventory} stale={error} metrics={[
           ["Brands monitored", inventory.brands], ["Imported products", c.products],
           ["Product options", c.variants], ["All options in stock", c.available],
           ["Some options in stock", c.partial], ["Sold out", c.sold],
@@ -84,7 +84,8 @@ export default function AutomationPage() {
         ]} />
         <Manager title="Pricing & listing manager" role={pricing} stale={error} metrics={[
           ["Brands monitored", pricing.brands], ["Prices calculated", c.priced],
-          ["Final prices", c.finalPrices], ["Estimated prices", c.estimated],
+          ["Final prices", c.finalPrices], ["Private calculations", c.estimated],
+          ["Page price matches (variants)", c.pageMatches], ["Conflicting prices (products)", c.priceConflicts],
           ["Published to store", c.visible], ["Available to buy", c.purchasable],
           ["Current offers", c.offers], ["Awaiting checks", c.awaiting],
           ["Missing verified MRP", c.missingMRP], ["Pricing issues", c.pricingIssues],

@@ -357,7 +357,7 @@ try {
   assert.equal((await api(team, null, f.customer)).status, 403);
   const dashboard = await ctx.newPage();
   await dashboard.goto(f.url + "/admin/automation");
-  await dashboard.getByText("Inventory manager", {exact:true}).waitFor();
+  await dashboard.getByText("Brand research & inventory manager", {exact:true}).waitFor();
   await dashboard.getByText("Pricing & listing manager", {exact:true}).waitFor();
   assert.equal(await dashboard.locator(".op-manager").first().locator("dd").nth(1).innerText(), "30");
   // These deterministic ticks run without a production scheduler heartbeat.
