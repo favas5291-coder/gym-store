@@ -1053,7 +1053,7 @@ function ProductOptionsContent({
         disabled={busy}
         style={touchTarget}
         onClick={() =>
-          toggleWishlist(product)
+          toggleWishlist(product, color)
         }
       >
         <Heart filled={saved} />

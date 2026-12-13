@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { publicationAction } from "../src/utils/brandPublication.js";
+import {
+  primaryAction,
+  publicationAction,
+} from "../src/utils/brandPublication.js";
 
 const blocked = { published: false, issues: ["Supply verified MRP"] };
 const published = { published: true, issues: [] };
@@ -56,4 +59,52 @@ test("no pending products or absent preview never start a job", () => {
     publicationAction({ ...preview, rows: [published] }, approved).submit,
     false,
   );
+});
+const next = (p, extra = {}) =>
+  primaryAction({ plan: p, operation: publicationAction(p, form), ...extra });
+test("the 1 of 90 case asks once for prices and surfaces a supplier reply", () => {
+  const p = { ...preview, published: 1 };
+  for (const [reply, expected] of [
+    ["none", "Request Supplier Prices"],
+    ["waiting", "View Supplier Request"],
+    ["received", "Review Supplier Prices"],
+  ]) {
+    const [id, label] = next(p, { missing: 89, reply });
+    assert.equal(id, "supplier-request");
+    assert.equal(label, expected);
+  }
+  assert.equal(
+    next(p, { missing: 89, active: "Publishing Products…" })[0],
+    "busy",
+  );
+  assert.equal(next(p, { missing: 89, paused: true })[0], "advanced");
+  assert.equal(next(p, { missing: 89, pending: true })[0], "mrp-setup");
+  assert.equal(next(p, { missing: 89, changed: true })[0], "save");
+});
+test("eligible rows publish first while isolated retries and supplier holds stay distinct", () => {
+  const p = {
+    ...preview,
+    candidates: 1,
+    published: 1,
+    rows: [published, blocked, { issues: [] }],
+  };
+  assert.deepEqual(next(p, { missing: 1 }).slice(0, 2), [
+    "publish",
+    "Publish Remaining Products (1)",
+  ]);
+  const retry = { ...preview, catalogue: { retryable: 3 } };
+  assert.equal(next(retry)[1], "Fix & Publish");
+  assert.equal(publicationAction(retry, form).submit, true);
+  assert.equal(
+    publicationAction({ ...retry, liveChange: true }, form).submit,
+    false,
+  );
+});
+test("show completion only after checking every public product", () => {
+  const p = { ...preview, published: 1, rows: [published] };
+  assert.equal(next(p)[0], "busy");
+  assert.equal(next(p, { verified: { offline: true } })[0], "reload");
+  assert.equal(next(p, { verified: { count: 0, total: 1 } })[0], "reload");
+  assert.equal(next(p, { verified: { count: 1, total: 1 } })[0], "store");
+  assert.equal(next({ ...p, rows: [], published: 0 })[0], "advanced");
 });

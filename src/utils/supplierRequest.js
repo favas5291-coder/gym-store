@@ -77,16 +77,43 @@ export const asMap = (text) =>
 export const prices = (map) =>
   [...map].map(([key, value]) => [key, value].join(",")).join("\n");
 
+// Keep a newly issued link in memory only until it is answered, revoked,
+// replaced or expires. Refreshing an unrelated brand must never recover it.
+export function refreshedRequest(previous, next) {
+  if (
+    !next ||
+    next.changed ||
+    next.submittedAt ||
+    next.requestId !== previous?.requestId
+  )
+    return next;
+  return { ...next, token: previous?.token };
+}
+export function requestStatus(entry, review) {
+  if (!entry) return "none";
+  if (!entry.submittedAt) return "waiting";
+  if (review && !review.lines.length && (review.previewed || review.covered))
+    return "previewed";
+  return "received";
+}
+function uniqueOptions(rows) {
+  const result = new Map();
+  for (const v of options(rows))
+    result.set(v.key, result.has(v.key) ? null : v);
+  return result;
+}
+
 // A response may arrive days after creation. Refuse reassigned keys, ambiguous
 // variants and values already covered by the current supplier agreement.
 export function reviewPrices(reply, rows, draft) {
-  const requested = new Map(options(reply.rows).map((v) => [v.key, v]));
-  const current = new Map();
-  for (const v of options(rows))
-    current.set(v.key, current.has(v.key) ? null : v);
+  const requested = uniqueOptions(reply.rows),
+    current = uniqueOptions(rows);
   const merged = asMap(draft);
-  const lines = [];
-  let skipped = 0, previewed = 0, covered = 0;
+  const lines = [],
+    conflicts = [];
+  let skipped = 0,
+    previewed = 0,
+    covered = 0;
   for (const [key, value] of asMap(reply.answers)) {
     const item = requested.get(key),
       live = current.get(key);
@@ -102,19 +129,30 @@ export function reviewPrices(reply, rows, draft) {
       skipped++;
       continue;
     }
-    if (merged.has(key) || merged.has(live.id)) {
-      if (Number(merged.get(key) ?? merged.get(live.id)) === Number(value))
-        previewed++;
-      else skipped++;
-      continue;
+    // Keep all previously verified and pending values intact. A newly supplied
+    // variant MRP must not replace a product-level approval or another draft.
+    const prior = [live.mrp, merged.get(key), merged.get(live.id)].find(
+      (amount) =>
+        amount != null &&
+        Number(amount) > 0 &&
+        Number(amount) !== Number(value),
+    );
+    if (prior != null) {
+      conflicts.push({ ...live, prior, value });
+      skipped++;
+    } else if (merged.has(key) || merged.has(live.id)) previewed++;
+    else if (live.mrp > 0) covered++;
+    else {
+      merged.set(key, value);
+      lines.push({ ...live, value });
     }
-    if (live.mrp > 0) {
-      if (Number(live.mrp) === Number(value)) covered++;
-      else skipped++;
-      continue;
-    }
-    merged.set(key, value);
-    lines.push({ ...live, value });
   }
-  return { text: prices(merged), lines, skipped, previewed, covered };
+  return {
+    text: prices(merged),
+    lines,
+    skipped,
+    previewed,
+    covered,
+    conflicts,
+  };
 }

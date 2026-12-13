@@ -38,6 +38,7 @@ import {
 } from "../utils/shopperStorage.js";
 
 import { resolveCoupon } from "../utils/orderCalculations.js";
+import { colorRows, savedColor, wishlistColors, wishlistColorsKey } from "../utils/wishlistColors.js";
 import { shoppingSyncEnabled, compactShopping, recordShoppingChange, initializeShoppingJournal, appendShopping, shoppingChanges, journalPrefix } from "../utils/shoppingJournal.js";
 
 const StoreContext = createContext(null);
@@ -87,7 +88,7 @@ function findProduct(products, value) {
   );
 }
 
-function resolveWishlist(saved, products) {
+function resolveWishlist(saved, products, colors) {
   const ids = new Set(wishlistIds(saved));
 
   return (Array.isArray(products) ? products : []).filter(
@@ -95,7 +96,10 @@ function resolveWishlist(saved, products) {
       product &&
       product.isActive !== false &&
       idsFor(product).some((id) => ids.has(id)),
-  );
+  ).map(product => {
+    const color = savedColor(product, colors.get(String(product.id)));
+    return color ? { ...product, wishlistColor: color } : product;
+  });
 }
 
 function sameValue(a, b) {
@@ -110,6 +114,7 @@ function makeMemory() {
   return {
     cart: [],
     wishlist: [],
+    wishlistColors: null,
     coupon: null,
     buyNow: null,
     cartMemory: false,
@@ -198,6 +203,7 @@ export default function StoreProvider({ children }) {
   const keys = {
     cart: shoppingKey("gymdrobe-cart", user),
     wishlist: shoppingKey("gymdrobe-wishlist", user),
+    colors: shoppingKey(wishlistColorsKey, user),
     coupon: shoppingKey("gymdrobe-coupon", user),
     buyNow: shoppingKey("gymdrobe-buy-now", user),
   };
@@ -245,6 +251,7 @@ function ScopedStoreProvider({
 
   const cartKey = keys.cart;
   const wishlistKey = keys.wishlist;
+  const colorsKey = keys.colors;
   const couponKey = keys.coupon;
   const buyNowKey = keys.buyNow;
 
@@ -301,10 +308,28 @@ function ScopedStoreProvider({
   const [toast, setToast] = useState(null);
   const toastId = useRef(0);
 
+  const [colors, setColors] = useState(() => wishlistColors(memory.wishlistColors ?? readArray(colorsKey)));
   const wishlist = useMemo(
-    () => resolveWishlist(savedWishlist, products),
-    [savedWishlist, products],
+    () => resolveWishlist(savedWishlist, products, colors),
+    [savedWishlist, products, colors],
   );
+
+  function saveColors(nextIds, product, color) {
+    const rows = memory.wishlistColors ?? readArray(colorsKey);
+    const current = wishlistColors(rows);
+    const keep = new Set(nextIds);
+    for (const id of current.keys()) if (!keep.has(id)) current.delete(id);
+    if (product) {
+      const id = idsFor(product)[0];
+      if (keep.has(id) && savedColor(product, color)) current.set(id, color);
+      else current.delete(id);
+    }
+    const next = colorRows(current);
+    if (!sameValue(rows, next)) {
+      memory.wishlistColors = writeStorage(colorsKey, next) ? null : next;
+      setColors(current);
+    }
+  }
 
   const notify = useCallback((message, type = "success") => {
     if (!mounted.current) return;
@@ -329,6 +354,7 @@ function ScopedStoreProvider({
       if (String(event.detail?.userId) !== String(user?.id)) return;
       syncEngine.current?.dispose();
       Object.assign(memory, makeMemory());
+      setColors(new Map());
       setCartState([]); setWishlistState([]); setCouponState(null); setBuyNowItem(null);
       setShoppingSyncStatus("local");
     };
@@ -445,6 +471,7 @@ function ScopedStoreProvider({
       memory.cartMemory = !writeStorage(cartKey, checked.cart);
       memory.wishlist = [...state.wishlist];
       memory.wishlistMemory = !writeStorage(wishlistKey, state.wishlist);
+      saveColors(state.wishlist);
       setCartState(checked.cart);
       setWishlistState(state.wishlist);
       if (checked.changes.length) notify("Your bag was updated to current prices and available stock.", "info");
@@ -609,6 +636,9 @@ function ScopedStoreProvider({
         }
       }
 
+      if ((event.key === colorsKey || event.key === null) && !memory.wishlistColors) {
+        setColors(wishlistColors(readArray(colorsKey)));
+      }
       if (
         (event.key === wishlistKey || event.key === null) &&
         !memory.wishlistMemory
@@ -640,6 +670,7 @@ function ScopedStoreProvider({
     authLoading,
     cartKey,
     wishlistKey,
+    colorsKey,
     couponKey,
     catalogReady,
     latestProducts,
@@ -1093,7 +1124,7 @@ function ScopedStoreProvider({
     return true;
   }
 
-  function toggleWishlist(product) {
+  function toggleWishlist(product, color) {
     if (!requireCatalog(product, true)) return false;
 
     const canonical = findProduct(
@@ -1124,6 +1155,7 @@ function ScopedStoreProvider({
     recordForSync(bag, rows, bag, next);
 
     const saved = writeStorage(wishlistKey, next);
+    saveColors(next, canonical, color);
 
     memory.wishlist = next;
     memory.wishlistMemory = !saved;

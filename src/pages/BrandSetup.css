@@ -1,0 +1,103 @@
+.pi-importer .pi-brand-picker {
+  margin: 0 0 16px;
+  color: #35574c;
+  font-size: 14px;
+}
+
+.pi-importer .pi-brand-picker select,
+.pi-importer .pi-brand-form input:not([type="checkbox"]),
+.pi-importer .pi-brand-form select {
+  min-height: 48px;
+  color: #133f36;
+  font-size: 16px;
+}
+
+.pi-importer .pi-brand-picker select,
+.pi-importer .pi-brand-form select {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pi-importer form.pi-brand-form {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.pi-importer form.pi-brand-form > :is(label, details, p),
+.pi-importer form.pi-brand-form > label:first-child + button {
+  margin: 0;
+  grid-column: 1;
+}
+
+.pi-importer .pi-brand-form > p,
+.pi-importer .pi-brand-form .pi-terms p {
+  color: #466057;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.pi-importer .pi-brand-form > button {
+  width: 100%;
+  min-height: 54px;
+  font-size: 17px;
+  border-radius: 12px;
+  background: #10443b;
+  color: white;
+}
+
+.pi-importer .pi-brand-form > button:hover:not(:disabled) {
+  background: #0a352d;
+}
+
+.pi-importer .pi-brand-form .pub-check {
+  line-height: 1.4;
+  margin-bottom: 0;
+}
+
+.pi-importer .pi-brand-form a {
+  color: #185343;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  font-weight: 600;
+}
+
+.pi-importer .pi-brand-form [role="alert"] {
+  color: #8a3819;
+}
+
+.pi-importer .pi-brand-form :is(input,select,summary),
+.pi-importer #brand-advanced summary {
+  scroll-margin-block-start: 195px;
+}
+
+/* Keep every admin shortcut within reach without pushing the importer off a phone screen. */
+.internal-workspace:has(.pi-importer) .admin-shortcuts {
+  color: #10443b;
+  background: #eff5ef;
+  border-bottom: 1px solid #d5ded7;
+}
+.internal-workspace:has(.pi-importer) .admin-shortcuts summary {
+  padding: 11px 18px;
+  font-weight: 650;
+  font-size: 14px;
+  cursor: pointer;
+}
+.internal-workspace:has(.pi-importer) .admin-shortcuts nav {
+  gap: 0 16px !important;
+  padding: 0 18px 6px !important;
+  background: transparent !important;
+  max-height: 98px;
+  overflow-y: auto;
+}
+.internal-workspace:has(.pi-importer) .admin-shortcuts nav .text-link {
+  color: #2c5449 !important;
+}
+.pi-importer.pi-page {
+  padding-top: 14px;
+}
+.pi-importer.pi-page h1 {
+  font-size: clamp(22px, 3vw, 32px);
+  margin: 0 0 14px;
+  color: #10443b;
+}

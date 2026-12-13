@@ -104,9 +104,25 @@ try {
     waitUntil: "domcontentloaded",
   });
   const section = page.locator("#supplier-request");
-  await section.locator("summary").click();
-  await section.getByRole("button", { name: "Create private link" }).click();
-  const draft = section.locator("textarea");
+  const advanced = page.locator("#brand-advanced");
+  const action = (name) =>
+    page.locator("#publish-action").getByRole("button", { name });
+  await action(/Request Supplier Prices/i).waitFor();
+  assert.equal(await advanced.evaluate((el) => el.open), false);
+  assert.equal(await Request.countDocuments(), 0);
+  await action(/Request Supplier Prices/i).click();
+  await action(/View Supplier Request/i).waitFor();
+  assert.equal(await advanced.evaluate((el) => el.open), true);
+  assert.equal(await section.evaluate((el) => el.open), true);
+  assert.ok(
+    await section.evaluate((el) => el.contains(document.activeElement)),
+  );
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  );
+  const draft = section.locator("textarea").first();
   await page.waitForFunction(() =>
     document
       .querySelector("#supplier-request textarea")
@@ -184,8 +200,16 @@ try {
   );
   assert.equal((await call("/supplier-prices/open", { token })).status, 410);
   assert.equal((await Connection.findById(source.id)).verifiedMrps, undefined);
-  await section.getByRole("button", { name: "Check for reply" }).click();
-  await section.getByRole("checkbox").check();
+  // Returning from a supplier message should switch the primary action without
+  // manually polling. A fresh tab should detect the same response.
+  await page.bringToFront();
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await action(/Review Supplier Prices/i).waitFor();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await action(/Review Supplier Prices/i).click();
+  await section
+    .getByRole("button", { name: /Confirm 1 supplier price/i })
+    .waitFor();
   if (process.env.GYMDROBE_REQUEST_REVIEW_SHOT) {
     await page.setViewportSize({ width: 1280, height: 870 });
     await section.screenshot({
@@ -197,11 +221,15 @@ try {
       response.url().includes("/repair/preview") &&
       response.request().postData()?.includes("v_black,899"),
   );
-  await section.getByRole("button", { name: /Preview 1 matched/ }).click();
+  await section
+    .getByRole("button", { name: /Confirm 1 supplier price/i })
+    .click();
   const preview = await (await refreshed).json();
   assert.equal(preview.mrp.missing, 0);
   assert.equal(preview.rows[0].price, 599);
   assert.equal(preview.candidates, 1);
+  await action(/Publish Remaining Products/i).waitFor();
+  assert.equal(await advanced.evaluate((el) => el.open), false);
   await page.waitForFunction(() =>
     Object.keys(sessionStorage).some((k) =>
       sessionStorage.getItem(k)?.includes("v_black,899"),
@@ -254,7 +282,7 @@ try {
   );
   assert.deepEqual(submissions.map((r) => r.status).sort(), [200, 410]);
   console.log(
-    "PASS private MRP link, scope, expiry, revocation, one response and admin-only price preview.",
+    "PASS one-click private request, scope, expiry, revocation, automatic reply detection on return and reload, atomic submission, preview and next publish action.",
   );
 } finally {
   await browser?.close();

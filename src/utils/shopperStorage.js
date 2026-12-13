@@ -8,6 +8,7 @@ import {
 import {
   getCartItemKey,
 } from "./cartUtils.js";
+import { colorRows, wishlistColors, wishlistColorsKey } from "./wishlistColors.js";
 
 // ======================================================
 // ACCOUNT STORAGE KEYS
@@ -20,6 +21,7 @@ export const shoppingKey = (base, user) =>
 export const SHOPPING_KEYS = Object.freeze([
   "gymdrobe-cart",
   "gymdrobe-wishlist",
+  wishlistColorsKey,
   "gymdrobe-coupon",
   "gymdrobe-saved-for-later",
   "gymdrobe-compare",
@@ -31,6 +33,7 @@ export const SHOPPING_KEYS = Object.freeze([
 const ARRAY_KEYS = new Set([
   "gymdrobe-cart",
   "gymdrobe-wishlist",
+  wishlistColorsKey,
   "gymdrobe-saved-for-later",
   "gymdrobe-compare",
   "gymdrobe-product-watches",
@@ -177,6 +180,9 @@ function mergeRows(account, guest) {
 // ======================================================
 
 function mergeLists(base, account, guest) {
+  if (base === wishlistColorsKey) {
+    return colorRows(wishlistColors([...guest, ...account]));
+  }
   // Guest browsing happened most recently.
   const source =
     base === "gymdrobe-recently-viewed"

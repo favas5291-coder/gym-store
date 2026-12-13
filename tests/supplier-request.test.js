@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { supplierCsv, reviewPrices } from "../src/utils/supplierRequest.js";
+import {
+  supplierCsv,
+  reviewPrices,
+  refreshedRequest,
+  requestStatus,
+} from "../src/utils/supplierRequest.js";
 import { readSheet } from "../src/utils/supplierSheet.js";
 const rows = [
   {
@@ -62,4 +67,40 @@ test("supplier review preserves admin drafts and refuses reassigned variants or 
     "",
   );
   assert.equal(reviewPrices(reply, rows, "p_1,899").text, "p_1,899");
+});
+
+test("only a matching unexpired request retains the newly issued link", () => {
+  const initial = { requestId: "123", token: "private" };
+  const pending = refreshedRequest(initial, { requestId: "123" });
+  assert.equal(requestStatus(null), "none");
+  assert.equal(requestStatus(pending), "waiting");
+  assert.equal(pending.token, "private");
+  for (const changed of [
+    { requestId: "123", submittedAt: "2026-12-13" },
+    { requestId: "123", changed: true },
+    { requestId: "456" },
+    null,
+  ])
+    assert.equal(refreshedRequest(initial, changed)?.token, undefined);
+});
+
+test("one supplier approval keeps conflicts out and distinguishes reviewed from pending prices", () => {
+  const reply = {
+    rows,
+    answers: "v_1,599\nv_2,699",
+    submittedAt: "2026-12-13",
+  };
+  const preview = reviewPrices(reply, rows, "v_1,899");
+  assert.equal(requestStatus(reply, preview), "received");
+  assert.equal(preview.conflicts[0].prior, "899");
+  assert.equal(preview.conflicts[0].value, "599");
+  assert.equal(preview.lines[0].key, "v_2");
+  const decided = reviewPrices(reply, rows, preview.text);
+  assert.equal(requestStatus(reply, decided), "previewed");
+  const changed = structuredClone(rows);
+  changed[0].variants[1].mrp = 499;
+  const conflict = reviewPrices(reply, changed, preview.text);
+  assert.equal(conflict.conflicts.length, 2);
+  assert.equal(conflict.previewed, 0);
+  assert.equal(requestStatus(reply, conflict), "received");
 });
