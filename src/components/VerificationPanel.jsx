@@ -4,7 +4,7 @@ import { previewStatus } from "../utils/previewStatus.js";
 export default function VerificationPanel({ product, color, onColorChange }) {
   useDeadline(product.previewStatus?.expires);
   useDeadline(product.previewStatus?.estimateUntil);
-  const { from, label, stock, matches, allSold } = previewStatus(product, color);
+  const { estimate, from, label, stock, matches, allSold } = previewStatus(product, color);
   const colors = product.colors || [];
   const sizes = product.sizes || [];
   return (
