@@ -214,7 +214,7 @@ export default function ProductCard({
           className={`card-heart ${saved ? "saved" : ""}`}
           label={`${saved ? "Remove" : "Save"} ${item.name} ${saved ? "from" : "to"} wishlist`}
           aria-pressed={saved}
-          onClick={() => toggleWishlist(item)}
+          onClick={() => toggleWishlist(item, initialQuickColor)}
         >
           <HeartIcon size={19} strokeWidth={1.7} fill={saved ? "currentColor" : "none"} aria-hidden="true" />
         </IconButton>

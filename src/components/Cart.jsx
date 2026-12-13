@@ -470,7 +470,7 @@ export default function Cart() {
 
       if (
         !isSaved(product) &&
-        toggleWishlist(product) !== true
+        toggleWishlist(product, item.selectedColor) !== true
       ) {
         throw new Error(
           "Wishlist saving could not be confirmed. This item stays in your bag.",

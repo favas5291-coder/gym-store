@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useStore } from "../context/StoreContext.jsx";
 import { filterProducts } from "../utils/catalog.js";
+import { catalogueOffer } from "../utils/catalogueOffer.js";
 import ProductCard from "../components/ProductCard.jsx";
 import EmptyState from "../components/EmptyState.jsx";
 import ShoppingSyncNotice from "../components/ShoppingSyncNotice.jsx";
@@ -70,6 +71,7 @@ export default function WishlistPage() {
         <div className={`product-grid wishlist-grid${wishlist.length === 1 ? " single-saved" : ""}`}>
           {result.map((product) => (
             <ProductCard key={product.id} product={product}
+              matchedOffer={product.wishlistColor ? catalogueOffer(product, [product.wishlistColor]) : null}
               photoSizes={wishlist.length === 1 ? "(max-width: 700px) calc(38vw - 15px), 300px" : undefined} />
           ))}
         </div>

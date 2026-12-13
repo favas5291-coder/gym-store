@@ -210,10 +210,13 @@ try {
   );
   await page.getByLabel("Official brand website").fill(origin);
   await page
-    .getByRole("button", { name: "Import & Publish All Eligible Products", exact: true })
+    .getByRole("button", { name: "Import & Publish Products", exact: true })
     .first()
     .click();
-  await page.getByText("Integration and pricing settings").click();
+  const supplierSelect = page.getByLabel("Supplier", { exact: true });
+  await supplierSelect.selectOption({ index: 1 });
+  const supplierChoice = await supplierSelect.inputValue();
+  await page.locator(".pi-brand-form summary").click();
   assert.equal(await page.getByLabel("Pricing method").inputValue(), "smart99");
   await page.getByLabel("Calculate markup on").selectOption("supplierCost");
   await page.getByLabel("Publish validated products").check();
@@ -221,8 +224,12 @@ try {
     await page.getByLabel("Official brand website").inputValue(),
     origin,
   );
-  await page.getByLabel("Supplier", { exact: true }).selectOption({ index: 1 });
-  await page.getByRole("button", { name: "Import & Publish All Eligible Products" }).click();
+  await page.reload();
+  await supplierSelect.locator('option').nth(1).waitFor({state:"attached"});
+  assert.equal(await supplierSelect.inputValue(),supplierChoice);
+  assert.equal(await page.getByLabel("Calculate markup on").inputValue(), "supplierCost");
+  assert.equal(await page.getByLabel("Supplier ships directly to customers").isChecked(),false);
+  await page.getByRole("button", { name: "Import & Publish Products" }).click();
   await page.getByRole("combobox", { name: "Connected brand" }).waitFor();
   await page.reload();
   await page.getByRole("combobox", { name: "Connected brand" }).waitFor();
@@ -299,6 +306,15 @@ try {
   assert.equal((await api(verification, {source:syncSource.id}, f.customer)).status,403);
   const mrpPage = await ctx.newPage();
   await mrpPage.goto(f.url + "/admin/automatic-brand-importer");
+  const advanced = (p) => p.locator("#brand-advanced > summary");
+  await advanced(mrpPage).waitFor();
+  assert.equal(await mrpPage.getByLabel("Official brand website").count(),0);
+  assert.equal(await mrpPage.locator("#brand-advanced").evaluate(n => n.open),false);
+  await mrpPage.getByLabel("Connected brand").selectOption("new");
+  await mrpPage.getByLabel("Official brand website").waitFor();
+  assert.equal(await mrpPage.locator("#brand-advanced").count(),0);
+  await mrpPage.getByLabel("Connected brand").selectOption(syncSource.id);
+  await advanced(mrpPage).click();
   await mrpPage.getByRole("button", {name:"Automatically Verify All MRPs"}).click();
   await mrpPage.getByText("Verifying MRPs", {exact:true}).waitFor();
   await mrpPage.close();
@@ -309,6 +325,7 @@ try {
   assert.equal((await M.Connection.findById(syncSource._id)).mrpPolicy,undefined);
   const back = await ctx.newPage();
   await back.goto(f.url + "/admin/automatic-brand-importer");
+  await advanced(back).click();
   await back.getByText(/Check complete. Confirm/).waitFor();
   await back.locator(".mrp-stats b").first().waitFor();
   assert.equal(await back.locator(".mrp-stats b").first().textContent(),"30");
@@ -402,6 +419,7 @@ try {
   assert.equal(product.variantPrices[0].customerUnitAmount, 59900);
   const reopened = await ctx.newPage();
   await reopened.goto(f.url + "/admin/automatic-brand-importer");
+  await advanced(reopened).click();
   await reopened.locator(".pub-grid h4").first().waitFor();
   assert.equal(await reopened.locator(".pub-totals b").first().innerText(), "30");
   const history = reopened.getByText("Import history", { exact: true });
