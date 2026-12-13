@@ -28,3 +28,13 @@ test("draft photos use the verified storefront or Shopify CDN", () => {
   assert.equal(photo("https://other.example/a"), "");
   assert.equal(photo("javascript:alert(1)"), "");
 });
+
+import { dailyRows } from "../src/pages/inventoryDisplay.js";
+test("daily report shows zeroes, distinguishes missing counts and excludes confidential fields", () => {
+  const rows = dailyRows({ brands: 0, attention: 89, products: 10000, supplier: "secret" });
+  assert.equal(rows[0].value, "0");
+  assert.equal(rows[1].value, "10,000");
+  assert.equal(rows[2].value, "—");
+  assert.equal(rows.at(-1).value, "89");
+  assert.doesNotMatch(JSON.stringify(rows), /secret/);
+});

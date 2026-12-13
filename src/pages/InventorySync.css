@@ -89,3 +89,41 @@
 .gd-inventory a {
   text-decoration: underline;
 }
+.gd-inventory .iv-report {
+  background: #faf8f1;
+  border: 1px solid #d7e4dc;
+  border-radius: 16px;
+  padding: clamp(14px, 3vw, 24px);
+  margin-bottom: 24px;
+}
+.gd-inventory .iv-report header {
+  margin: 0;
+}
+.iv-report header strong {
+  border-radius: 20px;
+  color: white;
+  background: #10483d;
+  padding: 6px 12px;
+}
+.iv-report dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 0 24px;
+}
+.iv-report dl div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 10px 0;
+  border-bottom: 1px solid #d7e4dc;
+  gap: 12px;
+}
+.iv-report dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.iv-report .iv-tools {
+  margin-top: 14px;
+}

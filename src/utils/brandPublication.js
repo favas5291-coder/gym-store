@@ -119,7 +119,7 @@ export function primaryAction({
   ) {
     return [
       "supplier-request",
-      "Request Supplier Prices",
+      "Connect Supplier Prices",
       `${missing} ${missing === 1 ? "product needs" : "products need"} a confirmed maximum retail price (MRP).`,
       "One private request covers every missing price. You choose when to share it." +
         (enrolled ? " Approved prices are checked automatically." : ""),
@@ -157,4 +157,49 @@ export function primaryAction({
         : `Only ${verified.count} of ${verified.total} active products could be found in the store.`,
     ];
   return ["busy", "Checking store visibility…"];
+}
+
+// "discovered" counts distinct records examined by this job. A previous scan's
+// catalogue size is never an expected total for a later supplier response.
+export function listingProgress(job, source) {
+  const checked = job.discovered ?? 0;
+  const expected =
+    Number.isSafeInteger(job.expected) &&
+    job.expected > 0 &&
+    checked <= job.expected
+      ? job.expected
+      : null;
+  const verify = job.mode === "prepare";
+  const listing = ["import", "publish"].includes(job.mode);
+  const stage =
+    source.paused || job.status === "paused"
+      ? "Paused"
+      : job.attempts && job.scanError
+        ? "Waiting to retry"
+        : job.status === "queued" && !checked
+          ? "Queued"
+          : job.existingOnly
+            ? "Rechecking saved products"
+            : job.mode === "sync"
+              ? "Checking source updates"
+              : job.mode === "retry"
+                ? "Retrying failed checks"
+                : verify
+                  ? "Checking supplier data"
+                  : checked
+                    ? "Processing the catalogue"
+                    : "Checking the brand website";
+  return {
+    label: listing
+      ? "Listing Products…"
+      : verify && source.mrpDraftStatus === "pending"
+        ? "Verifying MRPs"
+        : verify
+          ? "Refreshing product details…"
+          : "Checking the catalogue…",
+    checked,
+    expected,
+    percent: expected ? Math.floor((100 * checked) / expected) : null,
+    stage,
+  };
 }

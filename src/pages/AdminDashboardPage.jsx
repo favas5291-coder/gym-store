@@ -133,7 +133,7 @@ function AdminMenu() {
     ["/admin/returns", "Returns"],
     ["/admin/support", "Support"],
     [import.meta.env.VITE_MARKETPLACE_ENABLED === "true" ? "/admin/marketplace" : "/admin/suppliers", "Suppliers"],
-    ["/admin/automatic-brand-importer", "Import brand products"],
+    ["/admin/automatic-brand-importer", "AI Brand Importer"],
     ["/admin/kits", "Fitness Kits"],
     ...(import.meta.env.VITE_SUPPLIER_PORTAL_ENABLED === "true" ? [["/admin/supplier-onboarding", "Supplier onboarding"]] : []),
     ["/admin/packing-locations", "Packing locations"],

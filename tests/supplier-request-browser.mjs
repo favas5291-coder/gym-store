@@ -107,10 +107,10 @@ try {
   const advanced = page.locator("#brand-advanced");
   const action = (name) =>
     page.locator("#publish-action").getByRole("button", { name });
-  await action(/Request Supplier Prices/i).waitFor();
+  await action(/Connect Supplier Prices/i).waitFor();
   assert.equal(await advanced.evaluate((el) => el.open), false);
   assert.equal(await Request.countDocuments(), 0);
-  await action(/Request Supplier Prices/i).click();
+  await action(/Connect Supplier Prices/i).click();
   await action(/View Supplier Request/i).waitFor();
   assert.equal(await advanced.evaluate((el) => el.open), true);
   assert.equal(await section.evaluate((el) => el.open), true);
