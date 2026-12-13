@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -106,7 +105,6 @@ function SupplierMessage({ supplier, link, expires }) {
 }
 
 export default function SupplierRequest({
-  ref,
   source,
   plan,
   request,
@@ -120,8 +118,7 @@ export default function SupplierRequest({
   const [entry, setEntry] = useState();
   const [error, setError] = useState("");
   const [working, busy] = useState(false);
-  const section = useRef(null),
-    read = useRef(null),
+  const read = useRef(null),
     reply = useRef(null),
     writing = useRef(false);
   const supplier = plan?.supplier || source.brand || source.name;
@@ -239,25 +236,11 @@ export default function SupplierRequest({
       setEntry(null);
     });
   }
-  useImperativeHandle(ref, () => ({
-    open() {
-      const panel = section.current;
-      if (!panel) return;
-      for (let el = panel; el; el = el.parentElement)
-        if (el.tagName === "DETAILS") el.open = true;
-      panel.querySelector("summary")?.focus({ preventScroll: true });
-      panel.scrollIntoView({ block: "start" });
-      if (!entry && !error) create();
-      else refresh();
-    },
-  }));
-
   if (!entry && !plan?.mrp?.missing && !error) return null;
   const other = review ? review.skipped - review.conflicts.length : 0;
   return (
     <details
       id="supplier-request"
-      ref={section}
       style={{ overflowWrap: "anywhere" }}
     >
       <summary>

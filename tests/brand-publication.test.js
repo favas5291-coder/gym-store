@@ -63,19 +63,16 @@ test("no pending products or absent preview never start a job", () => {
 });
 const next = (p, extra = {}) =>
   primaryAction({ plan: p, operation: publicationAction(p, form), ...extra });
-test("the 1 of 90 case asks once for prices and surfaces a supplier reply", () => {
+test("requests never control publication, and one approval covers waiting items", () => {
   const p = { ...preview, published: 1 };
-  for (const [reply, expected] of [
-    ["none", "Connect Supplier Prices"],
-    ["waiting", "View Supplier Request"],
-    ["received", "Review Supplier Prices"],
-  ]) {
-    const [id, label] = next(p, { missing: 89, reply });
-    assert.equal(id, "supplier-request");
-    assert.equal(label, expected);
+  for (const reply of ["none", "waiting", "received"]) {
+    const operation = publicationAction(p, form, [], "", true);
+    assert.equal(operation.submit, true);
+    assert.deepEqual(next(p, { missing: 89, operation, reply }).slice(0,2), ["publish", "Publish All Products"]);
+    assert.equal(next(p, { missing: 89, operation, reply, enrolled:true })[0], "mrp-setup");
   }
   assert.equal(
-    next(p, { missing: 89, active: "Listing Products…" })[0],
+    next(p, { missing: 89, active: "Publishing Products…" })[0],
     "busy",
   );
   assert.equal(next(p, { missing: 89, paused: true })[0], "advanced");
@@ -91,10 +88,10 @@ test("eligible rows publish first while isolated retries and supplier holds stay
   };
   assert.deepEqual(next(p, { missing: 1 }).slice(0, 2), [
     "publish",
-    "Publish Remaining Products (1)",
+    "Publish All Products",
   ]);
   const retry = { ...preview, catalogue: { retryable: 3 } };
-  assert.equal(next(retry)[1], "Fix & Publish");
+  assert.equal(next(retry)[1], "Publish All Products");
   assert.equal(publicationAction(retry, form).submit, true);
   assert.equal(
     publicationAction({ ...retry, liveChange: true }, form).submit,
@@ -117,7 +114,7 @@ test("job progress uses only the current run's confirmed total", () => {
     expected: 30,
   };
   assert.deepEqual(listingProgress(run, {}), {
-    label: "Listing Products…",
+    label: "Publishing Products…",
     stage: "Processing the catalogue",
     checked: 10,
     expected: 30,

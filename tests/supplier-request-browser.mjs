@@ -107,16 +107,15 @@ try {
   const advanced = page.locator("#brand-advanced");
   const action = (name) =>
     page.locator("#publish-action").getByRole("button", { name });
-  await action(/Connect Supplier Prices/i).waitFor();
+  await action(/Publish All Products/i).waitFor();
   assert.equal(await advanced.evaluate((el) => el.open), false);
   assert.equal(await Request.countDocuments(), 0);
-  await action(/Connect Supplier Prices/i).click();
-  await action(/View Supplier Request/i).waitFor();
+  await advanced.locator("summary").first().click();
+  await section.locator("summary").first().click();
+  await section.getByRole("button",{name:"Create private request"}).click();
+  await action(/Publish All Products/i).waitFor();
   assert.equal(await advanced.evaluate((el) => el.open), true);
   assert.equal(await section.evaluate((el) => el.open), true);
-  assert.ok(
-    await section.evaluate((el) => el.contains(document.activeElement)),
-  );
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -200,13 +199,14 @@ try {
   );
   assert.equal((await call("/supplier-prices/open", { token })).status, 410);
   assert.equal((await Connection.findById(source.id)).verifiedMrps, undefined);
-  // Returning from a supplier message should switch the primary action without
-  // manually polling. A fresh tab should detect the same response.
+  // Optional replies stay in Advanced Settings, even on a fresh tab.
   await page.bringToFront();
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await action(/Review Supplier Prices/i).waitFor();
+  await section.getByText("Review supplier prices", {exact:true}).waitFor();
   await page.reload({ waitUntil: "domcontentloaded" });
-  await action(/Review Supplier Prices/i).click();
+  await action(/Publish All Products/i).waitFor();
+  await advanced.locator("summary").first().click();
+  await section.getByText("Review supplier prices", {exact:true}).click();
   await section
     .getByRole("button", { name: /Confirm 1 supplier price/i })
     .waitFor();
@@ -228,7 +228,7 @@ try {
   assert.equal(preview.mrp.missing, 0);
   assert.equal(preview.rows[0].price, 599);
   assert.equal(preview.candidates, 1);
-  await action(/Publish Remaining Products/i).waitFor();
+  await action(/Publish All Products/i).waitFor();
   assert.equal(await advanced.evaluate((el) => el.open), false);
   await page.waitForFunction(() =>
     Object.keys(sessionStorage).some((k) =>

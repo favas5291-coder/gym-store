@@ -1,5 +1,5 @@
 import MrpAutomation from "./MrpAutomation";
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import SupplierRequest from "./SupplierRequest";
 import "./BrandConsole.css";
 import {
@@ -148,7 +148,6 @@ export default function ImportRepair({
     [verified, verify] = useState(null),
     [approval, approve] = useState(""),
     [profitEnabled, allowProfit] = useState(form.ceilingProfit !== "");
-  const supplierRequest = useRef(null);
   const [reply, setReply] = useState("none");
   const [changed, edited] = useState(() => !!read(key).source);
   const back = () => {
@@ -314,7 +313,11 @@ export default function ImportRepair({
     plan?.published > 0 &&
     !plan.candidates &&
     plan.rows.filter((r) => r.published).every((r) => !r.issues.length);
-  const operation = publicationAction(plan, form, picked, approval);
+  // Only the deliberate whole-brand action can extend automatic publication
+  // to waiting rows. Keep edited settings and subset choices independent.
+  const approveWaiting = !!(plan?.ready && form.autoPublish && !changed &&
+    !source.releaseWhenReady && !picked.length);
+  const operation = publicationAction(plan, form, picked, approval, approveWaiting);
   const publish = (activateOnly = false, settingsOnly = false) =>
     action(async () => {
       if (
@@ -330,6 +333,11 @@ export default function ImportRepair({
         ...form,
         token: plan.token,
         selected,
+        ...(!selected && !activateOnly && !settingsOnly && plan.ready ? {
+          publishAll: true,
+          approveWaiting,
+          confirmContent: !source.contentApproved,
+        } : {}),
         activateOnly,
         remaining: !activateOnly,
         applyLive: !!plan.liveChange && approval === plan.token,
@@ -409,7 +417,6 @@ export default function ImportRepair({
   const [task, caption, reason, hint] = primaryAction({
     plan,
     operation,
-    reply,
     paused: source.paused,
     active: progress,
     error,
@@ -425,7 +432,6 @@ export default function ImportRepair({
   });
   const confirming = ["publish", "activate", "save"].includes(task);
   const proceed = () => {
-    if (task === "supplier-request") return supplierRequest.current?.open();
     if (task === "reload") {
       verify(null);
       fail("");
@@ -439,7 +445,7 @@ export default function ImportRepair({
       search("");
       more(12);
     }
-    scroll(task);
+    scroll(task === "mrp-setup" && reply === "received" && !previewPending ? "supplier-request" : task);
   };
   const found = (active ? null : plan?.catalogue?.found) ?? detail.total;
   const published = (active ? null : plan?.published) ?? detail.counts.active;
@@ -468,7 +474,7 @@ export default function ImportRepair({
       <div className="pub-totals">
         {[
           [found, "Found"],
-          [published, "Published"],
+          [published ? (visibility?.offline ? "–" : visibility?.count ?? "…") : 0, "Published"],
           [waiting, "Waiting"],
         ].map(([n, s]) => (
           <div key={s}>
@@ -557,12 +563,24 @@ export default function ImportRepair({
             {outcome.scanError && <small>{outcome.scanError}</small>}
           </div>
         )}
+        {!active && published > 0 && visibility && (visibility.offline || visibility.count < published) && (
+          <p role="status">{visibility.offline ? "Store visibility could not be checked." : `${published - visibility.count} active listings still need a store visibility check.`}</p>
+        )}
         {error && <p role="alert">{error}</p>}
         {reason && (
           <div className="pub-prompt">
             <strong>{reason}</strong>
             {hint && <small>{hint}</small>}
           </div>
+        )}
+        {task === "publish" && !operation.selected && plan.ready && (
+          <small>
+            {!source.contentApproved && "By publishing, you confirm permission to list this brand and use its details and photos. "}
+            {approveWaiting && "Eligible products will go live automatically. Hidden items stay private."}
+          </small>
+        )}
+        {task === "mrp-setup" && reply === "received" && (
+          <small>A price list is available in Advanced Settings for review.</small>
         )}
         {confirming && plan && (
           <>
@@ -713,7 +731,6 @@ export default function ImportRepair({
           </div>
         )}
         <SupplierRequest
-          ref={supplierRequest}
           onStatus={setReply}
           key={source.id}
           source={source}

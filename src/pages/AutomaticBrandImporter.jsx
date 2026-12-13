@@ -326,6 +326,7 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
             ? { source: existing }
             : await request(token, "", "POST", {
                 ...(setup ? form : {}),
+                confirmContent: setup && !existing,
                 website: origin,
               });
           if (result.setupRequired) {
@@ -433,6 +434,7 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
                   </label>
                 )}
               </div>
+              <p>Continuing confirms permission to list this brand and use its product information and photos.</p>
               <p>
                 {form.autoPublish
                   ? "GymDrobe will publish eligible products now and on future imports."
