@@ -434,6 +434,7 @@ export default function ImportRepair({
     draft: source.mrpDraftStatus === "complete",
     issue,
     enrolled: source.showPending,
+    connectionRequired: latest?.status === "connection-required",
     busy,
   });
   const confirming = ["publish", "activate", "save"].includes(task);
@@ -471,6 +472,8 @@ export default function ImportRepair({
         <span data-warning={!!(source.paused || source.stale)}>
           {source.paused
             ? "Paused"
+            : active && !found
+              ? "Discovering products"
             : source.stale
               ? "Check connection"
               : "Connected"}
@@ -520,6 +523,9 @@ export default function ImportRepair({
           <div className="pub-job" role="status">
             <div>
               <strong>{job.stage}</strong>
+            {latest.discoveryMethod === "sitemap" && job.checked > 0 && (
+              <small>Reading the official product sitemap. You can close this page.</small>
+            )}
               <span>
                 {job.checked}
                 {job.expected && " of " + job.expected} checked
