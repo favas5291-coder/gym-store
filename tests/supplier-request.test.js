@@ -44,6 +44,13 @@ test("supplier review preserves admin drafts and refuses reassigned variants or 
   const preview = reviewPrices(reply, rows, "v_1,899");
   assert.equal(preview.skipped, 1);
   assert.equal(preview.text, "v_1,899\nv_2,699");
+  const second = reviewPrices(reply, rows, preview.text);
+  assert.equal(second.previewed, 1);
+  assert.equal(second.skipped, 1);
+  assert.equal(second.lines.length, 0);
+  const matched = structuredClone(rows);
+  matched[0].variants[0].mrp = 599;
+  assert.equal(reviewPrices(reply, matched, "").covered, 1);
   for (const patch of [{ sku: "new" }, { option: "Black M" }, { mrp: 499 }]) {
     const changed = structuredClone(rows);
     Object.assign(changed[0].variants[0], patch);

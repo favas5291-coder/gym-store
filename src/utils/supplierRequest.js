@@ -86,7 +86,7 @@ export function reviewPrices(reply, rows, draft) {
     current.set(v.key, current.has(v.key) ? null : v);
   const merged = asMap(draft);
   const lines = [];
-  let skipped = 0;
+  let skipped = 0, previewed = 0, covered = 0;
   for (const [key, value] of asMap(reply.answers)) {
     const item = requested.get(key),
       live = current.get(key);
@@ -97,16 +97,24 @@ export function reviewPrices(reply, rows, draft) {
       live.sku !== item.sku ||
       live.name !== item.name ||
       live.option !== item.option ||
-      live.exempt ||
-      live.mrp > 0 ||
-      merged.has(key) ||
-      merged.has(live.id)
+      live.exempt
     ) {
       skipped++;
+      continue;
+    }
+    if (merged.has(key) || merged.has(live.id)) {
+      if (Number(merged.get(key) ?? merged.get(live.id)) === Number(value))
+        previewed++;
+      else skipped++;
+      continue;
+    }
+    if (live.mrp > 0) {
+      if (Number(live.mrp) === Number(value)) covered++;
+      else skipped++;
       continue;
     }
     merged.set(key, value);
     lines.push({ ...live, value });
   }
-  return { text: prices(merged), lines, skipped };
+  return { text: prices(merged), lines, skipped, previewed, covered };
 }

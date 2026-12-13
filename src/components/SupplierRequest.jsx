@@ -104,6 +104,15 @@ export default function SupplierRequest({
             <>
               <p>
                 Submitted by {entry.attestedBy}.{" "}
+                {review.previewed > 0 && (
+                  <strong role="status">
+                    {review.previewed} already in your preview. Review the
+                    eligible products above before publishing.{" "}
+                  </strong>
+                )}
+                {review.covered > 0 && (
+                  <span>{review.covered} already match the current MRP. </span>
+                )}
                 {review.skipped > 0 && (
                   <>
                     Skipped {review.skipped} because details changed or a price
