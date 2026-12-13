@@ -29,7 +29,6 @@ const initial = {
   currency: "",
 };
 const settings = [
-  ["mrpRequired", "Require verified MRP before publication"],
   ["dispatchConfirmed", "Supplier confirms dispatch of available stock"],
   ["autoPublish", "Publish validated products"],
   ["syncStock", "Sync stock"],

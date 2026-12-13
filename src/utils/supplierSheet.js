@@ -87,6 +87,22 @@ export async function readSheet(file, rows) {
   } else throw Error("Save the price list as CSV or Excel (.xlsx).");
   return matchRows(data, rows);
 }
+function canonical(value) {
+  if (!value) return "";
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password) return "";
+    for (const key of [...url.searchParams.keys()])
+      if (/^(utm_.*|gclid|fbclid|msclkid|_pos|_sid|_ss)$/i.test(key))
+        url.searchParams.delete(key);
+    url.searchParams.sort();
+    url.pathname = url.pathname.replace(/\/+$/, "") || "/";
+    url.hash = "";
+    return url.href;
+  } catch {
+    return "";
+  }
+}
 export function matchRows(data, rows) {
   const names = (data[0] || []).map((x) =>
     code(x)
@@ -95,29 +111,42 @@ export function matchRows(data, rows) {
   );
   const col = (...keys) => names.findIndex((k) => keys.includes(k));
   const amount = col("mrp", "mrpinr", "maximumretailprice", "verifiedmrp"),
+    barcode = col("barcode", "gtin", "ean"),
+    url = col("url", "producturl", "canonicalurl"),
+    currency = col("currency"),
     pid = col("productid", "productkey"),
     vid = col("variantid"),
     sku = col("sku", "variantsku", "productsku");
-  if (amount < 0 || Math.max(pid, vid, sku) < 0)
-    throw Error("Include MRP and a product ID, variant ID or SKU column.");
+  if (amount < 0 || Math.max(pid, vid, sku, barcode, url) < 0)
+    throw Error(
+      "Include MRP and a product ID, variant ID, SKU, barcode or product URL column.",
+    );
   const byId = new Map(),
     bySku = new Map(),
+    byBarcode = new Map(),
+    byUrl = new Map(),
     out = new Map();
   function add(map, key, target) {
     if (!key) return;
     map.set(key, map.has(key) ? null : target);
   }
   for (const r of rows) {
-    add(byId, r.key, { p: r.key, id: r.key });
+    const product = { p: r.key, id: r.key, url: canonical(r.url) };
+    add(byId, r.key, product);
+    add(byUrl, product.url, product);
     for (const v of r.variants) {
       const target = {
         p: r.key,
+        barcode: code(v.barcode),
+        url: product.url,
         id: v.key === "v_undefined" ? r.key : v.key,
         sku: code(v.sku).toUpperCase(),
       };
       if (v.key !== "v_undefined") add(byId, v.key, target);
-      if (target.id !== r.key || r.variants.length === 1)
+      if (target.id !== r.key || r.variants.length === 1) {
         add(bySku, target.sku, target);
+        add(byBarcode, target.barcode, target);
+      }
     }
   }
   data.slice(1).forEach((row, i) => {
@@ -125,18 +154,27 @@ export function matchRows(data, rows) {
     if (!raw) return;
     const p = code(row[pid]).replace(/^p_/, ""),
       v = code(row[vid]).replace(/^v_/, ""),
+      b = code(row[barcode]),
+      u = code(row[url]),
       s = code(row[sku]).toUpperCase();
     const target = v
       ? byId.get("v_" + v)
       : s
         ? bySku.get(s)
-        : byId.get("p_" + p);
+        : b
+          ? byBarcode.get(b)
+          : p
+            ? byId.get("p_" + p)
+            : byUrl.get(canonical(u));
     const error = (msg) => {
       throw Error("Row " + (i + 2) + " · " + msg);
     };
     if (
       !target ||
-      !/^([pv]_\d{1,24})$/.test(target.id) ||
+      !/^([pv]_[A-Za-z0-9_:/-]{1,180})$/.test(target.id) ||
+      (u && (!target.url || canonical(u) !== target.url)) ||
+      (b && target.barcode !== b) ||
+      (code(row[currency]) && code(row[currency]) !== "INR") ||
       (p && target.p !== "p_" + p) ||
       (s && target.sku !== s)
     )

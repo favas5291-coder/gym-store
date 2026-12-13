@@ -73,3 +73,50 @@ test("sparse sheets match by product, variant or unique SKU and reject conflicti
   ])
     assert.throws(() => matchRows(input, rows));
 });
+test("match supplier barcodes and normalized product links but refuse conflicting identifiers", () => {
+  const catalogue = [
+    {
+      ...rows[0],
+      url: "https://brand.example/hoodie",
+      variants: [{ key: "v_S-2", barcode: "00210", sku: "S" }],
+    },
+  ];
+  assert.equal(
+    matchRows(
+      [
+        ["EAN", "MRP"],
+        ["00210", "1499"],
+      ],
+      catalogue,
+    ),
+    "v_S-2,1499",
+  );
+  assert.equal(
+    matchRows(
+      [
+        ["Product URL", "MRP"],
+        ["https://brand.example/hoodie/?utm_source=partner", "1499"],
+      ],
+      catalogue,
+    ),
+    "p_123,1499",
+  );
+  assert.throws(() =>
+    matchRows(
+      [
+        ["GTIN", "SKU", "MRP"],
+        ["003", "S", "1499"],
+      ],
+      catalogue,
+    ),
+  );
+  assert.throws(() =>
+    matchRows(
+      [
+        ["GTIN", "Currency", "MRP"],
+        ["00210", "USD", "99"],
+      ],
+      catalogue,
+    ),
+  );
+});
