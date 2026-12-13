@@ -164,7 +164,7 @@ try {
     await page.setViewportSize({ width, height: 844 });
     await page.goto(f.url + "/admin/brands");
     const nav = page.getByRole("navigation", { name: "Admin quick access" });
-    const link = nav.getByRole("link", { name: "Import brand products" });
+    const link = nav.getByRole("link", { name: "AI Brand Importer" });
     await link.waitFor();
     const labels = (await nav.getByRole("link").allTextContents()).map((s) =>
       s.trim(),
@@ -172,7 +172,7 @@ try {
     const i = labels.indexOf("Suppliers");
     assert.deepEqual(labels.slice(i, i + 3), [
       "Suppliers",
-      "Import brand products",
+      "AI Brand Importer",
       "Fitness Kits",
     ]);
     await link.click();
@@ -199,10 +199,10 @@ try {
     await page.goto(f.url + "/admin/brands");
     await page
       .locator(".gd-brand-admin")
-      .getByRole("link", { name: "Import brand products" })
+      .getByRole("link", { name: "AI Brand Importer" })
       .click();
     await page
-      .getByRole("heading", { name: "Import brand products" })
+      .getByRole("heading", { name: "AI Brand Importer" })
       .waitFor();
   }
   console.log(

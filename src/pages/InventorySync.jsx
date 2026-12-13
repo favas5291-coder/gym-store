@@ -1,4 +1,4 @@
-import { sold, inventoryPhoto } from "./inventoryDisplay";
+import { sold, inventoryPhoto, dailyRows } from "./inventoryDisplay";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -11,6 +11,7 @@ const statuses = {
   out: "Out of stock",
   restocked: "Recently restocked",
   unknown: "Stock unknown",
+  attention: "Needs attention",
   failed: "Verification failed or stale",
   discontinued: "Discontinued",
 };
@@ -71,6 +72,51 @@ function download(rows) {
   link.download = "gymdrobe-inventory.csv";
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+}
+function DailyReport({ digest }) {
+  const [copyStatus, setCopyStatus] = useState("");
+  const report = digest?.stats?.automation;
+  if (!report) {
+    return <p>The daily automation report appears after the worker’s 4 AM IST check.</p>;
+  }
+  const windowLabel = date(report.start) + " to " + date(report.end) + " IST";
+  const rows = dailyRows(report);
+  async function copyReport() {
+    const text = [
+      "GymDrobe daily automation report",
+      windowLabel,
+      report.status,
+      ...rows.map(({ label, value }) => label + " — " + value),
+      "Generated " + date(report.generated) + " IST",
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyStatus("Copied. Review the report before sharing it with your team.");
+    } catch {
+      setCopyStatus("Clipboard unavailable. Select and copy the report on this page.");
+    }
+  }
+  return (
+    <section className="iv-report" aria-labelledby="iv-report-title">
+      <header>
+        <h2 id="iv-report-title">Daily automation report</h2>
+        <strong>{report.status}</strong>
+      </header>
+      <p>All brands · {windowLabel}</p>
+      <dl>
+        {rows.map(({ label, value }) => (
+          <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+        ))}
+      </dl>
+      <p>Generated {date(report.generated)} IST. Counts reflect the catalogue at that time.
+        Changed products and variants count once per day. Job totals include finished runs.</p>
+      <div className="iv-tools">
+        {report.attention > 0 && <Link to="/admin/brands/inventory?status=attention">Review products now</Link>}
+        <button type="button" onClick={copyReport}>Copy for email or WhatsApp</button>
+      </div>
+      {copyStatus && <p role="status">{copyStatus}</p>}
+    </section>
+  );
 }
 export default function InventorySync() {
   const { token } = useAuth();
@@ -172,6 +218,8 @@ export default function InventorySync() {
       {!data && !notice && <p>Loading stock…</p>}
       {data && (
         <>
+          <DailyReport digest={data.report} />
+          <h2>Current inventory</h2>
           <div className="iv-summary">
             {Object.entries({
               brands: "Connected brands",
@@ -192,7 +240,7 @@ export default function InventorySync() {
             ))}
           </div>
           <details>
-            <summary>Daily report &amp; stock history</summary>
+            <summary>Report delivery &amp; stock history</summary>
             <p>
               Past 24 hours · {stats.checked} brands checked · {stats.newlyOut}{" "}
               sold out · {stats.restocked} restocked

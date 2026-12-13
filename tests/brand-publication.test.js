@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  listingProgress,
   primaryAction,
   publicationAction,
 } from "../src/utils/brandPublication.js";
@@ -65,7 +66,7 @@ const next = (p, extra = {}) =>
 test("the 1 of 90 case asks once for prices and surfaces a supplier reply", () => {
   const p = { ...preview, published: 1 };
   for (const [reply, expected] of [
-    ["none", "Request Supplier Prices"],
+    ["none", "Connect Supplier Prices"],
     ["waiting", "View Supplier Request"],
     ["received", "Review Supplier Prices"],
   ]) {
@@ -74,7 +75,7 @@ test("the 1 of 90 case asks once for prices and surfaces a supplier reply", () =
     assert.equal(label, expected);
   }
   assert.equal(
-    next(p, { missing: 89, active: "Publishing Products…" })[0],
+    next(p, { missing: 89, active: "Listing Products…" })[0],
     "busy",
   );
   assert.equal(next(p, { missing: 89, paused: true })[0], "advanced");
@@ -107,4 +108,45 @@ test("show completion only after checking every public product", () => {
   assert.equal(next(p, { verified: { count: 0, total: 1 } })[0], "reload");
   assert.equal(next(p, { verified: { count: 1, total: 1 } })[0], "store");
   assert.equal(next({ ...p, rows: [], published: 0 })[0], "advanced");
+});
+test("job progress uses only the current run's confirmed total", () => {
+  const run = {
+    status: "running",
+    mode: "import",
+    discovered: 10,
+    expected: 30,
+  };
+  assert.deepEqual(listingProgress(run, {}), {
+    label: "Listing Products…",
+    stage: "Processing the catalogue",
+    checked: 10,
+    expected: 30,
+    percent: 33,
+  });
+  for (const expected of [null, undefined, 0, 9]) {
+    const result = listingProgress({ ...run, expected }, { total: 100 });
+    assert.equal(result.percent, null);
+    assert.equal(result.expected, null);
+    assert.equal(result.checked, 10);
+  }
+});
+test("distinguish queued, paused, recovering, saved product and private checks", () => {
+  const run = { status: "queued", mode: "publish", existingOnly: true };
+  assert.equal(listingProgress(run, {}).stage, "Queued");
+  assert.equal(listingProgress(run, { paused: true }).stage, "Paused");
+  assert.equal(
+    listingProgress({ ...run, discovered: 5 }, {}).stage,
+    "Rechecking saved products",
+  );
+  assert.equal(
+    listingProgress(
+      { ...run, status: "partial", attempts: 1, scanError: "check failed" },
+      {},
+    ).stage,
+    "Waiting to retry",
+  );
+  assert.equal(
+    listingProgress({ mode: "prepare" }, { mrpDraftStatus: "pending" }).label,
+    "Verifying MRPs",
+  );
 });

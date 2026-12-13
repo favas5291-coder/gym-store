@@ -565,7 +565,7 @@ function Layout() {
                   to="/admin/automatic-brand-importer"
                   aria-current={currentPath === "/admin/automatic-brand-importer" ? "page" : undefined}
                 >
-                  Import brand products
+                  AI Brand Importer
                 </Link>
 
                 <Link

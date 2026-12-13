@@ -20,3 +20,26 @@ export function inventoryPhoto(r, connection) {
   }
   return "";
 }
+
+// Share only aggregates, never product details, sourcing URLs or recipients.
+export function dailyRows(report) {
+  return Object.entries({
+    brands: "Connected brands",
+    products: "Products monitored",
+    published: "Products published",
+    prices: "Products repriced",
+    stock: "Stock updates",
+    restocked: "Products restocked",
+    soldOut: "Products sold out",
+    variants: "Listing variants updated",
+    repaired: "Issues resolved",
+    failed: "Failed or partial jobs",
+    connectionErrors: "Connection errors",
+    attention: "Products needing attention",
+  }).map(([key, label]) => ({
+    label,
+    value: Number.isSafeInteger(report[key]) && report[key] >= 0
+      ? report[key].toLocaleString("en-IN")
+      : "—",
+  }));
+}

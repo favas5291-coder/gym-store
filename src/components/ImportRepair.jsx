@@ -2,7 +2,11 @@ import MrpAutomation from "./MrpAutomation";
 import { useState, useEffect, useRef, useMemo } from "react";
 import SupplierRequest from "./SupplierRequest";
 import "./BrandConsole.css";
-import { primaryAction, publicationAction } from "../utils/brandPublication";
+import {
+  listingProgress,
+  primaryAction,
+  publicationAction,
+} from "../utils/brandPublication";
 import { useCatalog } from "../context/CatalogContext";
 import { clearPublicProductReads } from "../services/productApi";
 import { Link } from "react-router-dom";
@@ -390,16 +394,8 @@ export default function ImportRepair({
     source.mrpDraftStatus,
   );
   const store = brandFilterPath(brand);
-  const progress =
-    active &&
-    !source.paused &&
-    (latest.mode === "publish"
-      ? "Publishing Products…"
-      : latest.mode === "prepare"
-        ? source.mrpDraftStatus === "pending"
-          ? "Verifying MRPs"
-          : "Refreshing product details…"
-        : "Checking the catalogue…");
+  const job = active ? listingProgress(latest, source) : null;
+  const progress = job && !source.paused && job.label;
   const visibility = verified?.job === revision ? verified : null;
   const causes = [...groups.values()];
   const issue =
@@ -502,34 +498,63 @@ export default function ImportRepair({
         ))}
       </div>
       <div id="publish-action" aria-live="polite">
-        {active && (
-          <div role="status">
+        {job && (
+          <div className="pub-job" role="status">
+            <div>
+              <strong>{job.stage}</strong>
+              <span>
+                {job.checked}
+                {job.expected && " of " + job.expected} checked
+                {job.percent != null && " · " + job.percent + "%"}
+              </span>
+            </div>
             <progress
               aria-label="Products checked"
-              value={latest.discovered}
-              max={Math.max(
-                1,
-                latest.expected || detail.total,
-                latest.discovered,
-              )}
+              value={job.expected ? job.checked : undefined}
+              max={job.expected || 1}
             />
-            {latest.discovered}
-            {latest.expected != null && " of " + latest.expected} checked ·{" "}
-            {latest.mode === "prepare" ? (
-              <>
-                {latest.mrpVerified ?? 0} verified · {latest.mrpMissing ?? 0}{" "}
-                missing MRP · {latest.failed ?? 0} failed
-              </>
-            ) : (
-              <>
-                {latest.published} newly published · {latest.updated} updated ·{" "}
-                {latest.review ?? 0} held · {latest.failed} failed
-                {latest.repaired > 0
-                  ? " · " + latest.repaired + " recovered"
-                  : ""}
-              </>
-            )}{" "}
-            {latest.scanError}
+            <span>
+              {latest.mode === "prepare" ? (
+                <>
+                  {latest.mrpVerified ?? 0} verified · {latest.mrpMissing ?? 0}{" "}
+                  missing MRP
+                </>
+              ) : (
+                <>
+                  {latest.published ?? 0} published · {latest.updated ?? 0}{" "}
+                  updated · {latest.review ?? 0} held
+                  {latest.repaired > 0 &&
+                    " · " + latest.repaired + " recovered"}
+                </>
+              )}{" "}
+              · {latest.failed ?? 0} failed
+            </span>
+            {latest.scanError && <small>{latest.scanError}</small>}
+            {!source.paused && (
+              <small>
+                You can close this page. GymDrobe saves progress on the server.
+              </small>
+            )}
+          </div>
+        )}
+        {!active && outcome && latest === outcome && (
+          <div className="pub-job" role="status">
+            <div>
+              <strong>
+                {outcome.mode === "import"
+                  ? "Last import"
+                  : outcome.mode === "sync"
+                    ? "Last sync"
+                    : "Last publish request"}
+              </strong>
+              <span>{outcome.discovered ?? 0} checked</span>
+            </div>
+            <span>
+              {outcome.published || 0} new · {outcome.skipped || 0} already
+              listed · {outcome.repaired || 0} repaired · {outcome.review || 0}{" "}
+              held · {outcome.failed || 0} failed
+            </span>
+            {outcome.scanError && <small>{outcome.scanError}</small>}
           </div>
         )}
         {error && <p role="alert">{error}</p>}
@@ -619,6 +644,14 @@ export default function ImportRepair({
       <details id="brand-advanced">
         <summary>Advanced Settings</summary>
         {message && <p role="status">{message}</p>}
+        <small>
+          {source.importNew
+            ? "Import new products on sync."
+            : "New product discovery off."}{" "}
+          {source.releaseWhenReady && source.autoPublish
+            ? "Automatically publish waiting products once all checks pass."
+            : "Waiting products require approval before publishing."}
+        </small>
         {!active && latest?.scanError && <p role="alert">{latest.scanError}</p>}
         {!active && outcome && !outcome.active && (
           <p className="pub-receipt" role="status">
@@ -631,7 +664,7 @@ export default function ImportRepair({
               " · " + outcome.repaired + " recovered"}
             {outcome.updated > 0 ? " · " + outcome.updated + " updated" : ""}
             {outcome.skipped > 0
-              ? " · " + outcome.skipped + " already listed"
+              ? " · " + outcome.skipped + " unchanged"
               : ""}
             {outcome.outOfScope > 0 &&
               " · " + outcome.outOfScope + " outside this run"}

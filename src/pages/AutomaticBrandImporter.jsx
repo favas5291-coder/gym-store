@@ -1,3 +1,4 @@
+import { listingProgress } from "../utils/brandPublication";
 import ImportRepair from "../components/ImportRepair";
 import PriceRule from "../components/PriceRule";
 import { priceMethods } from "../utils/smartPrice";
@@ -390,108 +391,109 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
           </label>
           {supplierError && <p role="alert">{supplierError}</p>}
           <Link to="/admin/suppliers">Manage or add a supplier</Link>
-          {form.supplier &&
-            (existing ? (
-              <p>GymDrobe will use this supplier’s saved settings.</p>
-            ) : (
-              <>
-                <div className="pi-terms">
-                  <p>
-                    Confirm the terms your supplier has approved for this brand.
-                  </p>
-                  <label className="pub-check">
-                    <input
-                      type="checkbox"
-                      checked={form.currency === "INR"}
-                      onChange={(e) =>
-                        set("currency", e.target.checked ? "INR" : "")
-                      }
-                    />
-                    Prices are in Indian rupees
-                  </label>
-                  <label className="pub-check">
-                    <input
-                      type="checkbox"
-                      checked={!!form.dispatchConfirmed}
-                      onChange={(e) =>
-                        update({
-                          ...form,
-                          dispatchConfirmed: e.target.checked,
-                          statusSales: false,
-                        })
-                      }
-                    />
-                    Supplier ships directly to customers
-                  </label>
-                  {form.dispatchConfirmed && (
-                    <label className="pub-check">
-                      <input
-                        type="checkbox"
-                        checked={!!form.statusSales}
-                        onChange={(e) => set("statusSales", e.target.checked)}
-                      />
-                      Shopify supplier guarantees one unit per available option
-                      when quantities are hidden
-                    </label>
-                  )}
-                </div>
+          {form.supplier && !existing && (
+            <>
+              <div className="pi-terms">
                 <p>
-                  GymDrobe uses Smart ₹99 and daily checks by default. Eligible
-                  products publish now and on future imports unless you turn
-                  this off.
+                  Confirm the terms your supplier has approved for this brand.
                 </p>
-                {reconnect && (
-                  <p role="alert">
-                    Re-enter any private supplier links or credentials in
-                    Advanced Settings before continuing.
-                  </p>
-                )}
-                <details key={form.supplier} open={reconnect || undefined}>
-                  <summary>Advanced Settings</summary>
+                <label className="pub-check">
+                  <input
+                    type="checkbox"
+                    checked={form.currency === "INR"}
+                    onChange={(e) =>
+                      set("currency", e.target.checked ? "INR" : "")
+                    }
+                  />
+                  Prices are in Indian rupees
+                </label>
+                <label className="pub-check">
+                  <input
+                    type="checkbox"
+                    checked={!!form.dispatchConfirmed}
+                    onChange={(e) =>
+                      update({
+                        ...form,
+                        dispatchConfirmed: e.target.checked,
+                        statusSales: false,
+                      })
+                    }
+                  />
+                  Supplier ships directly to customers
+                </label>
+                {form.dispatchConfirmed && (
                   <label className="pub-check">
                     <input
                       type="checkbox"
-                      checked={form.autoPublish}
-                      onChange={(e) => set("autoPublish", e.target.checked)}
+                      checked={!!form.statusSales}
+                      onChange={(e) => set("statusSales", e.target.checked)}
                     />
-                    Publish validated products now and on future imports
+                    Shopify supplier guarantees one unit per available option
+                    when quantities are hidden
                   </label>
-                  <label>
-                    Authorized feed URL
-                    <input
-                      type="url"
-                      value={form.feed}
-                      onChange={(e) => set("feed", e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Brand name override
-                    <input
-                      value={form.brand}
-                      onChange={(e) => set("brand", e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Supplier reservation API (optional)
-                    <input
-                      type="url"
-                      value={form.reservationUrl || ""}
-                      onChange={(e) => set("reservationUrl", e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Partner Authorization header
-                    <input
-                      type="password"
-                      autoComplete="off"
-                      value={form.credential || ""}
-                      onChange={(e) => set("credential", e.target.value)}
-                    />
-                  </label>
-                  <Policy form={form} set={set} />
-                </details>
-              </>
-            ))}
+                )}
+              </div>
+              <p>
+                {form.autoPublish
+                  ? "GymDrobe will publish eligible products now and on future imports."
+                  : "GymDrobe will keep these products in review."}
+              </p>
+              {reconnect && (
+                <p role="alert">
+                  Re-enter any private supplier links or credentials in Advanced
+                  Settings before continuing.
+                </p>
+              )}
+              <details key={form.supplier} open={reconnect || undefined}>
+                <summary>Advanced Settings</summary>
+                <label className="pub-check">
+                  <input
+                    type="checkbox"
+                    checked={form.autoPublish}
+                    onChange={(e) => set("autoPublish", e.target.checked)}
+                  />
+                  Publish validated products now and on future imports
+                </label>
+                <label>
+                  Authorized feed URL
+                  <small>
+                    BigCommerce stores can use a brand-hosted Catalog V3 feed.
+                  </small>
+                  <input
+                    aria-label="Authorized feed URL"
+                    type="url"
+                    value={form.feed}
+                    onChange={(e) => set("feed", e.target.value)}
+                  />
+                </label>
+                <label>
+                  Brand name override
+                  <input
+                    value={form.brand}
+                    onChange={(e) => set("brand", e.target.value)}
+                  />
+                </label>
+                <label>
+                  Supplier reservation API (optional)
+                  <input
+                    type="url"
+                    value={form.reservationUrl || ""}
+                    onChange={(e) => set("reservationUrl", e.target.value)}
+                  />
+                </label>
+                <label>
+                  Partner Authorization header
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={form.credential || ""}
+                    onChange={(e) => set("credential", e.target.value)}
+                  />
+                </label>
+                <Policy form={form} set={set} />
+              </details>
+            </>
+          )}
         </>
       )}
       <button
@@ -505,6 +507,25 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
               ? "Import for review"
               : "Import & Publish Products"}
       </button>
+      {existing ? (
+        <p>Using saved settings for {existing.name}.</p>
+      ) : (
+        !setup && (
+          <div className="pi-defaults">
+            <strong>New brand defaults</strong>
+            <ul>
+              <li>Smart ₹99 pricing</li>
+              <li>Automatic listing</li>
+              <li>Daily stock checks</li>
+              <li>Daily price checks</li>
+              <li>New product discovery</li>
+            </ul>
+            <small>
+              New supplier? Confirm their terms once before publishing.
+            </small>
+          </div>
+        )
+      )}
     </form>
   );
 }
@@ -522,7 +543,11 @@ function Edit({ source, save }) {
       >
         <label>
           Authorized feed URL
+          <small>
+            BigCommerce stores can use a brand-hosted Catalog V3 feed.
+          </small>
           <input
+            aria-label="Authorized feed URL"
             type="url"
             value={form.feed || ""}
             onChange={(e) => set("feed", e.target.value)}
@@ -752,7 +777,13 @@ export default function AutomaticBrandImporter() {
   }
   return (
     <div className="pi-page pi-importer">
-      <h1>Import brand products</h1>
+      <h1>AI Brand Importer</h1>
+      {sources && !id && (
+        <p className="pi-intro">
+          Paste the brand’s homepage. GymDrobe uses saved supplier settings and
+          lists each product that passes the checks.
+        </p>
+      )}
       {message && <p role="alert">{message}</p>}
       {sources == null && !message && <p role="status">Loading brands…</p>}
       {!!sources?.length && (
@@ -924,6 +955,7 @@ export default function AutomaticBrandImporter() {
             <details>
               <summary>Import history</summary>
               {detail.jobs.map((j) => {
+                const { checked, expected } = listingProgress(j, source);
                 return (
                   <article key={j._id}>
                     {j.mode === "prepare" && <p>Private catalogue check</p>}
@@ -935,15 +967,13 @@ export default function AutomaticBrandImporter() {
                           : j.status}{" "}
                       · {date(j.createdAt)}
                     </strong>
-                    <progress
-                      value={
-                        j.active && j.expected == null
-                          ? undefined
-                          : j.discovered
-                      }
-                      max={Math.max(j.expected ?? j.discovered, 1)}
-                      aria-label="Processed discovered products"
-                    />
+                    {(j.active || expected) && (
+                      <progress
+                        value={expected ? checked : undefined}
+                        max={expected || 1}
+                        aria-label="Processed discovered products"
+                      />
+                    )}
                     <p>
                       {j.discovered} unique products found ·{" "}
                       {j.expected == null
