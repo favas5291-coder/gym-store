@@ -3,14 +3,15 @@ import { previewStatus } from "../utils/previewStatus.js";
 
 export default function VerificationPanel({ product, color, onColorChange }) {
   useDeadline(product.previewStatus?.expires);
-  const { label, stock, matches, allSold } = previewStatus(product, color);
+  useDeadline(product.previewStatus?.estimateUntil);
+  const { from, label, stock, matches, allSold } = previewStatus(product, color);
   const colors = product.colors || [];
   const sizes = product.sizes || [];
   return (
     <section className="gd-verification" aria-label="Product preview">
       <div role="status">
         <h2>{label}</h2>
-        {!allSold && <strong>{stock}</strong>}
+        {(!allSold || estimate != null) && <strong>{allSold ? "Out of stock" : stock}</strong>}
         <p>{allSold
           ? "We’ll check for restocks automatically."
           : "Ordering opens on GymDrobe after price and stock checks pass."}</p>
@@ -30,8 +31,10 @@ export default function VerificationPanel({ product, color, onColorChange }) {
             {sizes.map(size => {
               const option = matches.find(v => v.size === size && (!colors.length || v.color === color));
               const state = option?.state;
+              const optionPrice = previewStatus(product, color, size).estimate;
               return <li key={size} data-state={state}>
                 <b>{size}</b>{state === "available" ? "In stock" : state === "sold" ? "Sold out" : state === "preorder" ? "Preorder" : state === "backorder" ? "Backorder" : "Checking"}
+                {optionPrice != null && from && <span>Est. ₹{optionPrice.toLocaleString("en-IN")}</span>}
               </li>;
             })}
           </ul>

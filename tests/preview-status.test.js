@@ -39,3 +39,26 @@ test("deferred options have their own stock labels and are never marked as a sel
     assert.equal(previewStatus(pending).allSold,false);
   }
 });
+
+test("display estimates follow option and expiry independently of availability", () => {
+  const p = structuredClone(item);
+  p.previewStatus.estimateUntil = Date.now() + 5000;
+  p.previewStatus.options.forEach((o,i)=>o.estimatePaise=[69900,179900,199900,79900][i]);
+  assert.equal(previewStatus(p,"Grey").label,"Estimated price from ₹1,799");
+  assert.equal(previewStatus(p,"Grey","M").label,"Estimated price ₹1,999");
+  assert.equal(previewStatus(p,"Grey","M").sold,true);
+  assert.equal(previewStatus(p,"Grey","XL").estimate,null);
+  assert.equal(previewStatus(p,"Grey","S",p.previewStatus.estimateUntil).estimate,null);
+});
+
+test("price filters include current estimates, missing prices always sort last", async () => {
+  const { filterProducts } = await import("../src/utils/catalog.js");
+  const p = structuredClone(item);
+  p.previewStatus.estimateUntil = p.previewStatus.expires;
+  for (const o of p.previewStatus.options) o.estimatePaise=69900;
+  const final={price:799,stock:1};
+  const rows=[item,final,p];
+  assert.deepEqual(filterProducts(rows,"minPrice=599&maxPrice=700"),[p]);
+  assert.deepEqual(filterProducts(rows,"sort=price-high"),[final,p,item]);
+  assert.deepEqual(filterProducts(rows,"sort=price-low"),[p,final,item]);
+});

@@ -84,6 +84,7 @@ export default function AutomationPage() {
         ]} />
         <Manager title="Pricing & listing manager" role={pricing} stale={error} metrics={[
           ["Brands monitored", pricing.brands], ["Prices calculated", c.priced],
+          ["Final prices", c.finalPrices], ["Estimated prices", c.estimated],
           ["Published to store", c.visible], ["Available to buy", c.purchasable],
           ["Current offers", c.offers], ["Awaiting checks", c.awaiting],
           ["Missing verified MRP", c.missingMRP], ["Pricing issues", c.pricingIssues],
