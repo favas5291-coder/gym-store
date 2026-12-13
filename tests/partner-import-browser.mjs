@@ -404,7 +404,9 @@ try {
   await reopened.goto(f.url + "/admin/automatic-brand-importer");
   await reopened.locator(".pub-grid h4").first().waitFor();
   assert.equal(await reopened.locator(".pub-totals b").first().innerText(), "30");
-  await reopened.getByText("Import history", { exact: true }).click();
+  const history = reopened.getByText("Import history", { exact: true });
+  await history.evaluate((node) => node.scrollIntoView({block:"center", behavior:"instant"}));
+  await history.tap();
   await reopened.getByText(/29 newly published/).waitFor();
   assert.ok(
     await reopened.evaluate(

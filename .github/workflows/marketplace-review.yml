@@ -64,7 +64,7 @@ jobs:
         env:
           GYMDROBE_TEST_MONGO_URI: mongodb://127.0.0.1:27018/gymdrobe_fixture_marketplace_browser_ci?replicaSet=rs0&directConnection=true
           GYMDROBE_MARKETPLACE_BACKEND_DIR: .qa-marketplace-backend
-          GYMDROBE_MARKETPLACE_BACKEND_SHA: 508a48f69ad3558af8cbba656c34744f02bbd995
+          GYMDROBE_MARKETPLACE_BACKEND_SHA: 044618edffb536032e01176d12ca63d69ecf14b9
         run: |
           node tests/marketplace-browser.mjs
           node tests/partner-import-browser.mjs
