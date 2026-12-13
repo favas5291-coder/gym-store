@@ -24,7 +24,7 @@ export default function ComparePage() {
     ["Colours", (p) => p.colors?.join(", ")],
     [
       "Availability",
-      (p) => p.catalogueOnly ? previewStatus(p).label : (getTotalStock(p) > 0 ? "In stock" : "Out of stock"),
+      (p) => p.catalogueOnly ? previewStatus(p).availability : (getTotalStock(p) > 0 ? "In stock" : "Out of stock"),
     ],
     [
       "Rating",

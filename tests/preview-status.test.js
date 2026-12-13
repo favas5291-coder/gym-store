@@ -58,3 +58,21 @@ test("sold out cards never render a provisional amount", async () => {
     await server.close();
   }
 });
+
+test("retail commitments survive purchase restrictions, respect expiry and never borrow discounts",async()=>{
+  const p=structuredClone(item);
+  const d=p.previewStatus;
+  d.retailUntil=d.expires-100;
+  d.options.forEach((o,i)=>Object.assign(o,{retailPaise:[69900,179900,199900,79900][i],referencePaise:219900,badge:true}));
+  assert.equal(previewStatus(p,"Grey").label,"From ₹1,799");
+  assert.equal(previewStatus(p,"Grey").deal,null);
+  assert.equal(previewStatus(p,"Grey","S").deal.percent,18);
+  assert.equal(previewStatus(p,"Grey","S").stock,"Temporarily unavailable");
+  assert.equal(previewStatus(p,"Black").stock,"Out of stock");
+  assert.equal(previewStatus(p,"Black").label,"₹699");
+  assert.equal(previewStatus(p,"Black",null,d.retailUntil).price,null);
+  assert.equal(previewStatus(p,"Pink").price,null);
+  const { filterProducts } = await import("../src/utils/catalog.js");
+  assert.deepEqual(filterProducts([item,p],"minPrice=600&maxPrice=700"),[p]);
+  assert.deepEqual(filterProducts([item,p],"sort=price-high"),[p,item]);
+});

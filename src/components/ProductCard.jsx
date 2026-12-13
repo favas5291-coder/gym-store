@@ -139,6 +139,7 @@ export default function ProductCard({
   );
 
   useDeadline(item.previewStatus?.expires);
+  useDeadline(item.previewStatus?.retailUntil);
   const available = !item.catalogueOnly && (offer ? offer.available : item.variantPrices?.length ? false : inStock(item));
   const price = priceDetails(offer ? { ...item, selectedColor: offer.color, selectedSize: offer.size } : item);
 

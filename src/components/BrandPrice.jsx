@@ -37,9 +37,12 @@ export default function BrandPrice({
   detail = false,
   children,
 }) {
-  const offer = brandOffer(product, size, color, price);
+  const preview = product?.catalogueOnly ? previewStatus(product,color,size) : null;
+  const offer = preview ? preview.deal : brandOffer(product, size, color, price);
+  useDeadline(product?.previewStatus?.retailUntil);
   useDeadline(product?.catalogueOnly ? product.previewStatus?.expires : offer?.until);
-  if (product?.catalogueOnly) return <strong className="gd-verifying">{previewStatus(product, color, size).label}</strong>;
+  if (preview && !offer) return <strong>{preview.label}</strong>;
+  if (preview) price = preview.price;
   if (!offer) return children;
   return (
     <span className="gd-reference">
