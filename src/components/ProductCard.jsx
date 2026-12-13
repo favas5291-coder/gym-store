@@ -137,7 +137,7 @@ export default function ProductCard({
       String(entry.id) === String(item.id),
   );
 
-  const available = offer ? offer.available : item.variantPrices?.length ? false : inStock(item);
+  const available = !item.catalogueOnly && (offer ? offer.available : item.variantPrices?.length ? false : inStock(item));
   const price = priceDetails(offer ? { ...item, selectedColor: offer.color, selectedSize: offer.size } : item);
 
   const {
@@ -219,7 +219,7 @@ export default function ProductCard({
           <HeartIcon size={19} strokeWidth={1.7} fill={saved ? "currentColor" : "none"} aria-hidden="true" />
         </IconButton>
 
-        {!available && (
+        {!available && !item.catalogueOnly && (
           <span className="gm-stock-label">
             OUT OF STOCK
           </span>
@@ -312,7 +312,7 @@ export default function ProductCard({
 
       </div>
 
-      {quick && (
+      {quick && !item.catalogueOnly && (
         <Modal
           title={item.name}
           onClose={() => setQuick(false)}

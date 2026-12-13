@@ -46,7 +46,7 @@ export default function SavedPage() {
                 · Qty {item.quantity}
               </p>
               <strong>
-                {p ? money(getDiscountedPrice(p)) : "No longer available"}
+                {p?.catalogueOnly ? "Coming Soon" : p ? money(getDiscountedPrice(p)) : "No longer available"}
               </strong>
               <p>
                 {stock >= item.quantity

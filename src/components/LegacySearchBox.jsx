@@ -425,7 +425,7 @@ export default function LegacySearchBox({
                         {option.product.category}
                         {option.product.brand ? " · " + option.product.brand : ""}
                         {" · ₹" + getDiscountedPrice(option.product).toLocaleString("en-IN")}
-                        {getTotalStock(option.product) <= 0 ? " · Out of stock" : ""}
+                        {option.product.catalogueOnly ? " · Coming Soon" : getTotalStock(option.product) <= 0 ? " · Out of stock" : ""}
                       </small>
                     )}
                   </span>

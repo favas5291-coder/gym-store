@@ -38,6 +38,7 @@ export default function BrandPrice({
 }) {
   const offer = brandOffer(product, size, color, price);
   useDeadline(offer?.until);
+  if (product?.catalogueOnly) return <strong>Coming Soon</strong>;
   if (!offer) return children;
   return (
     <span className="gd-reference">

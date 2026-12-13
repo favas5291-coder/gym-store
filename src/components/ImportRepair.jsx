@@ -69,7 +69,7 @@ const gate = (issue) =>
   ];
 const eligible = (r) => !r.published && !r.issues.length;
 const state = (r) =>
-  r.published ? "Published" : r.issues.length ? "Attention" : "Ready";
+  r.catalogueOnly ? "Coming Soon" : r.published ? "Published" : r.issues.length ? "Attention" : "Ready";
 const label = (r) =>
   r.stock === "out"
     ? "Out of stock"
@@ -188,9 +188,9 @@ export default function ImportRepair({
             : old,
         );
         fail("");
-        if (data.published && !active && verified?.job !== revision) {
+        if ((data.published || data.rows.some(r => r.catalogueOnly)) && !active && verified?.job !== revision) {
           const ids = new Set(
-            data.rows.filter((r) => r.published).map((r) => r.productId),
+            data.rows.filter((r) => r.published || r.catalogueOnly).map((r) => r.productId),
           );
           try {
             // Reuse the refreshed public rows in Shop, including same-tab navigation.
@@ -198,9 +198,14 @@ export default function ImportRepair({
             publicRoute.invalidate();
             const products = await refreshProducts();
             if (!abort.signal.aborted) {
+              const seen = products.filter(p => ids.has(p._id || p.id));
               verify({
                 job: revision,
-                count: products.filter((p) => ids.has(p._id || p.id)).length,
+                count: seen.length,
+                previews: seen.filter(p => p.catalogueOnly).length,
+                available: seen.filter(p => !p.catalogueOnly && p.stockStatus !== "out-of-stock" &&
+                  (p.stock > 0 || p.availabilityOptions?.some(v => v.available && v.remaining === 1))).length,
+                sold: seen.filter(p => !p.catalogueOnly && p.stockStatus === "out-of-stock").length,
                 total: ids.size,
               });
               try {
@@ -335,6 +340,7 @@ export default function ImportRepair({
         selected,
         ...(!selected && !activateOnly && !settingsOnly && plan.ready ? {
           publishAll: true,
+          showPending: true,
           approveWaiting,
           confirmContent: !source.contentApproved,
         } : {}),
@@ -427,7 +433,7 @@ export default function ImportRepair({
     saved: canActivate,
     draft: source.mrpDraftStatus === "complete",
     issue,
-    enrolled: source.releaseWhenReady && source.autoPublish,
+    enrolled: source.showPending,
     busy,
   });
   const confirming = ["publish", "activate", "save"].includes(task);
@@ -448,10 +454,9 @@ export default function ImportRepair({
     scroll(task === "mrp-setup" && reply === "received" && !previewPending ? "supplier-request" : task);
   };
   const found = (active ? null : plan?.catalogue?.found) ?? detail.total;
-  const published = (active ? null : plan?.published) ?? detail.counts.active;
-  const waiting =
-    (active ? null : plan?.catalogue?.waiting) ??
-    Math.max(0, found - published);
+  const published = active ? detail.counts.active :
+    (plan?.published ?? detail.counts.active) + rows.filter(r => r.catalogueOnly).length;
+  const waiting = Math.max(0, found - (visibility?.count ?? published));
   const openGroup = (g) => {
     select(g.title);
     search("");
@@ -473,9 +478,9 @@ export default function ImportRepair({
       </div>
       <div className="pub-totals">
         {[
-          [found, "Found"],
-          [published ? (visibility?.offline ? "–" : visibility?.count ?? "…") : 0, "Published"],
-          [waiting, "Waiting"],
+          [found, "Imported"],
+          [published ? (visibility?.offline ? "–" : visibility?.count ?? "…") : 0, "Visible"],
+          [visibility?.offline || (published && !visibility) ? "–" : waiting, "Unpublished"],
         ].map(([n, s]) => (
           <div key={s}>
             <b>{n ?? "–"}</b>
@@ -483,6 +488,13 @@ export default function ImportRepair({
           </div>
         ))}
       </div>
+      {!active && visibility && !visibility.offline && (
+        <div className="pub-totals">
+          <div><b>{visibility.available}</b>Shoppable</div>
+          <div><b>{visibility.sold}</b>Sold out</div>
+          <div><b>{visibility.previews}</b>Coming Soon</div>
+        </div>
+      )}
       <div className="pub-switches">
         {[
           [
@@ -527,7 +539,7 @@ export default function ImportRepair({
                 </>
               ) : (
                 <>
-                  {latest.published ?? 0} published · {latest.updated ?? 0}{" "}
+                  {latest.published ?? 0} activated · {latest.previews ?? 0} previews · {latest.updated ?? 0}{" "}
                   updated · {latest.review ?? 0} held
                   {latest.repaired > 0 &&
                     " · " + latest.repaired + " recovered"}
@@ -543,25 +555,10 @@ export default function ImportRepair({
             )}
           </div>
         )}
-        {!active && outcome && latest === outcome && (
-          <div className="pub-job" role="status">
-            <div>
-              <strong>
-                {outcome.mode === "import"
-                  ? "Last import"
-                  : outcome.mode === "sync"
-                    ? "Last sync"
-                    : "Last publish request"}
-              </strong>
-              <span>{outcome.discovered ?? 0} checked</span>
-            </div>
-            <span>
-              {outcome.published || 0} new · {outcome.skipped || 0} already
-              listed · {outcome.repaired || 0} repaired · {outcome.review || 0}{" "}
-              held · {outcome.failed || 0} failed
-            </span>
-            {outcome.scanError && <small>{outcome.scanError}</small>}
-          </div>
+        {!active && outcome && latest === outcome && outcome.mode === "publish" && (
+          <small role="status">
+            Last request · {outcome.published || 0} activated · {outcome.previews || 0} new previews · {outcome.failed || 0} failed
+          </small>
         )}
         {!active && published > 0 && visibility && (visibility.offline || visibility.count < published) && (
           <p role="status">{visibility.offline ? "Store visibility could not be checked." : `${published - visibility.count} active listings still need a store visibility check.`}</p>
@@ -575,7 +572,8 @@ export default function ImportRepair({
         )}
         {task === "publish" && !operation.selected && plan.ready && (
           <small>
-            {!source.contentApproved && "By publishing, you confirm permission to list this brand and use its details and photos. "}
+            {!source.contentApproved && "Publish only if you have rights to display this content. "}
+            {operation.previews === 0 && "Permitted items awaiting verification may appear as Coming Soon. "}
             {approveWaiting && "Eligible products will go live automatically. Hidden items stay private."}
           </small>
         )}
@@ -655,6 +653,9 @@ export default function ImportRepair({
             {caption}
           </button>
         )}
+        {task === "store" && visibility?.previews > 0 && missing > 0 && (
+          <button className="pub-prices" onClick={() => scroll("mrp-setup")}>{missing} need verified MRPs to sell · Add verified prices</button>
+        )}
         {task !== "store" && published > 0 && (
           <Link to={store}>View Products on Store →</Link>
         )}
@@ -674,9 +675,9 @@ export default function ImportRepair({
         {!active && outcome && !outcome.active && (
           <p className="pub-receipt" role="status">
             Last {outcome.mode === "sync" ? "sync" : "request"} only ·{" "}
-            {outcome.published || 0} newly published
+            {outcome.published || 0} activated · {outcome.previews || 0} new previews
             {" · "}
-            {outcome.review || 0} held in that run · {outcome.failed || 0}{" "}
+            {outcome.review || 0} awaiting verification in that run · {outcome.failed || 0}{" "}
             failed
             {outcome.repaired != null &&
               " · " + outcome.repaired + " recovered"}
@@ -699,7 +700,7 @@ export default function ImportRepair({
                 : visibility.count +
                   " of " +
                   visibility.total +
-                  " active imported products found in the public catalogue."
+                  " imported products found in the public catalogue."
               : "Checking the public catalogue…"}
           </small>
         )}

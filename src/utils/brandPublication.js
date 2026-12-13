@@ -12,16 +12,21 @@ export function publicationAction(plan, form, selected = [], approval = "", appr
   const authorized =
     !plan?.liveChange || (!!plan?.token && approval === plan.token);
   const retryable = plan?.catalogue?.retryable || 0;
+  const previews = plan?.ready && !selected.length ? plan.rows.filter(row =>
+    !row.published && !row.catalogueOnly && !row.protected && !row.excluded &&
+    row.previewCandidate
+  ).length : 0;
   const submit = !!(
     plan?.token &&
     authorized &&
-    (count || retryable || (waiting && releasing))
+    (count || previews || retryable || (waiting && releasing))
   );
   const label = selected.length
     ? `Publish selected (${count})`
-    : "Publish All Products";
+    : "Publish All Products to Store";
   return {
     count,
+    previews,
     waiting,
     submit,
     releasing,
@@ -65,6 +70,12 @@ export function primaryAction({
       "Review Connection",
       "No products found yet. Check the brand website and connection.",
     ];
+  if (!changed && !operation.selected && operation.previews) {
+    return ["publish", label, operation.previews + " can appear as Coming Soon.",
+      "Prices and checkout stay off for previews until verified."];
+  }
+  if (!changed && !count && verified?.count === plan.rows.length && verified.previews && !verified.offline)
+    return ["store", "View Products on Store", verified.previews + " visible as Coming Soon. Ordering is off until verification passes."];
   if (count) {
     const rest = plan.rows.length - (plan.published || 0) - count;
     return [
@@ -170,7 +181,7 @@ export function listingProgress(job, source) {
                     ? "Processing the catalogue"
                     : "Checking the brand website";
   return {
-    label: listing
+    label: job.mode === "import" && source.awaitingPublication ? "Importing Products…" : listing
       ? "Publishing Products…"
       : verify && source.mrpDraftStatus === "pending"
         ? "Verifying MRPs"

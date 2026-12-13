@@ -210,7 +210,7 @@ try {
   );
   await page.getByLabel("Official brand website").fill(origin);
   await page
-    .getByRole("button", { name: "Import & Publish Products", exact: true })
+    .getByRole("button", { name: "Import All Products", exact: true })
     .first()
     .click();
   const supplierSelect = page.getByLabel("Supplier", { exact: true });
@@ -229,7 +229,7 @@ try {
   assert.equal(await supplierSelect.inputValue(),supplierChoice);
   assert.equal(await page.getByLabel("Calculate markup on").inputValue(), "supplierCost");
   assert.equal(await page.getByLabel("Supplier ships directly to customers").isChecked(),false);
-  await page.getByRole("button", { name: "Import & Publish Products" }).click();
+  await page.getByRole("button", { name: "Import All Products" }).click();
   await page.getByRole("combobox", { name: "Connected brand" }).waitFor();
   await page.reload();
   await page.getByRole("combobox", { name: "Connected brand" }).waitFor();
@@ -237,7 +237,7 @@ try {
   await tick(sourceReader);
   const job = await M.Job.findOne();
   assert.equal(job.page, 1);
-  assert.equal(job.published, 10);
+  assert.equal(job.published, 0);
   const unchanged = await f.Product.create({
     name: "Unrelated listing",
     brand: "Other",
@@ -279,13 +279,26 @@ try {
   const j = await tickToEnd(job._id);
   assert.deepEqual(
     [j.discovered, j.expected, j.published, j.review, j.failed],
-    [30, 30, 29, 1, 0],
+    [30, 30, 0, 30, 0],
     JSON.stringify(j.issues),
   );
   assert.match(
     (await M.Listing.findOne({ externalId: "style-29" })).problem,
     /supplier cost/i,
   );
+  assert.equal(await f.Product.countDocuments({isActive:true}),1);
+  const confirmPage = await ctx.newPage();
+  await confirmPage.goto(f.url + "/admin/automatic-brand-importer");
+  const approving = confirmPage.waitForResponse(r=>r.url().includes("/repair/apply"));
+  await confirmPage.getByRole("button",{name:"Publish All Products to Store"}).click({timeout:10000});
+  const approved = await approving;
+  assert.equal(approved.status(),200,await approved.text());
+  await confirmPage.close();
+  const publishing = await M.Job.findOne({mode:"publish"});
+  const released = await tickToEnd(publishing._id);
+  assert.equal(released.published,29,JSON.stringify(released.issues));
+  assert.equal(released.review,1);
+  console.log("PASS Import All Products kept drafts private until Publish All Products to Store");
   const repeat = await api("/admin/partner-imports", { website: origin });
   const duplicate = await api("/admin/partner-imports", { website: origin });
   assert.equal(repeat.data.job, duplicate.data.job);
