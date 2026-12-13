@@ -62,3 +62,25 @@ test("price filters include current estimates, missing prices always sort last",
   assert.deepEqual(filterProducts(rows,"sort=price-high"),[final,p,item]);
   assert.deepEqual(filterProducts(rows,"sort=price-low"),[p,final,item]);
 });
+
+test("sold-out preview renders its estimated price and keeps checkout unavailable", async () => {
+  const { createServer } = await import("vite");
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const server = await createServer({ configFile:false, appType:"custom",
+    esbuild:{jsx:"automatic"}, server:{middlewareMode:true, ws:false, hmr:false, watch:null} });
+  try {
+    const { default: Panel } = await server.ssrLoadModule("/src/components/VerificationPanel.jsx");
+    const until = Date.now()+60000;
+    const product = { catalogueOnly:true, sizes:["S"], previewStatus:{
+      pending:"price", expires:until, estimateUntil:until,
+      options:[{size:"S",state:"sold",estimatePaise:109900}]
+    }};
+    const html=renderToStaticMarkup(createElement(Panel,{product}));
+    assert.match(html,/Estimated price ₹1,099/);
+    assert.match(html,/Out of stock/);
+    assert.doesNotMatch(html,/Add to cart|Buy now/i);
+  } finally {
+    await server.close();
+  }
+});
