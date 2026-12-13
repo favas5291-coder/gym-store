@@ -1,3 +1,4 @@
+import { previewStatus } from "./previewStatus.js";
 import {brandOffer} from "./brandOffer.js";
 function comparisonPercent(product) {
   if(product.offerUntil==null) return getDiscountPercentage(product);
@@ -365,10 +366,22 @@ export function filterProducts(
     !choices.length ||
     choices.some((choice) => same(choice, value));
 
+  const amounts = new Map();
+  function publicPrice(product) {
+    if (!amounts.has(product)) amounts.set(product, product.catalogueOnly
+      ? previewStatus(product).estimate : getDiscountedPrice(product));
+    return amounts.get(product);
+  }
+  function sortAmount(a, b, direction) {
+    const x = publicPrice(a), y = publicPrice(b);
+    if (x == null || y == null) return Number(x == null) - Number(y == null);
+    return (x - y) * direction;
+  }
   const result = catalogProducts(catalogue).filter(
     (product) => {
-      if (product.catalogueOnly && (params.get("minPrice") || params.get("maxPrice") || availability)) return false;
-      const price = getDiscountedPrice(product);
+      const price = publicPrice(product);
+      if (product.catalogueOnly && availability) return false;
+      if (price == null && (params.get("minPrice") || params.get("maxPrice"))) return false;
 
       if (
         department &&
@@ -521,10 +534,10 @@ export function filterProducts(
 
   const comparators = {
     "price-low": (a, b) =>
-      getDiscountedPrice(a) - getDiscountedPrice(b),
+      sortAmount(a, b, 1),
 
     "price-high": (a, b) =>
-      getDiscountedPrice(b) - getDiscountedPrice(a),
+      sortAmount(a, b, -1),
 
     rating: (a, b) =>
       reviewStats(b).rating - reviewStats(a).rating,
