@@ -21,7 +21,7 @@ import {
 
 import {
   productImageSources,
-  isProductImageSource,
+  colorPhotoSources,
 } from "../utils/productImages.js";
 
 import {
@@ -202,27 +202,15 @@ function ProductDetail({
       : firstOptions(product).selectedColor;
   });
 
-  const hasColorPhotos =
-    Array.isArray(product.colorImages) &&
-    product.colorImages.some(
-      (row) =>
-        row?.color === selectedColor &&
-        Array.isArray(row.images) &&
-        row.images.some(
-          isProductImageSource,
-        ),
-    );
-
-  const images = [
-    ...new Set(
-      productImageSources(
-        product,
-        selectedColor,
-      )
-        .map(resolveProductImage)
-        .filter(Boolean),
-    ),
-  ];
+  const hasColorPhotos = colorPhotoSources(product, selectedColor).length > 0;
+  // Keep the original catalogue key for the bag. A bundled or resized URL
+  // can differ from the one saved against the selected colour.
+  const gallery = new Map();
+  for (const source of productImageSources(product, selectedColor)) {
+    const url = resolveProductImage(source);
+    if (url && !gallery.has(url)) gallery.set(url, source);
+  }
+  const images = [...gallery.keys()];
 
   // Keep the public gallery position alongside colour and size. WebKit can
   // reload the document on Forward with only the URL of the product entry.
@@ -568,7 +556,7 @@ function ProductDetail({
             </div>
           )}
 
-          {selectedColor &&
+          {activePhoto && selectedColor &&
             !hasColorPhotos && (
               <p
                 className="muted"
@@ -638,6 +626,7 @@ function ProductDetail({
             product={{
               ...product,
               selectedColor,
+              selectedPhoto: hasColorPhotos ? gallery.get(activePhoto) : undefined,
               selectedSize: displayedParams.get("size"),
 
               returnPolicy:

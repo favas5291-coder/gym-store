@@ -1,4 +1,5 @@
 import {brandOffer} from "./brandOffer.js";
+import { productImageSources, usesDefaultPhoto } from "./productImages.js";
 import {
   getCartItemKey,
   getKitGroup,
@@ -144,8 +145,14 @@ export function reviewCart(
         : "shared",
     ]);
 
+    const photoIndex = item?.selectedPhoto && product
+      ? productImageSources(product, item.selectedColor).indexOf(item.selectedPhoto)
+      : -1;
     return {
       ...item,
+      selectedPhoto: photoIndex >= 0 ? item.selectedPhoto : null,
+      galleryPosition: photoIndex + 1,
+      defaultPhoto: usesDefaultPhoto(product || item, item?.selectedColor),
       key,
       index,
       product,

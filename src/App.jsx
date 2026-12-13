@@ -908,7 +908,7 @@ function Layout() {
 
       {!isCheckout && <Footer />}
 
-      {!isRecovery && (
+      {!isRecovery && currentPath !== "/admin/automatic-brand-importer" && (
         <AnalyticsController />
       )}
 
@@ -940,7 +940,20 @@ function StorefrontApplication() {
   );
 }
 
+// A supplier links directly to a single task. Remove the bearer fragment
+// before mounting any store navigation, analytics, or shopping providers.
+const supplierRequestPage = typeof window !== "undefined" &&
+  /^\/supplier\/price-request\/?$/.test(window.location.pathname);
+const supplierToken = supplierRequestPage ? window.location.hash.slice(1) : "";
+if (supplierRequestPage) window.history.replaceState(null, "", window.location.pathname);
+const SupplierResponse = lazy(() => import("./pages/SupplierResponse.jsx"));
+
 export default function App() {
+  if (supplierRequestPage) {
+    return <Suspense fallback={<p>Opening supplier request…</p>}>
+      <SupplierResponse token={supplierToken} />
+    </Suspense>;
+  }
   return (
     <BrowserRouter>
       {isNativeApp() && (

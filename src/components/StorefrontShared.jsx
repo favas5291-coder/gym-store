@@ -36,8 +36,15 @@ const bundledImages = import.meta.glob(
   },
 );
 
-export const productPath = (id) =>
-  `/product/${encodeURIComponent(id)}`;
+export function productPath(id, selection) {
+  const path = `/product/${encodeURIComponent(id)}`;
+  if (!selection) return path;
+  const query = new URLSearchParams();
+  if (selection.selectedColor) query.set("colour", selection.selectedColor);
+  if (selection.selectedSize) query.set("size", selection.selectedSize);
+  if (selection.galleryPosition > 1) query.set("photo", selection.galleryPosition);
+  return query.size ? path + "?" + query : path;
+}
 
 export const categoryPath = (name) =>
   collectionPathForCategory(name) || `/shop?${new URLSearchParams({
@@ -145,6 +152,8 @@ export function resolveProductImage(value) {
 
 function imageCandidates(product) {
   const sources = productImageSources(product);
+  const selected = sources.indexOf(product?.selectedPhoto);
+  if (selected > 0) sources.unshift(...sources.splice(selected, 1));
 
   return [
     ...new Set(

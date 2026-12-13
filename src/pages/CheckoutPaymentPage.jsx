@@ -3553,6 +3553,7 @@ function Checkout({ auth, mode }) {
                   <ProductImage
                     product={{
                       ...(row.product || row),
+                      selectedPhoto: row.selectedPhoto,
 
                       selectedColor:
                         row.selectedColor,
@@ -3572,7 +3573,7 @@ function Checkout({ auth, mode }) {
                         "Brand not recorded"}
                     </p>
 
-                    <p>{variants}</p>
+                    <p>{variants}{row.defaultPhoto && " · Default photo"}</p>
 
                     {Number.isFinite(
                       linePrice,

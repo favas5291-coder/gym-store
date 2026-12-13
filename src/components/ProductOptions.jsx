@@ -536,17 +536,20 @@ function ProductOptionsContent({
     setBusy(true);
     setError("");
 
+    const chosenProduct = suppliedProduct.selectedPhoto && suppliedProduct.selectedColor === color
+      ? {...latest, selectedPhoto: suppliedProduct.selectedPhoto}
+      : latest;
     try {
       const success = await (
         mode === "bag"
           ? addToCart(
-              latest,
+              chosenProduct,
               check.quantity,
               size,
               color,
             )
           : buyNow(
-              latest,
+              chosenProduct,
               check.quantity,
               size,
               color,

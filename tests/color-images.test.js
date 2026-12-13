@@ -6,6 +6,7 @@ import { transformWithOxc } from "vite";
 
 import * as images from "../src/utils/productImages.js";
 import * as cart from "../src/utils/cartUtils.js";
+import { reviewCart } from "../src/utils/cartReview.js";
 import * as purchase from "../src/utils/productPurchase.js";
 import * as pricing from "../src/utils/productPricing.js";
 import { productGridSizes, featuredProductSizes } from "../src/utils/responsiveProductImage.js";
@@ -578,6 +579,38 @@ test(
   },
 );
 
+test("missing photos never borrow a photo assigned to another colour", () => {
+  const product = fixture();
+  product.image = "/black.jpg";
+  product.images = ["/blue.jpg", "/generic.jpg"];
+  assert.deepEqual(images.productImageSources(product, "White"), ["/generic.jpg"]);
+  assert.equal(images.usesDefaultPhoto(product, "White"), true);
+  assert.equal(images.usesDefaultPhoto(product, "Black"), false);
+  const white = cart.normalizeCartItem(product, 1, "M", "White");
+  assert.equal(reviewCart([white], [product], true).rows[0].defaultPhoto, true);
+  product.images = ["/blue.jpg"];
+  assert.deepEqual(images.productImageSources(product, "White"), []);
+  assert.equal(images.usesDefaultPhoto(product, "White"), false);
+});
+
+test("bag and checkout keep a chosen detail shot only while the selected colour still has it", () => {
+  const product = fixture();
+  product.colorImages[1].images.push("/blue-detail.jpg");
+  const row = cart.normalizeCartItem(product, 1, "L", "Blue", null, "/blue-detail.jpg");
+  assert.equal(row.image, "/blue-detail.jpg");
+  const restored = cart.revalidateCart(JSON.parse(JSON.stringify([row])), [product]).cart;
+  const review = reviewCart(restored, [product], true).rows[0];
+  assert.equal(review.selectedPhoto, "/blue-detail.jpg");
+  assert.equal(review.galleryPosition, 3);
+  const fresh = fixture();
+  assert.equal(cart.revalidateCart(restored, [fresh]).cart[0].image, "/blue.jpg");
+  for (const selectedPhoto of ["/black.jpg", "https://elsewhere.test/bad.jpg", "/blue-detail.jpg"]) {
+    const revised = reviewCart([{...row, selectedPhoto}], [fresh], true).rows[0];
+    assert.equal(revised.selectedPhoto, null);
+    assert.equal(revised.galleryPosition, 0);
+  }
+});
+
 test(
   "actual colour controls reset an unavailable size and refuse purchase until another size is chosen",
   async () => {
@@ -1041,6 +1074,7 @@ test(
       (row) => row.type === "Modal",
     );
 
+    assert.match(text(updated), /Default photo shown.*White/);
     assert.equal(
       nodes(updated).find(
         (row) => row.type === "ProductImage",

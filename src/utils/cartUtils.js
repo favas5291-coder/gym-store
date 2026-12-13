@@ -416,6 +416,7 @@ export function normalizeCartItem(
   selectedSize = null,
   selectedColor = null,
   kitGroup = null,
+  selectedPhoto = null,
 ) {
   const parsed = numeric(quantity);
 
@@ -459,6 +460,12 @@ export function normalizeCartItem(
     kitGroup,
   });
 
+  const images = productImageSources(product, color);
+  // The saved photo is a display preference only. Resolve it against the
+  // current catalogue on every refresh and discard stale or foreign URLs.
+  const chosenPhoto = images.includes(selectedPhoto) ? selectedPhoto : null;
+  delete cleanProduct.selectedPhoto;
+
   return {
     ...cleanProduct,
 
@@ -468,16 +475,9 @@ export function normalizeCartItem(
 
     id: String(productId(product)),
 
-    image:
-      productImageSources(
-        product,
-        color,
-      )[0] || "",
-
-    images: productImageSources(
-      product,
-      color,
-    ),
+    image: chosenPhoto || images[0] || "",
+    images,
+    ...(chosenPhoto ? { selectedPhoto: chosenPhoto } : {}),
 
     originalPrice:
       getOriginalPrice(product, size, color),
@@ -757,6 +757,8 @@ export function revalidateCart(
       qty,
       item.selectedSize,
       item.selectedColor,
+      null,
+      item.selectedPhoto,
     );
 
     const key = getCartItemKey(

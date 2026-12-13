@@ -141,28 +141,27 @@ function normalizeColorImages(
   return result;
 }
 
+function colorPhotoSources(product, color) {
+  if (!color || !Array.isArray(product?.colorImages)) return [];
+  const assigned = product.colorImages.find(row => row?.color === color);
+  return Array.isArray(assigned?.images) ? assigned.images.filter(isProductImageSource) : [];
+}
+
+function usesDefaultPhoto(product, color) {
+  return !!color && product?.colors?.length > 1 && !colorPhotoSources(product, color).length &&
+    productImageSources(product, color).length > 0;
+}
+
 function productImageSources(
   product,
   selectedColor = product?.selectedColor,
 ) {
-  const rows = Array.isArray(
-    product?.colorImages,
-  )
-    ? product.colorImages
-    : [];
-
-  const assigned = rows.find(
-    (row) =>
-      row?.color === selectedColor,
-  );
-
-  const photos = Array.isArray(
-    assigned?.images,
-  )
-    ? assigned.images.filter(
-        isProductImageSource,
-      )
-    : [];
+  const photos = colorPhotoSources(product, selectedColor);
+  // A generic gallery can include every colour. Do not substitute a photo
+  // explicitly assigned to a different option for a missing colour.
+  const otherColors = selectedColor && !photos.length && Array.isArray(product?.colorImages)
+    ? new Set(product.colorImages.flatMap(row => Array.isArray(row?.images) ? row.images : []))
+    : null;
 
   const sources = photos.length
     ? photos
@@ -172,7 +171,7 @@ function productImageSources(
         ...(Array.isArray(product?.images)
           ? product.images
           : []),
-      ];
+      ].filter(source => !otherColors?.has(source));
 
   // Preserve existing browser-generated default previews.
   // Saved colour galleries require hosted URLs or website paths.
@@ -208,8 +207,10 @@ function selectedProductImage(
 }
 
 export {
+  colorPhotoSources,
   isProductImageSource,
   normalizeColorImages,
   productImageSources,
   selectedProductImage,
+  usesDefaultPhoto,
 };

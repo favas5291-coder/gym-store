@@ -430,11 +430,13 @@ function ScopedStoreProvider({
       if (!mounted.current || authLoadingRef.current || !catalogReady) return;
       const catalogue = latestProducts();
       if (!Array.isArray(catalogue)) return;
+      const photos = new Map(rawCart().map(item => [getCartItemKey(item), item.selectedPhoto]));
       const rows = state.cart.flatMap(row => {
         const product = findProduct(catalogue, row.productId);
         if (!product) return [];
         if (row.kitGroup && !getKitGroup({ kitGroup: row.kitGroup })) throw new Error("The saved kit choices need review.");
-        return [normalizeCartItem(product, row.quantity, row.selectedSize, row.selectedColor, row.kitGroup)];
+        const key = getCartItemKey({...row, id: row.productId});
+        return [normalizeCartItem(product, row.quantity, row.selectedSize, row.selectedColor, row.kitGroup, photos.get(key))];
       });
       const checked = revalidateCart(rows, catalogue);
       const corrections = shoppingChanges({ cart: state.cart, wishlist: state.wishlist }, compactShopping(checked.cart, state.wishlist));
@@ -810,6 +812,8 @@ function ScopedStoreProvider({
       total,
       size,
       color,
+      null,
+      product.selectedPhoto || existing?.selectedPhoto,
     );
 
     const next = existing
@@ -875,6 +879,8 @@ function ScopedStoreProvider({
       quantity,
       row.selectedSize,
       row.selectedColor,
+      null,
+      row.selectedPhoto,
     );
 
     commitCart(
@@ -1190,6 +1196,8 @@ function ScopedStoreProvider({
         quantity,
         size,
         color,
+        null,
+        product.selectedPhoto,
       ),
     );
 
