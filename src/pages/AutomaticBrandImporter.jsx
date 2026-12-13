@@ -1,6 +1,6 @@
 import ImportRepair from "../components/ImportRepair";
 import PriceRule from "../components/PriceRule";
-import {priceMethods} from "../utils/smartPrice";
+import { priceMethods } from "../utils/smartPrice";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -16,12 +16,12 @@ const initial = {
   supplier: "",
   brand: "",
   markup: 10,
-  priceMode:"smart99",
-  fixedAmount:99,
+  priceMode: "smart99",
+  fixedAmount: 99,
   pricingBasis: "retail",
   rounding: "paise",
   interval: 1440,
-  autoPublish: false,
+  autoPublish: true,
   mrpRequired: true,
   syncStock: true,
   syncPrice: true,
@@ -101,7 +101,13 @@ function Policy({ form, set }) {
   return (
     <>
       <div className="pi-fields">
-        {form.id?<Link to={"/admin/brands/pricing?source="+form.id}>Preview and change pricing</Link>:<PriceRule form={form} set={set}/>}
+        {form.id ? (
+          <Link to={"/admin/brands/pricing?source=" + form.id}>
+            Preview and change pricing
+          </Link>
+        ) : (
+          <PriceRule form={form} set={set} />
+        )}
         <label>
           Synchronization
           <select
@@ -115,16 +121,18 @@ function Policy({ form, set }) {
             ))}
           </select>
         </label>
-        <label>
-          Source currency
-          <select
-            value={form.currency}
-            onChange={(e) => set("currency", e.target.value)}
-          >
-            <option value="">Read from product</option>
-            <option value="INR">Partner confirms INR</option>
-          </select>
-        </label>
+        {form.id && (
+          <label>
+            Source currency
+            <select
+              value={form.currency}
+              onChange={(e) => set("currency", e.target.value)}
+            >
+              <option value="">Read from product</option>
+              <option value="INR">Partner confirms INR</option>
+            </select>
+          </label>
+        )}
       </div>
       <label>
         GymDrobe category for uncategorized products
@@ -136,24 +144,41 @@ function Policy({ form, set }) {
       </label>
       <CategoryMapping form={form} set={set} />
       <div className="pi-toggles">
-        {!form.id && <label><input type="checkbox" checked={!!form.statusSales} onChange={e=>set("statusSales",e.target.checked)}/>Shopify supplier guarantees one unit per available variant when counts are hidden</label>}
-        {settings.filter(([k])=>!form.id||k!=="syncPrice").map(([k, label]) => (
-          <label key={k}>
-            <input
-              type="checkbox"
-              checked={!!form[k]}
-              onChange={(e) => set(k, e.target.checked)}
-            />
-            {label}
-          </label>
-        ))}
+        {settings
+          .filter(([k]) =>
+            form.id
+              ? k !== "syncPrice"
+              : !["autoPublish", "dispatchConfirmed"].includes(k),
+          )
+          .map(([k, label]) => (
+            <label key={k}>
+              <input
+                type="checkbox"
+                checked={!!form[k]}
+                onChange={(e) => set(k, e.target.checked)}
+              />
+              {label}
+            </label>
+          ))}
       </div>
     </>
   );
 }
-function ConnectionForm({ token, onCreated, run, busy, suppliers }) {
+function ConnectionForm({ token, onCreated, run, busy, suppliers, sources }) {
   const [form, update] = useState(initial);
   const [setup, setSetup] = useState(false);
+  const known = sources.filter((source) => {
+    try {
+      return source.origin === new URL(form.website).origin;
+    } catch {
+      return false;
+    }
+  });
+  const existing = known.find((source) =>
+    setup ? source.supplier === form.supplier : known.length === 1,
+  );
+  const openManagement = existing && !existing.autoPublish;
+
   const set = (k, v) => update((f) => ({ ...f, [k]: v }));
   return (
     <form
@@ -161,6 +186,12 @@ function ConnectionForm({ token, onCreated, run, busy, suppliers }) {
       onSubmit={(e) => {
         e.preventDefault();
         run(async () => {
+          if (openManagement) {
+            await onCreated(existing.id);
+            update(initial);
+            setSetup(false);
+            return;
+          }
           const res = await request(token, "", "POST", {
             ...(setup ? form : { website: form.website }),
           });
@@ -181,7 +212,8 @@ function ConnectionForm({ token, onCreated, run, busy, suppliers }) {
           type="url"
           value={form.website}
           onChange={(e) => {
-            set("website", e.target.value);
+            // Never reuse credentials or a supplier confirmation on another site.
+            update({ ...initial, website: e.target.value });
             setSetup(false);
           }}
           placeholder="https://coitonic.com"
@@ -189,7 +221,7 @@ function ConnectionForm({ token, onCreated, run, busy, suppliers }) {
       </label>
       {setup && (
         <>
-          <h2>Supplier connection required</h2>
+          <h2>Set up this brand once</h2>
           <p role="status">{setup}</p>
           <label>
             Supplier
@@ -210,7 +242,53 @@ function ConnectionForm({ token, onCreated, run, busy, suppliers }) {
             </select>
           </label>
           <Link to="/admin/suppliers">Manage or create a supplier</Link>
-          <p>Import for review first. To publish eligible products immediately, enable automatic publishing in the settings below.</p>
+          <div className="pi-terms">
+            <p>
+              Smart ₹99 pricing and daily stock checks are on by default.
+              Confirm only the terms your supplier has approved.
+            </p>
+            <label className="pub-check">
+              <input
+                type="checkbox"
+                checked={form.currency === "INR"}
+                onChange={(e) => set("currency", e.target.checked ? "INR" : "")}
+              />
+              Supplier prices are in Indian rupees
+            </label>
+            <label className="pub-check">
+              <input
+                type="checkbox"
+                checked={!!form.dispatchConfirmed}
+                onChange={(e) =>
+                  update({
+                    ...form,
+                    dispatchConfirmed: e.target.checked,
+                    statusSales: false,
+                  })
+                }
+              />
+              Supplier confirms direct dispatch
+            </label>
+            {form.dispatchConfirmed && (
+              <label className="pub-check">
+                <input
+                  type="checkbox"
+                  checked={!!form.statusSales}
+                  onChange={(e) => set("statusSales", e.target.checked)}
+                />
+                Shopify supplier guarantees one unit per available variant when
+                counts are hidden
+              </label>
+            )}
+            <label className="pub-check">
+              <input
+                type="checkbox"
+                checked={form.autoPublish}
+                onChange={(e) => set("autoPublish", e.target.checked)}
+              />
+              Publish validated products now and on future imports
+            </label>
+          </div>
           <details>
             <summary>Integration and pricing settings</summary>
             <label>
@@ -249,7 +327,13 @@ function ConnectionForm({ token, onCreated, run, busy, suppliers }) {
           </details>
         </>
       )}
-      <button disabled={busy}>Import all products</button>
+      <button disabled={busy}>
+        {openManagement
+          ? "Manage connected brand"
+          : setup && !form.autoPublish
+            ? "Import for review"
+            : "Import & Publish All Eligible Products"}
+      </button>
     </form>
   );
 }
@@ -428,7 +512,8 @@ export default function AutomaticBrandImporter() {
   const { token, user } = useAuth();
   const [params, setParams] = useSearchParams();
   const selectedSource = params.get("source");
-  const [sources, setSources] = useState([]),
+  const [adding, setAdding] = useState(false),
+    [sources, setSources] = useState([]),
     [suppliers, setSuppliers] = useState([]),
     [id, setId] = useState(""),
     [detail, setDetail] = useState(null),
@@ -506,25 +591,35 @@ export default function AutomaticBrandImporter() {
     });
   }
   return (
-    <main className="pi-page">
+    <div className="pi-page pi-importer">
       <Link to="/admin">← Admin dashboard</Link>
       <h1>Import brand products</h1>
-      <p className="pi-steps">1 · Add a brand <span>→</span> 2 · Review <span>→</span> 3 · Publish</p>
 
       {message && <p role="alert">{message}</p>}
-      <ConnectionForm
-        {...{ token, run, busy, suppliers }}
-        onCreated={async (selected) => {
-          await list();
-          setParams({ source: selected }, { replace: true });
-          if (id === selected) await refresh();
+      <details
+        className="pi-add"
+        open={adding || !sources.length}
+        onToggle={(e) => {
+          if (sources.length) setAdding(e.currentTarget.open);
         }}
-      />
+      >
+        <summary>Add a new brand</summary>
+        <ConnectionForm
+          {...{ token, run, busy, suppliers, sources }}
+          onCreated={async (selected) => {
+            setAdding(false);
+            await list();
+            setParams({ source: selected }, { replace: true });
+            if (id === selected) await refresh();
+          }}
+        />
+      </details>
       {!!sources.length && (
         <section className="pi-panel">
           <label>
             Connected brand
             <select
+              disabled={busy}
               value={id}
               onChange={(e) =>
                 setParams({ source: e.target.value }, { replace: true })
@@ -537,161 +632,186 @@ export default function AutomaticBrandImporter() {
               ))}
             </select>
           </label>
-          {source && source.id===id && (
+          {source && source.id === id && (
             <>
-              <ImportRepair key={"repair-"+source.id+"-"+source.revision} {...{source,request,token,refresh,busy,run,detail,user}}/>
-              <details id="advanced"><summary>Advanced settings</summary>
-              {source.logoCandidate && (
-                <div>
-                  <img
-                    width="130"
-                    height="52"
-                    style={{ objectFit: "contain" }}
-                    alt={source.name + " logo candidate"}
-                    src={
-                      "data:" +
-                      source.logoCandidate.mime +
-                      ";base64," +
-                      source.logoCandidate.base64
-                    }
-                  />
-                  <button
-                    onClick={() =>
-                      run(async () => {
-                        await request(
-                          token,
-                          "/" + id + "/approve-logo",
-                          "POST",
-                          {},
-                        );
-                        setMessage("Brand logo approved.");
-                      })
-                    }
-                  >
-                    Approve logo
-                  </button>
-                </div>
-              )}
-              <p>
-                {source.origin} · {source.platform || "Detecting platform"} ·{" "}
-                {source.paused
-                  ? "Paused"
-                  : source.lastError ||
-                    (source.stale ? "Awaiting fresh inventory" : "Connected")}
-              </p>
-              {detail.total>0 && !detail.counts.active&&<p role="status">No active listings. Check publication requirements below before reimporting.</p>}
-              <div className="pi-numbers">
-                {[
-                  [detail.total, "Imported"],
-                  [detail.counts.active, "Active"],
-                  [detail.review??"—","Needs review"],
-                  [detail.counts.outOfStock, "Out of stock"],
-                  [detail.failures, "Failed products"],
-                  [
-                    money(
-                      detail.counts.knownProfitListings
-                        ? detail.counts.projectedInventoryProfitPaise
-                        : null,
-                    ),
-                    "Estimated profit on inventory with known costs",
-                  ],
-                  [
-                    (detail.counts.knownProfitListings || 0) +
-                      " / " +
-                      detail.counts.active,
-                    "Active listings with known costs",
-                  ],
-                  [source.priceMode==="percentage"?source.markup+"%":priceMethods[source.priceMode], "Pricing method"],
-                ].map(([v, k]) => (
-                  <div key={k}>
-                    <strong>{v}</strong>
-                    {k}
-                  </div>
-                ))}
-              </div>
-
-              <p>
-                Last successful stock sync {date(source.lastStockSync)}
-                <br />
-                Last successful price sync {date(source.lastPriceSync)}
-                <br />
-                Next scheduled sync {date(source.nextRun)}
-              </p>
-              <div className="pi-actions">
-                {[
-                  ["import", "Reimport connected brand"],
-                  ["sync", "Sync now"],
-                  [
-                    source.paused ? "resume" : "pause",
-                    source.paused ? "Resume" : "Pause",
-                  ],
-                  ["retry", "Retry failures"],
-                  ["cancel", "Cancel job"],
-                ].map(([k, label]) => (
-                  <button key={k} disabled={busy} onClick={() => action(k)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <Edit
-                key={id + "-" + source.revision}
-                source={source}
-                save={(form) =>
-                  run(async () => {
-                    await request(token, "/" + id, "PATCH", form);
-                    await refresh();
-                  })
-                }
+              <ImportRepair
+                key={"repair-" + source.id + "-" + source.revision}
+                {...{
+                  source,
+                  request,
+                  token,
+                  refresh,
+                  busy,
+                  run,
+                  detail,
+                  user,
+                }}
               />
-              </details>
-              <details><summary>Import history</summary>
-              {detail.jobs.map((j) => {
-                return (
-                  <article key={j._id}>
-                    {j.mode==="prepare"&&<p>Private catalogue check</p>}
-                    <strong>
-                      {j.status === "partial"
-                        ? "Partial import"
-                        : j.status === "connection-required"
-                          ? "Supplier connection required"
-                          : j.status}{" "}
-                      · {date(j.createdAt)}
-                    </strong>
-                    <progress
-                      value={
-                        j.active && j.expected == null
-                          ? undefined
-                          : j.discovered
+              <details id="advanced">
+                <summary>Advanced settings</summary>
+                {source.logoCandidate && (
+                  <div>
+                    <img
+                      width="130"
+                      height="52"
+                      style={{ objectFit: "contain" }}
+                      alt={source.name + " logo candidate"}
+                      src={
+                        "data:" +
+                        source.logoCandidate.mime +
+                        ";base64," +
+                        source.logoCandidate.base64
                       }
-                      max={Math.max(j.expected ?? j.discovered, 1)}
-                      aria-label="Processed discovered products"
                     />
-                    <p>
-                      {j.discovered} unique products found ·{" "}
-                      {j.expected == null
-                        ? "Brand total unavailable"
-                        : "Source total " + j.expected}{" "}
-                      · {j.published} newly published · {j.updated} updated ·{" "}
-                      {j.skipped} already listed · {j.review || 0} needing
-                      review · {j.failed} failed
-                    </p>
-                    {j.scanError && (
+                    <button
+                      onClick={() =>
+                        run(async () => {
+                          await request(
+                            token,
+                            "/" + id + "/approve-logo",
+                            "POST",
+                            {},
+                          );
+                          setMessage("Brand logo approved.");
+                        })
+                      }
+                    >
+                      Approve logo
+                    </button>
+                  </div>
+                )}
+                <p>
+                  {source.origin} · {source.platform || "Detecting platform"} ·{" "}
+                  {source.paused
+                    ? "Paused"
+                    : source.lastError ||
+                      (source.stale ? "Awaiting fresh inventory" : "Connected")}
+                </p>
+                {detail.total > 0 && !detail.counts.active && (
+                  <p role="status">
+                    No active listings. Review the checks for this brand before
+                    importing again.
+                  </p>
+                )}
+                <div className="pi-numbers">
+                  {[
+                    [detail.total, "Imported"],
+                    [detail.counts.active, "Active"],
+                    [detail.review ?? "—", "Needs review"],
+                    [detail.counts.outOfStock, "Out of stock"],
+                    [detail.failures, "Failed products"],
+                    [
+                      money(
+                        detail.counts.knownProfitListings
+                          ? detail.counts.projectedInventoryProfitPaise
+                          : null,
+                      ),
+                      "Estimated profit on inventory with known costs",
+                    ],
+                    [
+                      (detail.counts.knownProfitListings || 0) +
+                        " / " +
+                        detail.counts.active,
+                      "Active listings with known costs",
+                    ],
+                    [
+                      source.priceMode === "percentage"
+                        ? source.markup + "%"
+                        : priceMethods[source.priceMode],
+                      "Pricing method",
+                    ],
+                  ].map(([v, k]) => (
+                    <div key={k}>
+                      <strong>{v}</strong>
+                      {k}
+                    </div>
+                  ))}
+                </div>
+
+                <p>
+                  Last successful stock sync {date(source.lastStockSync)}
+                  <br />
+                  Last successful price sync {date(source.lastPriceSync)}
+                  <br />
+                  Next scheduled sync {date(source.nextRun)}
+                </p>
+                <div className="pi-actions">
+                  {[
+                    ["import", "Reimport connected brand"],
+                    ["sync", "Sync now"],
+                    [
+                      source.paused ? "resume" : "pause",
+                      source.paused ? "Resume" : "Pause",
+                    ],
+                    ["retry", "Retry failures"],
+                    ["cancel", "Cancel job"],
+                  ].map(([k, label]) => (
+                    <button key={k} disabled={busy} onClick={() => action(k)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <Edit
+                  key={id + "-" + source.revision}
+                  source={source}
+                  save={(form) =>
+                    run(async () => {
+                      await request(token, "/" + id, "PATCH", form);
+                      await refresh();
+                    })
+                  }
+                />
+              </details>
+              <details>
+                <summary>Import history</summary>
+                {detail.jobs.map((j) => {
+                  return (
+                    <article key={j._id}>
+                      {j.mode === "prepare" && <p>Private catalogue check</p>}
+                      <strong>
+                        {j.status === "partial"
+                          ? "Partial import"
+                          : j.status === "connection-required"
+                            ? "Supplier connection required"
+                            : j.status}{" "}
+                        · {date(j.createdAt)}
+                      </strong>
+                      <progress
+                        value={
+                          j.active && j.expected == null
+                            ? undefined
+                            : j.discovered
+                        }
+                        max={Math.max(j.expected ?? j.discovered, 1)}
+                        aria-label="Processed discovered products"
+                      />
                       <p>
-                        {j.scanError}{" "}
-                        {j.active
-                          ? "The worker will retry automatically."
-                          : "Update the feed or credentials in Connection settings."}
+                        {j.discovered} unique products found ·{" "}
+                        {j.expected == null
+                          ? "Brand total unavailable"
+                          : "Source total " + j.expected}{" "}
+                        · {j.published} newly published · {j.updated} updated ·{" "}
+                        {j.skipped} already listed ·{" "}
+                        {j.repaired != null && j.repaired + " recovered · "}
+                        {j.review || 0} needing review · {j.failed} failed
                       </p>
-                    )}
-                    {j.issues.map((e, i) => (
-                      <div key={i}>{e}</div>
-                    ))}
-                  </article>
-                );
-              })}
-              {!!detail.failures && (
-                <FailedProducts key={id} {...{ token, id, run }} />
-              )}
+                      {j.scanError && (
+                        <p>
+                          {j.scanError}{" "}
+                          {j.active
+                            ? "The worker will retry automatically."
+                            : "Update the feed or credentials in Connection settings."}
+                        </p>
+                      )}
+                      {j.issues.map((e, i) => (
+                        <div key={i}>{e}</div>
+                      ))}
+                    </article>
+                  );
+                })}
+                {!!detail.failures && (
+                  <FailedProducts key={id} {...{ token, id, run }} />
+                )}
               </details>
               <Products key={id} {...{ token, id, run, refresh }} />
               <details>
@@ -773,7 +893,10 @@ export default function AutomaticBrandImporter() {
           )}
         </section>
       )}
-      <nav aria-label="Brand tools"><Link to="/admin/brands/inventory">Inventory Sync</Link> · <Link to="/admin/brands/pricing">Pricing Automation</Link></nav>
-    </main>
+      <nav aria-label="Brand tools">
+        <Link to="/admin/brands/inventory">Inventory Sync</Link> ·{" "}
+        <Link to="/admin/brands/pricing">Pricing Automation</Link>
+      </nav>
+    </div>
   );
 }

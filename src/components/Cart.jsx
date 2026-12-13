@@ -726,6 +726,7 @@ export default function Cart() {
 
             const product = {
               ...(item.product || item),
+              selectedPhoto: item.selectedPhoto,
 
               selectedColor:
                 item.selectedColor,
@@ -797,7 +798,7 @@ export default function Cart() {
               >
                 {id && !unavailable && (
                   <Link
-                    to={productPath(id)}
+                    to={productPath(id, item)}
                     className="cart-thumb"
                     aria-label={`View ${
                       product.name ||
@@ -819,7 +820,7 @@ export default function Cart() {
                       {product.catalogueBrand && !product.brandNeedsReview && <p className="eyebrow">{product.catalogueBrand}</p>}
                       {id && !unavailable ? (
                         <Link
-                          to={productPath(id)}
+                          to={productPath(id, item)}
                         >
                           <h2>
                             {product.name ||
@@ -856,6 +857,7 @@ export default function Cart() {
                   <p className="muted">
                     {variants ||
                       "Standard option"}
+                    {item.defaultPhoto && " · Default photo"}
                   </p>
 
                   {item.quantity > 1 && item.priceSafe && (
@@ -1410,7 +1412,7 @@ function KitBagGroup({
                     ?.isActive !== false
                 ) ? (
                   <Link
-                    to={productPath(id)}
+                    to={productPath(id, item)}
                   >
                     <h3>
                       {product.name ||

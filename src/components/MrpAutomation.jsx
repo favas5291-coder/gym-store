@@ -9,7 +9,10 @@ const day = (t) =>
   new Date(t).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
 export default function MrpAutomation({ source, plan, locked, verify, go }) {
   const saved = source.mrpAutomation;
-  const [mode, choose] = useState(saved.mode);
+  const [chosen, choose] = useState("");
+  const mode =
+    chosen ||
+    (saved.mode === "auto" && plan?.mrp?.missing ? "feed" : saved.mode);
   const [scope, limit] = useState(saved.scope || "all");
   const [query, search] = useState("");
   const [ids, pick] = useState(new Set(saved.ids || []));
@@ -90,7 +93,7 @@ export default function MrpAutomation({ source, plan, locked, verify, go }) {
         {saved.until ? " · valid through " + day(saved.until) : ""}
       </small>
       {phase === "complete" && (
-        <p>Check complete. Confirm below to use these settings on the store.</p>
+        <p>Check complete. Confirm when publishing to save these settings.</p>
       )}
       {["partial", "failed"].includes(phase) && (
         <p role="alert">
@@ -113,7 +116,7 @@ export default function MrpAutomation({ source, plan, locked, verify, go }) {
         change live prices.
       </small>
       <details id="mrp-setup" ref={section}>
-        <summary>Set up an MRP source</summary>
+        <summary>Set up an MRP source for the whole brand</summary>
         {saved.evidence && (
           <p>
             Saved approval · {saved.evidence} · {day(saved.confirmedAt)} ·{" "}

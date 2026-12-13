@@ -536,17 +536,20 @@ function ProductOptionsContent({
     setBusy(true);
     setError("");
 
+    const chosenProduct = suppliedProduct.selectedPhoto && suppliedProduct.selectedColor === color
+      ? {...latest, selectedPhoto: suppliedProduct.selectedPhoto}
+      : latest;
     try {
       const success = await (
         mode === "bag"
           ? addToCart(
-              latest,
+              chosenProduct,
               check.quantity,
               size,
               color,
             )
           : buyNow(
-              latest,
+              chosenProduct,
               check.quantity,
               size,
               color,
@@ -667,10 +670,12 @@ function ProductOptionsContent({
           originalPrice > sellingPrice && (
             <>
               <del>
-                Original price {money(originalPrice)}
+                {product.variantPrices?.length ? "MRP" : "Original price"} {money(originalPrice)}
               </del>
-
               <span>{discount}% OFF</span>
+              {!!product.variantPrices?.length && (
+                <small>You save {money(originalPrice - sellingPrice)} against MRP.</small>
+              )}
             </>
           )}
 </BrandPrice>      </div>

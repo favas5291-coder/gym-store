@@ -245,6 +245,9 @@ async function visit(page, route, trial) {
     await section.evaluate((node) => {
       window.shoppingAudit.approach = performance.now();
       window.shoppingAudit.start = window.shoppingAudit.approach;
+      // The opening cover can disappear before WebKit has applied the page
+      // styles. Keep timing the handoff, but never scroll an inert, hidden app.
+      if (document.documentElement.hasAttribute("data-home-boot")) return;
       scrollTo({
         top: scrollY + node.getBoundingClientRect().top - innerHeight * 0.13,
         behavior: "instant",
@@ -253,6 +256,11 @@ async function visit(page, route, trial) {
     // Campaign layout can expand after the rail first approaches. Follow it
     // without resetting the shopper's clock or counting a hidden card.
     await page.locator("#featured .gm-product-card").first().waitFor({state:"attached", timeout});
+    await page.waitForFunction(
+      () => !document.documentElement.hasAttribute("data-home-boot"),
+      null,
+      { timeout },
+    );
     await page.locator("#featured").evaluate(node => {
       const offset = node.getBoundingClientRect().top;
       if (offset < 0 || offset > innerHeight * 0.3) {

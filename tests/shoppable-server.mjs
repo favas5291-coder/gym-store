@@ -18,7 +18,7 @@ const contentTypes = {
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
   '.avif': 'image/avif', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.txt': 'text/plain',
 };
-const allowedParams = new Set(['view', 'limit', 'after', 'category', 'gender', 'placement']);
+const allowedParams = new Set(['view', 'limit', 'after', 'category', 'gender', 'brand', 'placement']);
 const allowedGenders = new Set(['men', 'women', 'unisex']);
 
 function cardRank(card) {
@@ -33,6 +33,7 @@ function cardResponse(params) {
   const literalCategory = params.get('category');
   const category = literalCategory?.trim().toLowerCase();
   const gender = params.get('gender')?.toLowerCase();
+  const brand = params.get('brand');
   const after = params.get('after');
   const cursor = after && /^([0-3])\.([0-9a-f]{24})$/i.exec(after);
   const invalid = [...params.keys()].some(key => !allowedParams.has(key) || params.getAll(key).length !== 1)
@@ -40,7 +41,8 @@ function cardResponse(params) {
     || (literalCategory !== null && (!category || literalCategory.length > 100 || /[,\x00-\x1f\x7f]/.test(literalCategory)))
     || (gender !== undefined && !allowedGenders.has(gender))
     || (after !== null && !cursor)
-    || (placement !== null && (!fixed || category !== undefined || gender !== undefined || after !== null
+    || (brand !== null && (!brand.trim() || brand.length > 100 || /[\x00-\x1f\x7f]/.test(brand)))
+    || (placement !== null && (!fixed || category !== undefined || gender !== undefined || after !== null || brand !== null
       || limit > (placement === 'home' ? 8 : 12)));
   if (invalid) return [400, {success: false, message: 'Invalid catalogue card filters or cursor.'}];
 
@@ -51,6 +53,7 @@ function cardResponse(params) {
   }
 
   const scoped = fixture.cards.filter(card =>
+    (!brand || brandKey(card.brand) === brandKey(brand)) &&
     (!category || card.category.toLowerCase() === category) && (!gender || card.gender.toLowerCase() === gender));
   const remaining = cursor ? scoped.filter(card => {
     const rank = cardRank(card);

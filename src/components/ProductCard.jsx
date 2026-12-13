@@ -10,7 +10,9 @@ import { featuredProductSizes, productGridSizes } from "../utils/responsiveProdu
 import { PremiumButton, TextLink, IconButton } from "./PremiumControls.jsx";
 
 import {
+  colorPhotoSources,
   productImageSources,
+  usesDefaultPhoto,
 } from "../utils/productImages.js";
 
 import {
@@ -89,14 +91,16 @@ export default function ProductCard({
       : firstOptions(item).selectedColor);
 
   const changeQuickColor = useCallback(
-    (color) => {
+    (color, size) => {
       setQuickColor((current) =>
         current?.id === item.id &&
-        current.color === color
+        current.color === color &&
+        current.size === size
           ? current
           : {
               id: item.id,
               color,
+              size,
             },
       );
     },
@@ -117,6 +121,7 @@ export default function ProductCard({
     setQuickColor({
       id: item.id,
       color: initialQuickColor,
+      size: offer?.size,
     });
 
     setQuick(true);
@@ -141,18 +146,20 @@ export default function ProductCard({
   } = useProductReviews(item);
 
   const previewProduct = { ...item, selectedColor: initialQuickColor };
-  const hasColourPhoto = item.colorImages?.some(row => row.color === initialQuickColor && row.images?.length);
+  const sources = productImageSources(previewProduct);
+  const hasColourPhoto = colorPhotoSources(item, initialQuickColor).length > 0;
   const colourDescription = hasColourPhoto || item.colors?.length === 1
     ? initialQuickColor
+    : cardColor ? (sources.length ? `${cardColor} · Default photo` : cardColor)
     : item.colors?.length ? `${item.colors.length} colours` : "";
   const alternateImage =
-    productImageSources(previewProduct)[1] || null;
+    sources[1] || null;
 
-  const selectedSource = productImageSources(previewProduct)[0];
-  const selection = new URLSearchParams();
-  if (cardColor || offer?.color) selection.set("colour", cardColor || offer.color);
-  if (offer?.size) selection.set("size", offer.size);
-  const path = productPath(item.id) + (selection.size ? "?" + selection : "");
+  const selectedSource = sources[0];
+  const path = productPath(item.id, {
+    selectedColor: cardColor || offer?.color || item.selectedColor,
+    selectedSize: offer?.size,
+  });
   const photoState = loadedPhoto?.source === selectedSource ? {gymdrobeCardPhoto: loadedPhoto} : undefined;
   const rememberPhoto = event => {
     const currentSrc = event.currentTarget.currentSrc || event.currentTarget.src;
@@ -164,6 +171,10 @@ export default function ProductCard({
     quickColor?.id === item.id
       ? quickColor.color
       : initialQuickColor;
+  const quickSelection = {
+    selectedColor: quickSelectedColor,
+    selectedSize: quickColor?.id === item.id ? quickColor.size : offer?.size,
+  };
 
   return (
     <article className="gm-product-card" data-product-id={item.id ?? item._id} onMouseEnter={warmAlternate} onFocus={warmAlternate}>
@@ -321,6 +332,9 @@ export default function ProductCard({
               <p className="eyebrow">
                 {item.brand || "GymDrobe"}
               </p>
+              {usesDefaultPhoto(item, quickSelectedColor) && (
+                <p className="muted" role="status">Default photo shown. No photo for {quickSelectedColor}.</p>
+              )}
 
               {count > 0 && (
                 <p className="gm-product-proof">
@@ -339,12 +353,13 @@ export default function ProductCard({
 
               <ProductOptions
                 key={item.id}
-                product={{ ...item, selectedColor: quickSelectedColor, selectedSize: quickSelectedColor === initialQuickColor ? offer?.size : undefined }}
+                product={{ ...item, ...quickSelection }}
                 onColorChange={changeQuickColor}
+                onSizeChange={size => changeQuickColor(quickSelectedColor, size)}
                 onAdded={() => setQuick(false)}
               />
 
-              <TextLink className="text-link" to={path} onClick={() => setQuick(false)}>View full product details</TextLink>
+              <TextLink className="text-link" to={productPath(item.id, quickSelection)} onClick={() => setQuick(false)}>View full product details</TextLink>
             </div>
           </div>
         </Modal>

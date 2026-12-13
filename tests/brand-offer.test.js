@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { brandOffer } from "../src/utils/brandOffer.js";
+import { getDiscountPercentage } from "../src/utils/productPricing.js";
 const product = {
   offerUntil: 900,
   variantPrices: [
@@ -25,4 +26,17 @@ test("same selected variant, expiry, savings floor and mismatched cached price",
     brandOffer({ ...product, offerUntil: 500 }, "L", null, 1799, 501),
     null,
   );
+});
+test("verified MRP badges floor savings in paise for each option and preserve manual percentage pricing", () => {
+  const cap = { variantPrices: [
+    { color: "Black", mrpUnitAmount: 99900, customerUnitAmount: 49900 },
+    { color: "Red", mrpUnitAmount: 219900, customerUnitAmount: 179900 },
+    { color: "Blue", mrpUnitAmount: 100000, customerUnitAmount: 80000 },
+    { color: "Pink", customerUnitAmount: 49900 },
+  ] };
+  assert.equal(getDiscountPercentage(cap, "", "Black"), 50);
+  assert.equal(getDiscountPercentage(cap, "", "Red"), 18);
+  assert.equal(getDiscountPercentage(cap, "", "Blue"), 20);
+  assert.equal(getDiscountPercentage(cap, "", "Pink"), 0);
+  assert.equal(getDiscountPercentage({discount: 12.5}), 12.5);
 });

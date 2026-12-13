@@ -7,6 +7,17 @@ export function publicProductRoute(pathname, search, collections) {
   const category = Object.hasOwn(collections, path) ? collections[path].category : "";
   if (path !== "/" && path !== "/shop" && !category) return null;
   if (path === "/") return "/products?view=cards&placement=home&limit=8";
+  // An unfiltered brand collection uses the same bounded cursor as Shop.
+  // Keep combined filters and legacy multi-brand URLs on the richer index.
+  const brandParam = params.has("brandKey") ? "brandKey" : "brand";
+  if (path === "/shop" && params.getAll(brandParam).length === 1 &&
+      [...params.keys()].every(key => key === "page" || key === brandParam)) {
+    const brand = params.get(brandParam).normalize("NFC").trim().replace(/\s+/gu, " ");
+    if (brand && brand.length <= 100 && !/[\x00-\x1f\x7f]/.test(brand) &&
+        (brandParam === "brandKey" || !brand.includes(","))) {
+      return "/products?" + new URLSearchParams({view: "cards", limit: "12", brand});
+    }
+  }
   // Rich, multi-select filters and fuzzy search run over the whole search index.
   const filters = [...params.keys()].filter(key => !["page", "gender", "category"].includes(key));
   if (filters.length) return "/products";

@@ -116,7 +116,7 @@ export function productDepartment(product) {
   }
 
   if (
-    /\b(accessories|accessory|bags?|duffels?|duffles?|backpacks?|socks?|towels?|headphones?|earphones?|earbuds?|gloves?|belts?|straps?|wraps?|bands?|mats?|ropes?|rollers?|deodorants?|antiperspirants?|personal care|grooming)\b/.test(
+    /\b(accessories|accessory|caps?|hats?|jewell?ery|bags?|duffels?|duffles?|backpacks?|socks?|towels?|headphones?|earphones?|earbuds?|gloves?|belts?|straps?|wraps?|bands?|mats?|ropes?|rollers?|deodorants?|antiperspirants?|personal care|grooming)\b/.test(
       category,
     )
   ) {
@@ -124,7 +124,7 @@ export function productDepartment(product) {
   }
 
   if (
-    /\b(workout|clothes|clothing|apparel|activewear|sportswear|gym wear|tshirt|shirts?|compression|pants?|joggers?|shorts?|leggings?|bras?|tights?|tanks?|vests?|hoodies?|sweatshirts?|tracksuits?)\b/.test(
+    /\b(workout|clothes|clothing|apparel|activewear|sportswear|gym wear|tshirt|shirts?|compression|pants?|joggers?|shorts?|skorts?|jackets?|leggings?|bras?|tights?|tanks?|vests?|hoodies?|sweatshirts?|tracksuits?)\b/.test(
       category,
     )
   ) {

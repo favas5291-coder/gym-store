@@ -210,7 +210,7 @@ try {
   );
   await page.getByLabel("Official brand website").fill(origin);
   await page
-    .getByRole("button", { name: "Import all products", exact: true })
+    .getByRole("button", { name: "Import & Publish All Eligible Products", exact: true })
     .first()
     .click();
   await page.getByText("Integration and pricing settings").click();
@@ -222,7 +222,7 @@ try {
     origin,
   );
   await page.getByLabel("Supplier", { exact: true }).selectOption({ index: 1 });
-  await page.getByRole("button", { name: "Import all products" }).click();
+  await page.getByRole("button", { name: "Import & Publish All Eligible Products" }).click();
   await page.getByRole("combobox", { name: "Connected brand" }).waitFor();
   await page.reload();
   await page.getByRole("combobox", { name: "Connected brand" }).waitFor();

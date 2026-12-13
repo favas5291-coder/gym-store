@@ -133,6 +133,7 @@ function Filters({
   reset,
   products,
   fixedCategory,
+  brandTotal,
 }) {
   const minParam = params.get("minPrice") || "";
   const maxParam = params.get("maxPrice") || "";
@@ -451,7 +452,7 @@ function Filters({
           <details className="filter-group" key={key} open={Boolean(params.get(key))}><summary>{label}</summary><fieldset><legend className="sr-only">{label}</legend>
 
             {options.map((value) => {
-              const count = scoped.filter(
+              const count = key === "brand" && brandTotal != null ? brandTotal : scoped.filter(
                 (product) =>
                   (
                     Array.isArray(product[field])
@@ -633,6 +634,13 @@ export default function ProductSection({ storefrontCollection }) {
   // The collection response supplies the final order and count. On a tap from
   // Home, recently received matching offers can already be opened.
   const selectedBrand = params.get("brandKey") || params.get("brand");
+  // Legacy brand links may use a punctuation alias instead of the literal
+  // registered spelling. Resolve these against the full index on a miss.
+  useEffect(() => {
+    if (selectedBrand && !loaded && publicRoute.cardPage && publicRoute.ready &&
+        !loadError && !publicRoute.total && !fullCatalogError) ensureProducts();
+  }, [selectedBrand, loaded, publicRoute.cardPage, publicRoute.ready, publicRoute.total,
+    loadError, fullCatalogError, ensureProducts]);
   const plainBrandCollection = !storefrontCollection && Boolean(selectedBrand) && params.size === 2 &&
     params.get("availability") === "in-stock" && (params.has("brandKey") || !selectedBrand.includes(","));
   const previewCollection = loading && !catalogue.length && (plainBrandCollection ||
@@ -672,7 +680,8 @@ export default function ProductSection({ storefrontCollection }) {
 
   const matchedOffers = useMemo(() => new Map(searchData?.matches.map(match => [match.product, match])), [searchData]);
 
-  const total = !discoveryActive && !loaded && publicRoute.cardPage ? Math.max(result.length, publicRoute.total) : result.length;
+  const total = !discoveryActive && !loaded && publicRoute.cardPage && publicRoute.hasMore
+    ? Math.max(result.length, publicRoute.total) : result.length;
   const pages = Math.max(
     1,
     Math.ceil(total / PAGE_SIZE),
@@ -862,6 +871,7 @@ export default function ProductSection({ storefrontCollection }) {
     reset,
     products,
     fixedCategory: Boolean(storefrontCollection),
+    brandTotal: selectedBrand && !loaded && publicRoute.cardPage ? total : undefined,
   };
 
   const errorMessage =

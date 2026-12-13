@@ -1,5 +1,7 @@
 import MrpAutomation from "./MrpAutomation";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
+import SupplierRequest from "./SupplierRequest";
+import { publicationAction } from "../utils/brandPublication";
 import { useCatalog } from "../context/CatalogContext";
 import { clearPublicProductReads } from "../services/productApi";
 import { Link } from "react-router-dom";
@@ -89,7 +91,9 @@ function save(key, value) {
 function scroll(id) {
   const el = document.getElementById(id);
   if (el) {
-    if (el.tagName === "DETAILS") el.open = true;
+    for (let node = el; node; node = node.parentElement) {
+      if (node.tagName === "DETAILS") node.open = true;
+    }
     el.scrollIntoView({ block: "center" });
   }
 }
@@ -113,11 +117,14 @@ export default function ImportRepair({
     (source.revision || 0);
   const [form, set] = useState(() => ({
     source: source.id,
-    smart99: !source.repairEnabled || source.priceMode === "smart99",
+    smart99:
+      source.priceMode === "smart99" && source.pricingBasis !== "supplierCost",
     dispatchConfirmed: !!source.dispatchConfirmed,
     statusSales: !!source.statusSales,
     inr: source.currency === "INR",
-    autoPublish: source.repairEnabled ? source.autoPublish : true,
+    autoPublish: !!source.autoPublish,
+    ceilingProfit: source.ceilingProfit ?? "",
+    releaseWhenReady: !!source.releaseWhenReady,
     syncPrice: source.syncPrice !== false,
     syncStock: source.syncStock !== false,
     importNew: source.importNew !== false,
@@ -132,15 +139,19 @@ export default function ImportRepair({
     [message, notice] = useState(""),
     [error, fail] = useState(""),
     [reload, retry] = useState(0),
-    [verified, verify] = useState(null);
+    [verified, verify] = useState(null),
+    [approval, approve] = useState(""),
+    [profitEnabled, allowProfit] = useState(form.ceilingProfit !== "");
   const terms = useRef(null);
   const latest = detail.jobs[0],
     active = latest?.active,
     locked = busy || active || source.paused;
-  const outcome = detail.jobs.find((j) => j.mode === "publish");
+  const outcome = detail.jobs.find(
+    (j) => j.mode === "publish" || j.published > 0 || j.mode === "import",
+  );
   const revision = latest?._id + "-" + latest?.status;
   useEffect(() => {
-    if (active) return;
+    if (active && latest.mode !== "sync") return;
     const abort = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -153,9 +164,15 @@ export default function ImportRepair({
         );
         if (abort.signal.aborted) return;
         preview(data);
-        notice((old) => (old.startsWith("Verifying supplier") ? "" : old));
+        const available = new Set(data.rows.filter(eligible).map((r) => r.key));
+        pick((selected) => selected.filter((key) => available.has(key)));
+        notice((old) =>
+          old.startsWith("Verifying supplier") || old.startsWith("Checking the")
+            ? ""
+            : old,
+        );
         fail("");
-        if (outcome?.published && !outcome.active && !verified) {
+        if (data.published && !active && verified?.job !== revision) {
           const ids = new Set(
             data.rows.filter((r) => r.published).map((r) => r.productId),
           );
@@ -166,6 +183,7 @@ export default function ImportRepair({
             const products = await refreshProducts();
             if (!abort.signal.aborted) {
               verify({
+                job: revision,
                 count: products.filter((p) => ids.has(p._id || p.id)).length,
                 total: ids.size,
               });
@@ -179,7 +197,7 @@ export default function ImportRepair({
               }
             }
           } catch {
-            if (!abort.signal.aborted) verify({ offline: true });
+            if (!abort.signal.aborted) verify({ offline: true, job: revision });
           }
         }
       } catch (e) {
@@ -204,6 +222,12 @@ export default function ImportRepair({
   const update = (patch) => {
     const next = { ...form, ...patch };
     if (!next.dispatchConfirmed) next.statusSales = false;
+    if (!next.autoPublish) next.releaseWhenReady = false;
+    if (!next.smart99) {
+      allowProfit(false);
+      next.ceilingProfit = "";
+    }
+    approve("");
     set(next);
     preview(null);
     pick([]);
@@ -261,54 +285,121 @@ export default function ImportRepair({
         automation,
       });
       pick([]);
+      approve("");
       notice("Verifying supplier prices. You can leave this page.");
       done?.();
       await refresh();
     });
-  const activateOnly =
+  const canActivate =
     source.mrpDraftStatus === "complete" &&
     plan?.published > 0 &&
     !plan.candidates &&
     plan.rows.filter((r) => r.published).every((r) => !r.issues.length);
-  const publish = () =>
+  const operation = publicationAction(plan, form, picked, approval);
+  const publish = (activateOnly = false) =>
     action(async () => {
+      if (
+        activateOnly
+          ? !canActivate || (plan.liveChange && approval !== plan.token)
+          : !operation.submit
+      )
+        return;
       const selected = picked.length ? picked : undefined;
       await request(token, "/repair/apply", "POST", {
         ...form,
         token: plan.token,
         selected,
         activateOnly,
+        remaining: !activateOnly,
+        applyLive: !!plan.liveChange && approval === plan.token,
         confirm: true,
         publish: true,
       });
       save(key, {});
       verify(null);
       pick([]);
-      notice("Publish request received. Checking the latest stock and prices.");
+      notice("Checking the latest stock and prices. You can leave this page.");
       await refresh();
     });
-  const rows = plan?.rows || [];
-  const groups = new Map();
-  for (const row of rows)
-    for (const issue of row.issues) {
-      const [, title, cta, id] = gate(issue);
-      if (!groups.has(title))
-        groups.set(title, { title, cta, id, keys: new Set() });
-      groups.get(title).keys.add(row.key);
-    }
-  const visible = rows.filter(
-    (r) =>
-      (filter === "All" ||
-        state(r) === filter ||
-        label(r) === filter ||
-        groups.get(filter)?.keys.has(r.key)) &&
-      [r.name, r.category, ...r.variants.map((v) => v.sku)]
-        .join(" ")
-        .toLowerCase()
-        .includes(q.trim().toLowerCase()),
+  const rows = useMemo(() => plan?.rows || [], [plan]);
+  const groups = useMemo(() => {
+    const groups = new Map();
+    for (const row of rows)
+      for (const issue of row.issues) {
+        const [, title, cta, id] = gate(issue);
+        if (!groups.has(title))
+          groups.set(title, { title, cta, id, keys: new Set() });
+        groups.get(title).keys.add(row.key);
+      }
+    return groups;
+  }, [rows]);
+  const visible = useMemo(
+    () =>
+      rows.filter(
+        (r) =>
+          (filter === "All" ||
+            state(r) === filter ||
+            label(r) === filter ||
+            groups.get(filter)?.keys.has(r.key)) &&
+          [r.name, r.category, ...r.variants.map((v) => v.sku)]
+            .join(" ")
+            .toLowerCase()
+            .includes(q.trim().toLowerCase()),
+      ),
+    [filter, groups, q, rows],
   );
   const brand = rows[0]?.brand || source.brand || source.name;
-  const filtered = visible.filter(eligible).map((r) => r.key);
+  const filtered = useMemo(
+    () => visible.filter(eligible).map((r) => r.key),
+    [visible],
+  );
+  const selectedKeys = useMemo(() => new Set(picked), [picked]);
+  const missing = groups.get("Verified MRP needed")?.keys.size || 0;
+  const needsOnlyMrp = missing > 0 && groups.size === 1;
+  const priceChanges = rows.filter(
+    (r) =>
+      r.published &&
+      r.price != null &&
+      r.current != null &&
+      r.price !== r.current,
+  );
+  const previewPending = ["failed", "partial", "pending"].includes(
+    source.mrpDraftStatus,
+  );
+  const seeStore = (
+    <Link to={brandFilterPath(brand)}>
+      View all {brand} products on store →
+    </Link>
+  );
+
+  const mrpAction = needsOnlyMrp && (
+    <div className="pub-next">
+      <h3>
+        {missing} {missing === 1 ? "product needs" : "products need"} a verified
+        MRP
+      </h3>
+      <p>
+        Connect one supplier price list for this brand. A crossed-out price
+        alone cannot verify the maximum retail price.
+      </p>
+      <div>
+        <button
+          disabled={busy}
+          className={plan.candidates ? "pub-secondary" : ""}
+          onClick={() => scroll("mrp-setup")}
+        >
+          Connect MRP source
+        </button>
+        <button
+          className="pub-secondary"
+          disabled={busy}
+          onClick={() => scroll("prices")}
+        >
+          Upload a price list
+        </button>
+      </div>
+    </div>
+  );
   const openGroup = (g) => {
     select(g.title);
     search("");
@@ -333,10 +424,7 @@ export default function ImportRepair({
           [detail.total, "Found"],
           [detail.counts.active, "Published"],
           [plan?.candidates, "Ready"],
-          [
-            plan?.rows.filter((r) => !r.published && r.issues.length).length,
-            "Attention",
-          ],
+          [plan ? operation.waiting : undefined, "Attention"],
         ].map(([n, s]) => (
           <div key={s}>
             <b>{n ?? "–"}</b>
@@ -356,6 +444,7 @@ export default function ImportRepair({
                 : "Checking the catalogue"}
           </b>
           <progress
+            aria-label="Products checked"
             value={latest.discovered}
             max={Math.max(
               1,
@@ -363,38 +452,26 @@ export default function ImportRepair({
               latest.discovered,
             )}
           />
-          {latest.discovered} checked ·{" "}
+          {latest.discovered}
+          {latest.expected != null && " of " + latest.expected} checked ·{" "}
           {latest.mode === "prepare" ? (
             <>
               {latest.mrpVerified ?? 0} verified · {latest.mrpMissing ?? 0}{" "}
               missing MRP · {latest.failed ?? 0} failed
             </>
           ) : (
-            <>{latest.published} newly published</>
+            <>
+              {latest.published} newly published · {latest.updated} updated ·{" "}
+              {latest.review ?? 0} held · {latest.failed} failed
+              {latest.repaired > 0
+                ? " · " + latest.repaired + " recovered"
+                : ""}
+            </>
           )}{" "}
           {latest.scanError}
         </div>
       ) : (
         <>
-          {outcome && !outcome.active && (
-            <div className="pub-result" role="status">
-              <b>Last publish request · {outcome.published} newly published</b>
-              <p>
-                {outcome.review} held for review · {outcome.failed} failed ·{" "}
-                {outcome.status}
-              </p>
-              {verified && !verified.offline && verified.count > 0 ? (
-                <p>
-                  {verified.count} of {verified.total} active imported products
-                  found in the public catalogue.
-                </p>
-              ) : (
-                outcome.published > 0 && (
-                  <p>Public visibility has not been confirmed.</p>
-                )
-              )}
-            </div>
-          )}
           {latest?.mode === "prepare" && (
             <p role="status">
               Refreshed {latest.updated} product records · {latest.failed}{" "}
@@ -422,6 +499,186 @@ export default function ImportRepair({
         </p>
       )}
       {message && <p role="status">{message}</p>}
+      <p className="pub-caption">
+        {source.priceMode === "smart99"
+          ? "Smart ₹99"
+          : source.priceMode === "percentage"
+            ? source.markup + "% markup"
+            : source.priceMode}
+        {" · "}Auto publish {source.autoPublish ? "on" : "off"} ·{" "}
+        {source.syncStock && source.syncPrice
+          ? "Price & stock sync on"
+          : "Stock sync " +
+            (source.syncStock ? "on" : "off") +
+            " · Price sync " +
+            (source.syncPrice ? "on" : "off")}
+      </p>
+      {!active && latest?.scanError && <p role="alert">{latest.scanError}</p>}
+      {!active && outcome && !outcome.active && (
+        <p className="pub-receipt" role="status">
+          Last {outcome.mode === "sync" ? "sync" : "request"} ·{" "}
+          {outcome.published} published
+          {" · "}
+          {outcome.review || 0} held · {outcome.failed} failed
+          {outcome.repaired != null && " · " + outcome.repaired + " recovered"}
+          {outcome.updated > 0 ? " · " + outcome.updated + " updated" : ""}
+          {outcome.skipped > 0
+            ? " · " + outcome.skipped + " already listed"
+            : ""}
+        </p>
+      )}
+      {source.paused && (
+        <button onClick={() => scroll("advanced")}>
+          Open settings to resume this brand
+        </button>
+      )}
+      <div id="publish-action">
+        {plan && !previewPending && (!active || latest.mode === "sync") && (
+          <>
+            {!operation.count && mrpAction}
+            {operation.waiting > 0 && !picked.length && form.autoPublish && (
+              <label className="pub-check">
+                <input
+                  type="checkbox"
+                  checked={!!form.releaseWhenReady}
+                  disabled={busy}
+                  onChange={(e) =>
+                    update({ releaseWhenReady: e.target.checked })
+                  }
+                />
+                Publish waiting products automatically once all checks pass.
+                Manually hidden products stay private.
+              </label>
+            )}
+            {operation.waiting > 0 && !form.autoPublish && (
+              <button
+                className="pub-secondary"
+                disabled={locked}
+                onClick={() => scroll("terms")}
+              >
+                Set up automatic publishing
+              </button>
+            )}
+            {plan.liveChange && (
+              <div className="pub-review">
+                <p>
+                  These settings also affect your {plan.published} active
+                  listings. Check the updated prices below before approving.
+                </p>
+                {priceChanges.length > 0 && (
+                  <details>
+                    <summary>
+                      {priceChanges.length} live product prices will change
+                    </summary>
+                    <div className="mrp-choices">
+                      {priceChanges.map((row) => (
+                        <p key={row.key}>
+                          {row.name} · {money(row.current)} → {money(row.price)}
+                        </p>
+                      ))}
+                    </div>
+                  </details>
+                )}
+                <label className="pub-check">
+                  <input
+                    type="checkbox"
+                    disabled={locked}
+                    checked={approval === plan.token}
+                    onChange={(e) =>
+                      approve(e.target.checked ? plan.token : "")
+                    }
+                  />
+                  I approve the previewed pricing changes for active listings.
+                </label>
+              </div>
+            )}
+            {operation.count || (operation.waiting && operation.releasing) ? (
+              <>
+                <p>
+                  {operation.count
+                    ? operation.count + " ready now. "
+                    : "None ready yet. Save this policy and check again now. "}
+                  {form.smart99 ? "Smart ₹99 pricing" : "Saved pricing"} ·
+                  Future auto publishing {form.autoPublish ? "on" : "off"}.
+                  {form.mrps && " This saves your uploaded MRPs."}
+                  {operation.releasing &&
+                    " Eligible waiting products will publish after verification."}
+                </p>
+                <button
+                  className="pub-main"
+                  disabled={locked || !operation.submit}
+                  onClick={() => publish()}
+                >
+                  {operation.label}
+                </button>
+              </>
+            ) : operation.waiting === 0 && rows.length > 0 ? (
+              <p>All imported listings are active.</p>
+            ) : !rows.length ? (
+              <p>
+                No imported products yet. Check the connection and import
+                history below.
+              </p>
+            ) : !needsOnlyMrp ? (
+              <p>
+                No products ready yet. Resolve the checks below for the whole
+                brand.
+              </p>
+            ) : null}
+            {operation.count > 0 && mrpAction}
+          </>
+        )}
+        {!active && detail.counts.active > 0 && (
+          <div>
+            {seeStore}
+            <small role="status">
+              {verified?.job === revision
+                ? verified.offline
+                  ? "Could not verify public visibility. Check the store link."
+                  : verified.count +
+                    " of " +
+                    verified.total +
+                    " active imported products found in the public catalogue."
+                : "Checking the public catalogue…"}
+            </small>
+          </div>
+        )}
+      </div>
+      {plan && groups.size > 0 && !needsOnlyMrp && (
+        <div className="pub-issues">
+          <h3>
+            {plan.candidates ? "Remaining issues" : "What needs your attention"}
+          </h3>
+          <small>One product can need several checks.</small>
+          {[...groups.values()].map((g) => (
+            <div key={g.title}>
+              <strong>
+                {g.keys.size} · {g.title}
+              </strong>
+              {g.id === "supplier" ? (
+                <Link to="/admin/suppliers">{g.cta}</Link>
+              ) : (
+                <button
+                  disabled={busy || (g.id === "fix" && locked)}
+                  onClick={() => openGroup(g)}
+                >
+                  {g.cta}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      <SupplierRequest
+        key={source.id}
+        source={source}
+        plan={plan}
+        request={request}
+        token={token}
+        locked={locked}
+        mrps={form.mrps}
+        onPreview={(mrps) => update({ mrps })}
+      />
       {source.mrpAutomation && (
         <MrpAutomation
           key={source.mrpAutomation.confirmedAt || "auto"}
@@ -432,62 +689,39 @@ export default function ImportRepair({
           go={scroll}
         />
       )}
-      {!active && latest?.mode === "prepare" && latest.scanError && (
-        <p role="alert">{latest.scanError}</p>
-      )}
-      {plan && (
-        <>
-          <p className="pub-caption">
-            Current settings ·{" "}
-            {source.priceMode === "smart99"
-              ? "Smart ₹99"
-              : source.priceMode === "percentage"
-                ? source.markup + "% markup"
-                : source.priceMode}{" "}
-            · Auto publish {source.autoPublish ? "on" : "off"} · Stock sync{" "}
-            {source.syncStock ? "on" : "off"} · Price sync{" "}
-            {source.syncPrice ? "on" : "off"}
+      {canActivate && (
+        <details>
+          <summary>Use this MRP source on active listings</summary>
+          <p>
+            Save the verified source and pricing for existing and future
+            listings. This does not publish waiting products.
           </p>
-          {source.priceMode !== "smart99" &&
-            (form.smart99 ? (
-              <p className="pub-caption">
-                <strong>Preview uses Smart ₹99.</strong> Your saved pricing
-                stays unchanged until you confirm below.
-              </p>
-            ) : (
-              <button
-                disabled={locked}
-                onClick={() => update({ smart99: true })}
-              >
-                Preview Smart ₹99 for this brand
-              </button>
-            ))}
-          {groups.size > 0 && (
-            <div className="pub-issues">
-              <h3>
-                {plan.candidates
-                  ? "Remaining issues"
-                  : "What needs your attention"}
-              </h3>
-              <small>One product can need several checks.</small>
-              {[...groups.values()].map((g) => (
-                <div key={g.title}>
-                  <strong>
-                    {g.keys.size} · {g.title}
-                  </strong>
-                  {g.id === "supplier" ? (
-                    <Link to="/admin/suppliers">{g.cta}</Link>
-                  ) : (
-                    <button disabled={busy} onClick={() => openGroup(g)}>
-                      {g.cta}
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </>
+          <button
+            disabled={locked || (plan.liveChange && approval !== plan.token)}
+            onClick={() => publish(true)}
+          >
+            Update active listings only
+          </button>
+        </details>
       )}
+      {plan?.catalogueAlerts?.length > 0 && (
+        <details className="pub-warnings">
+          <summary>
+            Review possible catalogue mismatches ({plan.catalogueAlerts.length})
+          </summary>
+          <p>
+            Check these listings before making changes. No products were merged
+            or removed.
+          </p>
+          {plan.catalogueAlerts.map((item, i) => (
+            <p key={item.id + "-" + i}>
+              <Link to={"/product/" + item.id}>{item.name}</Link> ·{" "}
+              {item.reason}
+            </p>
+          ))}
+        </details>
+      )}
+
       <details id="terms" ref={terms}>
         <summary>Supplier settings · {plan?.supplier || source.name}</summary>
         <p>
@@ -500,7 +734,14 @@ export default function ImportRepair({
           ...(source.platform === "shopify"
             ? [["statusSales", "Allow verified single-unit purchases"]]
             : []),
-          ["smart99", "Use Smart ₹99 and verified offers"],
+          ...(source.priceMode !== "smart99" || source.pricingBasis !== "retail"
+            ? [
+                [
+                  "smart99",
+                  "Switch to Smart ₹99 on the brand retail price and verified offers",
+                ],
+              ]
+            : []),
           ["autoPublish", "Automatically publish future eligible products"],
           ["syncStock", "Update stock automatically"],
           ["syncPrice", "Update prices automatically"],
@@ -528,6 +769,42 @@ export default function ImportRepair({
             )}
           </div>
         ))}
+        {form.smart99 && (
+          <>
+            <label className="pub-check">
+              <input
+                type="checkbox"
+                checked={profitEnabled}
+                disabled={busy}
+                onChange={(e) => {
+                  allowProfit(e.target.checked);
+                  if (!e.target.checked) update({ ceilingProfit: "" });
+                }}
+              />
+              If Smart ₹99 exceeds verified MRP, allow selling at MRP when the
+              profit requirement is met
+            </label>
+            {profitEnabled && (
+              <>
+                <label>
+                  Minimum net profit per unit (₹)
+                  <input
+                    disabled={busy}
+                    type="number"
+                    min="0"
+                    step=".01"
+                    value={form.ceilingProfit}
+                    onChange={(e) => update({ ceilingProfit: e.target.value })}
+                  />
+                </label>
+                <small>
+                  Requires verified costs for the supplier, shipping, gateway
+                  and tax. A blank amount keeps this option off.
+                </small>
+              </>
+            )}
+          </>
+        )}
         <button
           onClick={() => {
             terms.current.open = false;
@@ -588,60 +865,14 @@ export default function ImportRepair({
           <button onClick={() => update({ mrps: "" })}>Clear upload</button>
         )}
       </details>
-      <div id="publish-action">
-        <button disabled={locked} className="pub-fix" onClick={fix}>
+      <div className="pub-diagnose">
+        <button disabled={locked} className="pub-secondary" onClick={fix}>
           Automatically Fix All Issues
         </button>
-        {activateOnly ? (
-          <>
-            <p>
-              Save the verified source and{" "}
-              {form.smart99 ? "Smart ₹99" : "current pricing"} for existing and
-              future products. This runs a fresh price check.
-            </p>
-            <button className="pub-main" disabled={locked} onClick={publish}>
-              Confirm and update active listings
-            </button>
-          </>
-        ) : plan && plan.candidates > 0 ? (
-          <>
-            {!form.autoPublish && (
-              <button
-                className="pub-fix"
-                disabled={locked}
-                onClick={() => update({ autoPublish: true })}
-              >
-                Enable automatic publishing for future imports
-              </button>
-            )}
-            <p>
-              Publish {picked.length || plan.candidates} products and save
-              settings.{" "}
-              {form.smart99
-                ? "Smart ₹99 will apply to new and existing imports."
-                : "Keep the current pricing method."}{" "}
-              Future auto publishing {form.autoPublish ? "on" : "off"}. Manual
-              overrides stay protected.
-            </p>
-            <button className="pub-main" disabled={locked} onClick={publish}>
-              {picked.length
-                ? "Publish selected (" + picked.length + ")"
-                : "Publish All Eligible Products (" + plan.candidates + ")"}
-            </button>
-          </>
-        ) : (
-          plan &&
-          !active && (
-            <p>
-              {plan.published === rows.length && rows.length
-                ? "All imported listings are active."
-                : "No products ready to publish. Complete the checks above."}
-            </p>
-          )
-        )}
-        <Link to={brandFilterPath(brand)}>
-          View all {brand} products on store →
-        </Link>
+        <small>
+          Refresh missing details from the brand for review. Live prices and
+          publication stay unchanged.
+        </small>
       </div>
       {plan && (
         <section id="product-review">
@@ -681,7 +912,7 @@ export default function ImportRepair({
             <label className="pub-check">
               <input
                 type="checkbox"
-                checked={filtered.every((k) => picked.includes(k))}
+                checked={filtered.every((k) => selectedKeys.has(k))}
                 onChange={(e) => pick(e.target.checked ? filtered : [])}
               />
               Select all {filtered.length} eligible results
@@ -712,7 +943,7 @@ export default function ImportRepair({
                       <input
                         type="checkbox"
                         aria-label={"Select " + r.name}
-                        checked={picked.includes(r.key)}
+                        checked={selectedKeys.has(r.key)}
                         onChange={(e) =>
                           pick(
                             e.target.checked
