@@ -166,3 +166,10 @@ test("an exhausted connection opens the brand feed, active discovery waits", () 
   assert.equal(primaryAction({...args,active:"Checking"})[0], "busy");
   assert.match(listingProgress({mode:"sync",discoveryMethod:"sitemap",status:"queued"},{}).stage,/sitemap/);
 });
+
+test("sitemap progress counts skipped addresses separately from saved listings", () => {
+  const progress=listingProgress({discovered:3,discoverySkipped:2,expected:10,discoveryMethod:"sitemap",mode:"sync"},{awaitingPublication:true});
+  assert.equal(progress.checked,5);
+  assert.equal(progress.percent,50);
+  assert.equal(progress.label,"Importing Products…");
+});

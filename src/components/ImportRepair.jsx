@@ -159,12 +159,13 @@ export default function ImportRepair({
   const latest = detail.jobs[0],
     active = latest?.active,
     locked = busy || active || source.paused;
+  const scanning = active && latest.discoveryMethod === "sitemap";
   const outcome = detail.jobs.find(
     (j) => j.mode === "publish" || j.published > 0 || j.mode === "import",
   );
   const revision = latest?._id + "-" + latest?.status;
   useEffect(() => {
-    if (active && latest.mode !== "sync") {
+    if (active && (latest.mode !== "sync" || scanning)) {
       preview(null);
       return;
     }
@@ -231,6 +232,7 @@ export default function ImportRepair({
     };
   }, [
     active,
+    scanning,
     revision,
     reload,
     form,
@@ -469,14 +471,14 @@ export default function ImportRepair({
     <section className="publication">
       <div className="pub-heading">
         <h2>{source.name}</h2>
-        <span data-warning={!!(source.paused || source.stale)}>
+        <span data-warning={!!(source.paused || (source.stale && !scanning))}>
           {source.paused
             ? "Paused"
-            : active && !found
+            : scanning || (active && !found)
               ? "Discovering products"
-            : source.stale
-              ? "Check connection"
-              : "Connected"}
+              : source.stale
+                ? "Check connection"
+                : "Connected"}
         </span>
       </div>
       <div className="pub-totals">
@@ -491,6 +493,13 @@ export default function ImportRepair({
           </div>
         ))}
       </div>
+      {!active && source.awaitingPublication && plan?.mrp && found > 0 && (
+        <div className="pub-totals">
+          <div><b>{plan.mrp.priced}</b>Priced</div>
+          <div><b>{plan.candidates}</b>Ready to publish</div>
+          <div><b>{operation.previews}</b>Preview only</div>
+        </div>
+      )}
       {!active && visibility && !visibility.offline && (
         <div className="pub-totals">
           <div><b>{visibility.available}</b>Shoppable</div>
@@ -523,9 +532,6 @@ export default function ImportRepair({
           <div className="pub-job" role="status">
             <div>
               <strong>{job.stage}</strong>
-            {latest.discoveryMethod === "sitemap" && job.checked > 0 && (
-              <small>Reading the official product sitemap. You can close this page.</small>
-            )}
               <span>
                 {job.checked}
                 {job.expected && " of " + job.expected} checked
@@ -553,6 +559,9 @@ export default function ImportRepair({
               )}{" "}
               · {latest.failed ?? 0} failed
             </span>
+            {scanning && latest.discoverySkipped > 0 && (
+              <small>{latest.discoverySkipped} sitemap entries could not be verified.</small>
+            )}
             {latest.scanError && <small>{latest.scanError}</small>}
             {!source.paused && (
               <small>

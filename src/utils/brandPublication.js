@@ -158,7 +158,8 @@ export function primaryAction({
 // "discovered" counts distinct records examined by this job. A previous scan's
 // catalogue size is never an expected total for a later supplier response.
 export function listingProgress(job, source) {
-  const checked = job.discovered ?? 0;
+  const sitemap = job.discoveryMethod === "sitemap";
+  const checked = (job.discovered ?? 0) + (sitemap ? job.discoverySkipped || 0 : 0);
   const expected =
     Number.isSafeInteger(job.expected) &&
     job.expected > 0 &&
@@ -172,8 +173,8 @@ export function listingProgress(job, source) {
       ? "Paused"
       : job.attempts && job.scanError
         ? "Waiting to retry"
-        : job.discoveryMethod === "sitemap" && !checked
-          ? "Finding products in the official sitemap…"
+        : sitemap
+          ? checked ? "Checking product pages" : "Finding products in the official sitemap…"
         : job.status === "queued" && !checked
           ? "Queued"
           : job.existingOnly
@@ -188,7 +189,7 @@ export function listingProgress(job, source) {
                     ? "Processing the catalogue"
                     : "Checking the brand website";
   return {
-    label: job.mode === "import" && source.awaitingPublication ? "Importing Products…" : listing
+    label: (job.mode === "import" || sitemap) && source.awaitingPublication ? "Importing Products…" : listing
       ? "Publishing Products…"
       : verify && source.mrpDraftStatus === "pending"
         ? "Verifying MRPs"
