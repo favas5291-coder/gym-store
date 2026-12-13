@@ -14,7 +14,7 @@ export default function ComparePage() {
       </EmptyState>
     );
   const fields = [
-    ["Price", (p) => money(getDiscountedPrice(p))],
+    ["Price", (p) => p.catalogueOnly ? "Coming Soon" : money(getDiscountedPrice(p))],
     ["Brand", (p) => p.brand],
     ["Category", (p) => p.category],
     ["Material", (p) => p.material],

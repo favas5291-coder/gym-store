@@ -68,7 +68,7 @@ test("requests never control publication, and one approval covers waiting items"
   for (const reply of ["none", "waiting", "received"]) {
     const operation = publicationAction(p, form, [], "", true);
     assert.equal(operation.submit, true);
-    assert.deepEqual(next(p, { missing: 89, operation, reply }).slice(0,2), ["publish", "Publish All Products"]);
+    assert.deepEqual(next(p, { missing: 89, operation, reply }).slice(0,2), ["publish", "Publish All Products to Store"]);
     assert.equal(next(p, { missing: 89, operation, reply, enrolled:true })[0], "mrp-setup");
   }
   assert.equal(
@@ -88,10 +88,10 @@ test("eligible rows publish first while isolated retries and supplier holds stay
   };
   assert.deepEqual(next(p, { missing: 1 }).slice(0, 2), [
     "publish",
-    "Publish All Products",
+    "Publish All Products to Store",
   ]);
   const retry = { ...preview, catalogue: { retryable: 3 } };
-  assert.equal(next(retry)[1], "Publish All Products");
+  assert.equal(next(retry)[1], "Publish All Products to Store");
   assert.equal(publicationAction(retry, form).submit, true);
   assert.equal(
     publicationAction({ ...retry, liveChange: true }, form).submit,
@@ -146,4 +146,16 @@ test("distinguish queued, paused, recovering, saved product and private checks",
     listingProgress({ mode: "prepare" }, { mrpDraftStatus: "pending" }).label,
     "Verifying MRPs",
   );
+});
+
+test("approved display-only candidates can be published even after prior auto-release was enabled", () => {
+  const pending = { ...blocked, previewCandidate: true };
+  const plan = { ...preview, ready: true, published: 1, rows: [published, ...Array(89).fill(pending)] };
+  const action = publicationAction(plan, { ...form, releaseWhenReady: true });
+  assert.equal(action.previews, 89);
+  assert.equal(action.submit, true);
+  assert.equal(next(plan, { operation: action, enrolled: true, missing: 89 })[0], "publish");
+  plan.rows = [published, ...Array(89).fill({ ...pending, catalogueOnly: true })];
+  assert.equal(next(plan, { verified: { count: 90, total: 90, previews: 89 } })[0], "store");
+  assert.equal(publicationAction(plan, form).previews, 0);
 });

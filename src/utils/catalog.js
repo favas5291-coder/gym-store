@@ -367,6 +367,7 @@ export function filterProducts(
 
   const result = catalogProducts(catalogue).filter(
     (product) => {
+      if (product.catalogueOnly && (params.get("minPrice") || params.get("maxPrice") || availability)) return false;
       const price = getDiscountedPrice(product);
 
       if (

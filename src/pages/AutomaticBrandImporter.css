@@ -264,3 +264,10 @@
 }
 .internal-workspace:has(.pi-importer) .shopping-help-bar > a { color: white }
 .internal-workspace:has(.pi-importer) .shopping-help-bar .get-app-trigger { color: white; min-height: 28px }
+#publish-action button.pub-prices {
+  color: #134d40;
+  background: transparent;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

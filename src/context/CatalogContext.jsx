@@ -89,7 +89,7 @@ function normalizeProduct(product) {
       /^cult\b/i.test(product.name || "") && /^coitonic$/i.test(product.brand || ""),
     gender: product.gender || "Unisex",
 
-    price: numeric(product.price),
+    price: product.catalogueOnly ? null : numeric(product.price),
     discount: numeric(product.discount),
     stock: numeric(product.stock),
 
