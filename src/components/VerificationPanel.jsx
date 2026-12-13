@@ -1,15 +1,17 @@
-import { useDeadline } from "./BrandPrice.jsx";
+import BrandPrice, { useDeadline } from "./BrandPrice.jsx";
 import { previewStatus } from "../utils/previewStatus.js";
 
 export default function VerificationPanel({ product, color, onColorChange }) {
   useDeadline(product.previewStatus?.expires);
-  const { label } = previewStatus(product, color);
+  useDeadline(product.previewStatus?.retailUntil);
+  const { stock, from } = previewStatus(product, color);
   const colors = product.colors || [];
   const sizes = product.sizes || [];
   return (
     <section className="gd-verification" aria-label="Product availability">
       <div role="status">
-        <h2>{label}</h2>
+        <h2><BrandPrice product={product} color={color} detail /></h2>
+        {stock && <p>{stock}</p>}
       </div>
       {!!colors.length && (
         <label>{product.optionLabels?.color || "Colour"}
@@ -22,7 +24,7 @@ export default function VerificationPanel({ product, color, onColorChange }) {
       {!!sizes.length && (
         <div>
           <strong>{product.optionLabels?.size || "Size"}</strong>
-          <ul>{sizes.map(size => <li key={size}><b>{size}</b></li>)}</ul>
+          <ul>{sizes.map(size => <li key={size}><b>{size}</b>{from && <span>{previewStatus(product,color,size).label}</span>}</li>)}</ul>
         </div>
       )}
     </section>
