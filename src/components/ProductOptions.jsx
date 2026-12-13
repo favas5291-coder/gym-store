@@ -670,10 +670,12 @@ function ProductOptionsContent({
           originalPrice > sellingPrice && (
             <>
               <del>
-                Original price {money(originalPrice)}
+                {product.variantPrices?.length ? "MRP" : "Original price"} {money(originalPrice)}
               </del>
-
               <span>{discount}% OFF</span>
+              {!!product.variantPrices?.length && (
+                <small>You save {money(originalPrice - sellingPrice)} against MRP.</small>
+              )}
             </>
           )}
 </BrandPrice>      </div>

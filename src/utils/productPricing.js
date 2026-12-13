@@ -16,7 +16,12 @@ export function getOriginalPrice(product,size,color) {
   return Math.max(0, Math.round(number(product?.price)));
 }
 export function getDiscountPercentage(product,size,color) {
-  const variant=marketplaceVariantPrice(product,size,color);if(variant)return variant.mrpUnitAmount?Math.max(0,100*(1-variant.customerUnitAmount/variant.mrpUnitAmount)):0;
+  const variant = marketplaceVariantPrice(product, size, color);
+  if (variant) {
+    const { mrpUnitAmount: mrp, customerUnitAmount: paid } = variant;
+    if (!Number.isSafeInteger(mrp) || mrp <= paid) return 0;
+    return Math.floor(((mrp - paid) * 100) / mrp);
+  }
   return Math.min(100, Math.max(0, number(product?.discount)));
 }
 // Product prices round to whole rupees, preserving your existing catalogue pricing.
