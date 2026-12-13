@@ -69,7 +69,7 @@ const gate = (issue) =>
   ];
 const eligible = (r) => !r.published && !r.issues.length;
 const state = (r) =>
-  r.catalogueOnly ? "Coming Soon" : r.published ? "Published" : r.issues.length ? "Attention" : "Ready";
+  r.catalogueOnly ? "Verification pending" : r.published ? "Published" : r.issues.length ? "Attention" : "Ready";
 const label = (r) =>
   r.stock === "out"
     ? "Out of stock"
@@ -492,7 +492,7 @@ export default function ImportRepair({
         <div className="pub-totals">
           <div><b>{visibility.available}</b>Shoppable</div>
           <div><b>{visibility.sold}</b>Sold out</div>
-          <div><b>{visibility.previews}</b>Coming Soon</div>
+          <div><b>{visibility.previews}</b>Verifying</div>
         </div>
       )}
       <div className="pub-switches">
@@ -573,7 +573,7 @@ export default function ImportRepair({
         {task === "publish" && !operation.selected && plan.ready && (
           <small>
             {!source.contentApproved && "Publish only if you have rights to display this content. "}
-            {operation.previews === 0 && "Permitted items awaiting verification may appear as Coming Soon. "}
+            {operation.previews === 0 && "Permitted items awaiting verification may appear as previews. "}
             {approveWaiting && "Eligible products will go live automatically. Hidden items stay private."}
           </small>
         )}

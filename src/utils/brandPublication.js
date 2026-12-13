@@ -71,11 +71,11 @@ export function primaryAction({
       "No products found yet. Check the brand website and connection.",
     ];
   if (!changed && !operation.selected && operation.previews) {
-    return ["publish", label, operation.previews + " can appear as Coming Soon.",
+    return ["publish", label, operation.previews + " can appear while checks continue.",
       "Prices and checkout stay off for previews until verified."];
   }
   if (!changed && !count && verified?.count === plan.rows.length && verified.previews && !verified.offline)
-    return ["store", "View Products on Store", verified.previews + " visible as Coming Soon. Ordering is off until verification passes."];
+    return ["store", "View Products on Store", verified.previews + " visible while checks continue. Ordering is off until verification passes."];
   if (count) {
     const rest = plan.rows.length - (plan.published || 0) - count;
     return [

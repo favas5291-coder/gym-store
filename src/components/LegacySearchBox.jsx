@@ -1,3 +1,4 @@
+import { previewStatus } from "../utils/previewStatus.js";
 // The native app and internal dashboard keep their existing search interface.
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -424,8 +425,8 @@ export default function LegacySearchBox({
                       <small>
                         {option.product.category}
                         {option.product.brand ? " · " + option.product.brand : ""}
-                        {" · ₹" + getDiscountedPrice(option.product).toLocaleString("en-IN")}
-                        {option.product.catalogueOnly ? " · Coming Soon" : getTotalStock(option.product) <= 0 ? " · Out of stock" : ""}
+                        {option.product.catalogueOnly ? " · " + previewStatus(option.product).label : " · ₹" + getDiscountedPrice(option.product).toLocaleString("en-IN")}
+                        {option.product.catalogueOnly ? "" : getTotalStock(option.product) <= 0 ? " · Out of stock" : ""}
                       </small>
                     )}
                   </span>

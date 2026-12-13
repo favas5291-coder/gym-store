@@ -1,3 +1,4 @@
+import { previewStatus } from "../utils/previewStatus.js";
 import { Link } from "react-router-dom";
 import { useShoppingTools } from "../context/ShoppingToolsContext.jsx";
 import { useCatalog } from "../context/CatalogContext.jsx";
@@ -46,10 +47,10 @@ export default function SavedPage() {
                 · Qty {item.quantity}
               </p>
               <strong>
-                {p?.catalogueOnly ? "Coming Soon" : p ? money(getDiscountedPrice(p)) : "No longer available"}
+                {p?.catalogueOnly ? previewStatus(p, item.selectedColor, item.selectedSize).label : p ? money(getDiscountedPrice(p)) : "No longer available"}
               </strong>
               <p>
-                {stock >= item.quantity
+                {p?.catalogueOnly ? previewStatus(p, item.selectedColor, item.selectedSize).stock : stock >= item.quantity
                   ? "Your selection is available"
                   : `Available quantity: ${stock}. Open the product to choose other options.`}
               </p>
@@ -57,7 +58,7 @@ export default function SavedPage() {
                 <button
                   className="button compact"
                   type="button"
-                  disabled={stock < item.quantity}
+                  disabled={p?.catalogueOnly || stock < item.quantity}
                   onClick={() => moveSavedToBag(item)}
                 >
                   Move to bag

@@ -1,4 +1,5 @@
-import BrandPrice from "./BrandPrice.jsx";
+import { previewStatus } from "../utils/previewStatus.js";
+import BrandPrice, { useDeadline } from "./BrandPrice.jsx";
 import {
   useCallback,
   useState,
@@ -137,6 +138,7 @@ export default function ProductCard({
       String(entry.id) === String(item.id),
   );
 
+  useDeadline(item.previewStatus?.expires);
   const available = !item.catalogueOnly && (offer ? offer.available : item.variantPrices?.length ? false : inStock(item));
   const price = priceDetails(offer ? { ...item, selectedColor: offer.color, selectedSize: offer.size } : item);
 
@@ -259,7 +261,7 @@ export default function ProductCard({
 
         {colourDescription && <p className="gm-product-colour">{colourDescription}</p>}
         <p className="gm-product-price">
-<BrandPrice product={item} size={offer?.size} color={offer?.color} price={price.selling}>          <strong>
+<BrandPrice product={item} size={offer?.size} color={item.catalogueOnly ? initialQuickColor : offer?.color} price={price.selling}>          <strong>
             {!offer && item.variantPrices?.length ? "Price unavailable" : money(price.selling)}
           </strong>
 
@@ -278,15 +280,15 @@ export default function ProductCard({
           className={
             "gm-product-availability " +
             (
-              available
+              item.catalogueOnly ? "pending" : available
                 ? "available"
                 : "unavailable"
             )
           }
         >
-          {available
-            ? "In stock"
-            : "Currently unavailable"}
+          {item.catalogueOnly
+            ? previewStatus(item, initialQuickColor).stock
+            : available ? "In stock" : "Out of stock"}
         </p>
 
         {Array.isArray(item.colors) && item.colors.length > 0 && <div className="card-colors" role="group" aria-label={`${item.name} colours`}>

@@ -1003,6 +1003,7 @@ test(
       "ProductCard",
       {
         ...common,
+        useDeadline: () => {},
         ...state,
 
         inStock: () => true,
