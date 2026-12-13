@@ -1,3 +1,4 @@
+import MrpAutomation from "./MrpAutomation";
 import { useState, useEffect, useRef } from "react";
 import { useCatalog } from "../context/CatalogContext";
 import { clearPublicProductReads } from "../services/productApi";
@@ -9,9 +10,16 @@ const gates = [
   [
     /MRP is missing|Supply verified MRP/i,
     "Verified MRP needed",
-    "Upload supplier price list",
-    "prices",
+    "Connect MRP source",
+    "mrp-setup",
   ],
+  [
+    /MRP authorization|MRP source|supplier MRP feed/i,
+    "Check MRP source access or approval",
+    "Review source",
+    "mrp-setup",
+  ],
+  [/exceeds.*MRP/i, "Selling price exceeds MRP", "Review prices", "review"],
   [/MRP/i, "Price exceeds or conflicts with MRP", "Review prices", "review"],
   [
     /supplier and enable|supplier account/i,
@@ -145,6 +153,7 @@ export default function ImportRepair({
         );
         if (abort.signal.aborted) return;
         preview(data);
+        notice((old) => (old.startsWith("Verifying supplier") ? "" : old));
         fail("");
         if (outcome?.published && !outcome.active && !verified) {
           const ids = new Set(
@@ -244,6 +253,23 @@ export default function ImportRepair({
           " prices matched. Check the proposed prices below.",
       );
     });
+  const verifyAll = (automation, done) =>
+    action(async () => {
+      await request(token, "/repair/verify", "POST", {
+        source: source.id,
+        revision: source.revision,
+        automation,
+      });
+      pick([]);
+      notice("Verifying supplier prices. You can leave this page.");
+      done?.();
+      await refresh();
+    });
+  const activateOnly =
+    source.mrpDraftStatus === "complete" &&
+    plan?.published > 0 &&
+    !plan.candidates &&
+    plan.rows.filter((r) => r.published).every((r) => !r.issues.length);
   const publish = () =>
     action(async () => {
       const selected = picked.length ? picked : undefined;
@@ -251,6 +277,7 @@ export default function ImportRepair({
         ...form,
         token: plan.token,
         selected,
+        activateOnly,
         confirm: true,
         publish: true,
       });
@@ -323,7 +350,9 @@ export default function ImportRepair({
             {latest.mode === "publish"
               ? "Publishing eligible listings"
               : latest.mode === "prepare"
-                ? "Refreshing product details"
+                ? source.mrpDraftStatus === "pending"
+                  ? "Verifying MRPs"
+                  : "Refreshing product details"
                 : "Checking the catalogue"}
           </b>
           <progress
@@ -334,7 +363,15 @@ export default function ImportRepair({
               latest.discovered,
             )}
           />
-          {latest.discovered} checked · {latest.published} newly published{" "}
+          {latest.discovered} checked ·{" "}
+          {latest.mode === "prepare" ? (
+            <>
+              {latest.mrpVerified ?? 0} verified · {latest.mrpMissing ?? 0}{" "}
+              missing MRP · {latest.failed ?? 0} failed
+            </>
+          ) : (
+            <>{latest.published} newly published</>
+          )}{" "}
           {latest.scanError}
         </div>
       ) : (
@@ -385,6 +422,19 @@ export default function ImportRepair({
         </p>
       )}
       {message && <p role="status">{message}</p>}
+      {source.mrpAutomation && (
+        <MrpAutomation
+          key={source.mrpAutomation.confirmedAt || "auto"}
+          source={source}
+          plan={plan}
+          locked={locked}
+          verify={verifyAll}
+          go={scroll}
+        />
+      )}
+      {!active && latest?.mode === "prepare" && latest.scanError && (
+        <p role="alert">{latest.scanError}</p>
+      )}
       {plan && (
         <>
           <p className="pub-caption">
@@ -398,6 +448,20 @@ export default function ImportRepair({
             {source.syncStock ? "on" : "off"} · Price sync{" "}
             {source.syncPrice ? "on" : "off"}
           </p>
+          {source.priceMode !== "smart99" &&
+            (form.smart99 ? (
+              <p className="pub-caption">
+                <strong>Preview uses Smart ₹99.</strong> Your saved pricing
+                stays unchanged until you confirm below.
+              </p>
+            ) : (
+              <button
+                disabled={locked}
+                onClick={() => update({ smart99: true })}
+              >
+                Preview Smart ₹99 for this brand
+              </button>
+            ))}
           {groups.size > 0 && (
             <div className="pub-issues">
               <h3>
@@ -483,9 +547,11 @@ export default function ImportRepair({
           price alone does not establish MRP.
         </p>
         <div className="pi-actions">
-          <button disabled={locked} onClick={fix}>
-            Automatically detect verified MRPs
-          </button>
+          {source.mrpAutomation && (
+            <button disabled={locked} onClick={() => scroll("mrp-setup")}>
+              Connect a recurring list
+            </button>
+          )}
           <button disabled={!plan || busy} onClick={() => action(download)}>
             Download template
           </button>
@@ -514,9 +580,9 @@ export default function ImportRepair({
           />
         </label>
         <small>
-          CSV or Excel (.xlsx), up to 5 MB. Include MRP and SKU or ID. Use the
-          first sheet and plain values. Each upload replaces your unsaved
-          prices.
+          CSV or Excel (.xlsx), up to 5 MB. Include MRP and a SKU, ID, barcode
+          or product URL. Use the first sheet and plain values. Each upload
+          replaces your unsaved prices.
         </small>
         {form.mrps && (
           <button onClick={() => update({ mrps: "" })}>Clear upload</button>
@@ -526,7 +592,18 @@ export default function ImportRepair({
         <button disabled={locked} className="pub-fix" onClick={fix}>
           Automatically Fix All Issues
         </button>
-        {plan && plan.candidates > 0 ? (
+        {activateOnly ? (
+          <>
+            <p>
+              Save the verified source and{" "}
+              {form.smart99 ? "Smart ₹99" : "current pricing"} for existing and
+              future products. This runs a fresh price check.
+            </p>
+            <button className="pub-main" disabled={locked} onClick={publish}>
+              Confirm and update active listings
+            </button>
+          </>
+        ) : plan && plan.candidates > 0 ? (
           <>
             {!form.autoPublish && (
               <button
@@ -662,6 +739,11 @@ export default function ImportRepair({
                     <b>{r.price ? money(r.price) : "Check price"}</b>{" "}
                     {v?.discount > 0 && v.discount + "% off"}
                   </p>
+                  {r.mrpVerified ? (
+                    <small>✓ MRP verified</small>
+                  ) : r.mrpExempt ? (
+                    <small>Documented exemption</small>
+                  ) : null}
                   {r.issues.map((i) => (
                     <small key={i}>{i} </small>
                   ))}
@@ -676,6 +758,13 @@ export default function ImportRepair({
                       <p key={i}>
                         {o.option} · {o.sku} ·{" "}
                         {o.price ? money(o.price) : "Review"} ·{" "}
+                        {o.mrp ? (
+                          <span>
+                            MRP {money(o.mrp)} · {o.mrpMethod} ·{" "}
+                          </span>
+                        ) : r.mrpExempt ? null : (
+                          "MRP missing · "
+                        )}
                         {o.availability === false
                           ? "Sold out"
                           : o.quantity != null

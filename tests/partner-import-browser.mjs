@@ -295,6 +295,25 @@ try {
   const { migrate, digest } = require(
     path.join(backend, "utils/partner/inventory"),
   );
+  const verification = "/admin/partner-imports/repair/verify";
+  assert.equal((await api(verification, {source:syncSource.id}, f.customer)).status,403);
+  const mrpPage = await ctx.newPage();
+  await mrpPage.goto(f.url + "/admin/automatic-brand-importer");
+  await mrpPage.getByRole("button", {name:"Automatically Verify All MRPs"}).click();
+  await mrpPage.getByText("Verifying MRPs", {exact:true}).waitFor();
+  await mrpPage.close();
+  const check = await M.Job.findOne({mode:"prepare",active:true});
+  const finished = await tickToEnd(check._id);
+  assert.equal(finished.mrpVerified,30);
+  assert.equal(finished.published,0);
+  assert.equal((await M.Connection.findById(syncSource._id)).mrpPolicy,undefined);
+  const back = await ctx.newPage();
+  await back.goto(f.url + "/admin/automatic-brand-importer");
+  await back.getByText(/Check complete. Confirm/).waitFor();
+  await back.locator(".mrp-stats b").first().waitFor();
+  assert.equal(await back.locator(".mrp-stats b").first().textContent(),"30");
+  await back.close();
+  console.log("PASS private admin-only MRP verification after closing and reopening importer.");
   assert.equal(syncSource.interval, 1440);
   assert.equal(syncSource.nextRun.toISOString().slice(11), "21:30:00.000Z");
   assert.equal((await api(inv, null, f.customer)).status, 403);
@@ -385,7 +404,9 @@ try {
   await reopened.goto(f.url + "/admin/automatic-brand-importer");
   await reopened.locator(".pub-grid h4").first().waitFor();
   assert.equal(await reopened.locator(".pub-totals b").first().innerText(), "30");
-  await reopened.getByText("Import history", { exact: true }).click();
+  const history = reopened.getByText("Import history", { exact: true });
+  await history.evaluate((node) => node.scrollIntoView({block:"center", behavior:"instant"}));
+  await history.tap();
   await reopened.getByText(/29 newly published/).waitFor();
   assert.ok(
     await reopened.evaluate(

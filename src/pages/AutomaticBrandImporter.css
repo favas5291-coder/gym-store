@@ -176,3 +176,15 @@
 .pub-issues{padding:12px}
 .pi-page .pub-check span{padding:4px 6px}
 }
+.mrp-panel{border:1px solid #c8dcd1;background:#eff5ee;border-radius:14px;padding:16px;margin:14px 0}
+.mrp-panel h3{margin:0;font-size:18px}
+.mrp-panel p{font-size:14px;margin:10px 0}
+.mrp-panel .pub-heading span{background:white;color:#155244}
+.mrp-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:14px 0;gap:6px;color:#415f54;font-size:13px}
+.mrp-stats b{display:block;color:#114839;font-size:22px}
+.mrp-panel .mrp-scan{width:100%;font-weight:650;margin:14px 0 7px}
+.pi-page .mrp-panel details{border-top:1px solid #c8dcd1;padding-top:12px;margin:14px 0 0}
+.pi-page .mrp-panel select{white-space:nowrap;text-overflow:ellipsis}
+.mrp-panel .mrp-upload{background:transparent;color:#124c40;text-decoration:underline}
+.mrp-choices{max-height:230px;overflow:auto;background:white;padding:0 10px}
+@media(max-width:580px){.mrp-panel{padding:12px}.mrp-panel button{width:100%}.mrp-panel input,.mrp-panel select{font-size:16px}}
