@@ -1,3 +1,4 @@
+import { previewStatus } from "../utils/previewStatus.js";
 import { Link } from "react-router-dom";
 import { useShoppingTools } from "../context/ShoppingToolsContext.jsx";
 import { getTotalStock } from "../utils/cartUtils.js";
@@ -14,7 +15,7 @@ export default function ComparePage() {
       </EmptyState>
     );
   const fields = [
-    ["Price", (p) => p.catalogueOnly ? "Coming Soon" : money(getDiscountedPrice(p))],
+    ["Price", (p) => p.catalogueOnly ? previewStatus(p).label : money(getDiscountedPrice(p))],
     ["Brand", (p) => p.brand],
     ["Category", (p) => p.category],
     ["Material", (p) => p.material],
@@ -23,7 +24,7 @@ export default function ComparePage() {
     ["Colours", (p) => p.colors?.join(", ")],
     [
       "Availability",
-      (p) => (getTotalStock(p) > 0 ? "In stock" : "Out of stock"),
+      (p) => p.catalogueOnly ? previewStatus(p).stock : (getTotalStock(p) > 0 ? "In stock" : "Out of stock"),
     ],
     [
       "Rating",

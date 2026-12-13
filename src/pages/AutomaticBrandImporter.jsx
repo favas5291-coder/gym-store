@@ -22,7 +22,7 @@ const initial = {
   fixedAmount: 99,
   pricingBasis: "retail",
   rounding: "paise",
-  interval: 1440,
+  interval: 5,
   autoPublish: true,
   mrpRequired: true,
   syncStock: true,
@@ -1073,6 +1073,8 @@ export default function AutomaticBrandImporter() {
               </button>
             )}
             <nav aria-label="Brand tools">
+              <Link to="/admin/automation">Automation</Link> ·{" "}
+              <Link to="/admin/manual-fulfilment">Manual fulfilment</Link> ·{" "}
               <Link to="/admin/brands/inventory">Inventory Sync</Link> ·{" "}
               <Link to="/admin/brands/pricing">Pricing Automation</Link>
             </nav>

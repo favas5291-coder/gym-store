@@ -1,3 +1,4 @@
+import { previewStatus } from "../utils/previewStatus.js";
 import { useEffect, useState } from "react";
 import { brandOffer, inr } from "../utils/brandOffer";
 import "./BrandPrice.css";
@@ -37,8 +38,8 @@ export default function BrandPrice({
   children,
 }) {
   const offer = brandOffer(product, size, color, price);
-  useDeadline(offer?.until);
-  if (product?.catalogueOnly) return <strong>Coming Soon</strong>;
+  useDeadline(product?.catalogueOnly ? product.previewStatus?.expires : offer?.until);
+  if (product?.catalogueOnly) return <strong className="gd-verifying">{previewStatus(product, color, size).label}</strong>;
   if (!offer) return children;
   return (
     <span className="gd-reference">

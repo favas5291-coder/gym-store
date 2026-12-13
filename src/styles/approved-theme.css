@@ -639,3 +639,14 @@
 
 @media (max-width: 359px) {
 }
+
+/* Keep the supplier tools separate from the customer shopping header. */
+.internal-workspace .shopping-help-bar {
+  background: #10453b; color: #fff; padding: 7px 4%;
+  display: flex; align-items: center; justify-content: flex-end; gap: 18px; font-size: 13px;
+}
+.internal-workspace .shopping-help-bar a { color: inherit; }
+.internal-workspace:has(.op-page, .mf-page) .admin-shortcuts summary {
+  cursor: pointer; padding: 12px 4%; background: #eff5ef; color: #103f38; font-weight: 650;
+}
+.internal-workspace .gd-nav .athletic-search-toggle { display: none; }

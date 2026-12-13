@@ -1,3 +1,4 @@
+import VerificationPanel from "../components/VerificationPanel.jsx";
 import ShoppingReminder from "../components/ShoppingReminder.jsx";
 import useTouchTap from "../hooks/useTouchTap.js";
 import "../styles/product-gallery-mobile.css";
@@ -617,19 +618,7 @@ function ProductDetail({
           )}
 
           {product.catalogueOnly ? (
-            <section className="delivery-box" aria-label="Product preview">
-              <h2>Coming Soon</h2>
-              <p>Ordering will open when pricing and availability are confirmed.</p>
-              {!!product.colors?.length && (
-                <label>{product.optionLabels?.color || "Colour"}{" "}
-                  <select value={selectedColor || ""} onChange={event => chooseGalleryColor(event.target.value)}>
-                    {!selectedColor && <option value="">Choose a colour</option>}
-                    {product.colors.map(color => <option key={color}>{color}</option>)}
-                  </select>
-                </label>
-              )}
-              {!!product.sizes?.length && <p>{product.optionLabels?.size || "Size"} · {product.sizes.join(" / ")}</p>}
-            </section>
+            <VerificationPanel product={product} color={selectedColor} onColorChange={chooseGalleryColor} />
           ) : <>
           <ShoppingReminder view={{id:String(product._id||product.id),size:displayedParams.get("size")||(product.sizes?.length===1?product.sizes[0]:""),colour:selectedColor||""}}/>
           <ProductOptions

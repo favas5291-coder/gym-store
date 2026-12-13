@@ -1,0 +1,38 @@
+.op-page {
+  max-width: 1020px;
+  margin: 0 auto;
+  padding: clamp(20px, 4vw, 44px) 16px 110px;
+  color: #103f38;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.op-page * { box-sizing: border-box; min-width: 0; }
+.op-page :is(h1,h2,p,dl,dd) { margin: 0; }
+.op-page h1 { font-size: clamp(27px, 4vw, 36px); line-height: 1.15; letter-spacing: -.035em; }
+.op-page h2 { font-size: 18px; line-height: 1.35; }
+.op-page>p { margin: 6px 0 20px; font-size: 14px; color: #4c625e; }
+.op-page [role="alert"] { color: #943819; }
+.op-orders, .op-manager header, .op-manager dl div { display:flex; justify-content:space-between; gap: 8px; align-items: center; }
+.op-orders, .op-manager header { flex-wrap: wrap; }
+.op-orders, .op-manager { padding: clamp(15px, 2.2vw, 24px); border-radius: 16px; }
+.op-orders { background: #0c443b; color: white; gap: 16px; }
+.op-page .op-orders h2 { color: #fff; }
+.op-orders p { color: #e2f2e6; font-size: 14px; margin-top: 5px; }
+.op-orders a { padding: 13px 18px; border-radius: 9px; color: #103f38; background: #faf9f4; font-weight: 700; text-align: center; }
+.op-team { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap:16px; margin: 18px 0; }
+.op-manager { background: white; border: 1px solid #d6e1dc; display: flex; flex-direction: column; }
+.op-manager span { border-radius: 22px; padding: 4px 10px; color: #854715; background: #fff1dd; font-size: 13px; font-weight: 650; }
+.op-manager span[data-active=true] { background: #e2f2e6; color: #11593a; }
+.op-manager dl { flex:1; margin: 16px 0; }
+.op-manager dl div { padding: 7px 0; border-top: 1px solid #ebefec; }
+.op-manager dd { font-weight: 700; font-variant-numeric: tabular-nums; }
+.op-manager dt, .op-manager footer { color: #455b56; }
+.op-manager footer { font-size: 13px; }
+.op-help { background: #f5f3e8; padding: 16px; border-radius: 12px; }
+.op-page :is(.op-help, nav) a { color: #10453b; font-weight: 650; text-decoration: underline; }
+.op-page summary { padding: 14px 0; font-weight: 700; cursor: pointer; }
+.op-page nav { display: flex; gap: 15px; flex-wrap: wrap; }
+@media (max-width: 740px) {
+  .op-team { grid-template-columns: 1fr; }
+  .op-orders a { width: 100%; }
+}

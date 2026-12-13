@@ -832,6 +832,11 @@ function Checkout({ auth, mode }) {
         })
         .catch((failure) => {
           if (!cancelled) {
+            if (failure.code === "MANUAL_PREPAID_REQUIRED" && paymentMethod === "cod-partial") {
+              // Rebuild the quote and show the full amount. Never initiate payment.
+              setPaymentMethod("razorpay");
+              return;
+            }
             setQuoteError(
               failure.message ||
                 "Checkout prices could not be checked.",
@@ -2030,6 +2035,7 @@ function Checkout({ auth, mode }) {
           failure.status === 403 ||
           [
             "PAYMENT_NOT_CONFIGURED",
+            "MANUAL_PREPAID_REQUIRED",
             "PRODUCT_UNAVAILABLE",
             "STOCK_UNAVAILABLE",
             "PRODUCT_PRICE_INVALID",
@@ -2042,6 +2048,7 @@ function Checkout({ auth, mode }) {
         );
 
       if (safeRejection) {
+        if (failure.code === "MANUAL_PREPAID_REQUIRED") setPaymentMethod("razorpay");
         remember(null);
       } else if (
         pendingRef.current
@@ -2531,6 +2538,7 @@ function Checkout({ auth, mode }) {
         );
       } catch (failure) {
         if (mounted.current) {
+          if (failure.code === "MANUAL_PREPAID_REQUIRED") setPaymentMethod("razorpay");
           setError(
             failure.message ||
               "Checkout could not be checked. No payment was started.",
@@ -3369,6 +3377,7 @@ function Checkout({ auth, mode }) {
               <input
                 type="radio"
                 name="payment"
+                disabled={kitQuote?.prepaidOnly === true}
                 checked={
                   paymentMethod ===
                   "cod-partial"
@@ -3382,13 +3391,19 @@ function Checkout({ auth, mode }) {
 
               <span>
                 <strong>
-                  COD with 10% advance
+                  {kitQuote?.prepaidOnly ? "Cash on delivery unavailable" : "COD with 10% advance"}
                 </strong>
 
                 <br />
 
-                Pay 10% of products after coupons now.
-                Pay the balance, including delivery, on arrival.
+                {kitQuote?.prepaidOnly ? (
+                  <span role="status">
+                    A supplier may ship items directly to you. Pay GymDrobe online in full.
+                    Nothing is due on delivery. Contact GymDrobe for help with your order.
+                  </span>
+                ) : (
+                  <>Pay 10% of products after coupons now. Pay the balance, including delivery, on arrival.</>
+                )}
               </span>
             </label>
 

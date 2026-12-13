@@ -234,7 +234,15 @@ try {
   await page.reload();
   await page.getByRole("combobox", { name: "Connected brand" }).waitFor();
   await page.close();
-  await tick(sourceReader);
+  // An empty pricing queue must not schedule or fetch a brand. A durable
+  // handoff must be consumed exactly once, including after admin logout.
+  assert.equal(await tick(sourceReader, "pricing"), false);
+  assert.equal(await tick(sourceReader, "inventory"), true);
+  const staged = await M.Job.findOne();
+  assert.equal(staged.discovered, 0);
+  assert.equal(staged.staged.rows.length, 10);
+  assert.equal(await tick(sourceReader, "inventory"), false);
+  assert.equal(await tick(sourceReader, "pricing"), true);
   const job = await M.Job.findOne();
   assert.equal(job.page, 1);
   assert.equal(job.published, 0);
@@ -272,7 +280,8 @@ try {
       const saved = await M.Job.findById(id);
       if (!saved.active) return saved;
       await M.Job.updateOne({ _id: id }, { $set: { due: new Date(0) } });
-      await tick(sourceReader);
+      await tick(sourceReader, "inventory");
+      await tick(sourceReader, "pricing");
     }
     throw Error("Job did not finish");
   };
@@ -344,8 +353,18 @@ try {
   assert.equal(await back.locator(".mrp-stats b").first().textContent(),"30");
   await back.close();
   console.log("PASS private admin-only MRP verification after closing and reopening importer.");
-  assert.equal(syncSource.interval, 1440);
-  assert.equal(syncSource.nextRun.toISOString().slice(11), "21:30:00.000Z");
+  const team = "/admin/partner-imports/automation";
+  assert.equal((await api(team, null, f.customer)).status, 403);
+  const dashboard = await ctx.newPage();
+  await dashboard.goto(f.url + "/admin/automation");
+  await dashboard.getByText("Inventory manager", {exact:true}).waitFor();
+  await dashboard.getByText("Pricing & listing manager", {exact:true}).waitFor();
+  assert.equal(await dashboard.locator(".op-manager").first().locator("dd").nth(1).innerText(), "30");
+  // These deterministic ticks run without a production scheduler heartbeat.
+  assert.equal(await dashboard.getByText("Active", {exact:true}).count(), 0);
+  await dashboard.close();
+  assert.equal(syncSource.interval, 5);
+  assert.ok(+syncSource.nextRun - +syncSource.lastSuccess <= 300000);
   assert.equal((await api(inv, null, f.customer)).status, 403);
   await M.Connection.updateOne(
     { _id: syncSource._id },
@@ -422,7 +441,7 @@ try {
   assert.equal(reports, 1);
   assert.equal((await M.Digest.findOne()).status, "sent");
   console.log(
-    "PASS daily IST default, missed schedule recovery, sold-out filters, status totals, repeat suppression, restock and single daily digest.",
+    "PASS five-minute default, missed schedule recovery, sold-out filters, status totals, repeat suppression, restock and single daily digest.",
   );
   largeCatalogue = false;
   console.log(
