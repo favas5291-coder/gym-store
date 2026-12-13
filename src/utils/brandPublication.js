@@ -1,12 +1,12 @@
 // Only an unexpired server preview can authorize changes. Never use a job's
 // incremental counters to decide how many listings are still waiting.
-export function publicationAction(plan, form, selected = [], approval = "") {
+export function publicationAction(plan, form, selected = [], approval = "", approveWaiting = false) {
   const count = selected.length || plan?.candidates || 0;
   const waiting =
-    plan?.rows.filter((row) => !row.published && row.issues.length).length || 0;
+    plan?.rows.filter((row) => !row.published && !row.protected && !row.excluded && row.issues.length).length || 0;
   const releasing = !!(
     form.autoPublish &&
-    form.releaseWhenReady &&
+    (form.releaseWhenReady || approveWaiting) &&
     !selected.length
   );
   const authorized =
@@ -19,11 +19,7 @@ export function publicationAction(plan, form, selected = [], approval = "") {
   );
   const label = selected.length
     ? `Publish selected (${count})`
-    : count
-      ? `Publish Remaining Products (${count})`
-      : retryable
-        ? "Fix & Publish"
-        : "Save Automatic Publishing";
+    : "Publish All Products";
   return {
     count,
     waiting,
@@ -39,7 +35,6 @@ export function publicationAction(plan, form, selected = [], approval = "") {
 export function primaryAction({
   plan,
   operation,
-  reply,
   paused,
   active,
   error,
@@ -85,7 +80,7 @@ export function primaryAction({
       `Recheck ${retryable} with recoverable issues and publish any that pass.`,
     ];
   if (changed && !pending && (!draft || saved || (releasing && waiting))) {
-    if (waiting && releasing)
+    if (waiting && releasing && operation.submit)
       return [
         "publish",
         label,
@@ -99,30 +94,15 @@ export function primaryAction({
   }
   if (issue?.id === "supplier" || issue?.id === "terms")
     return [issue.id, issue.cta, issue.title + "."];
-  if (missing && reply === "received")
+  if (missing && (!issue || issue.title === "Verified MRP needed")) {
+    const why = `${missing} ${missing === 1 ? "product needs" : "products need"} a verified maximum retail price (MRP).`;
+    if (releasing && !enrolled)
+      return ["publish", label, why, "One click checks every product. No supplier message will be sent."];
     return [
-      "supplier-request",
-      "Review Supplier Prices",
-      "Your supplier has replied. Check the prices before publishing.",
-    ];
-  if (missing && reply === "waiting")
-    return [
-      "supplier-request",
-      "View Supplier Request",
-      "Waiting for your supplier to confirm maximum retail prices.",
-    ];
-  if (
-    missing &&
-    (!issue ||
-      issue.id !== "mrp-setup" ||
-      issue.title === "Verified MRP needed")
-  ) {
-    return [
-      "supplier-request",
-      "Connect Supplier Prices",
-      `${missing} ${missing === 1 ? "product needs" : "products need"} a confirmed maximum retail price (MRP).`,
-      "One private request covers every missing price. You choose when to share it." +
-        (enrolled ? " Approved prices are checked automatically." : ""),
+      "mrp-setup",
+      "Add Verified Prices",
+      why,
+      enrolled ? "Automatic publishing is on. Add one price source for the brand or let the next sync check again." : "Add one price source for the brand.",
     ];
   }
   if (issue)
@@ -191,7 +171,7 @@ export function listingProgress(job, source) {
                     : "Checking the brand website";
   return {
     label: listing
-      ? "Listing Products…"
+      ? "Publishing Products…"
       : verify && source.mrpDraftStatus === "pending"
         ? "Verifying MRPs"
         : verify
