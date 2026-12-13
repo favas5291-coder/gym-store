@@ -533,7 +533,7 @@ function Edit({ source, save }) {
   const [form, update] = useState(source);
   const set = (k, v) => update((f) => ({ ...f, [k]: v }));
   return (
-    <details>
+    <details id="catalogue-connection">
       <summary>Connection settings</summary>
       <form
         onSubmit={(e) => {

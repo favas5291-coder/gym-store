@@ -51,6 +51,7 @@ export function primaryAction({
   draft,
   issue,
   enrolled,
+  connectionRequired,
   busy,
 }) {
   if (active || busy) return ["busy", active || "Checking products…"];
@@ -64,6 +65,10 @@ export function primaryAction({
       "The supplier price check needs attention before publishing.",
     ];
   const { count, waiting, retryable, releasing, label } = operation;
+  if (!plan.rows.length && connectionRequired)
+    return ["catalogue-connection", "Connect Brand Catalogue",
+      "This brand requires a catalogue connection.",
+      "Connect one authorized feed or API for the whole brand."];
   if (!plan.rows.length)
     return [
       "advanced",
@@ -72,7 +77,7 @@ export function primaryAction({
     ];
   if (!changed && !operation.selected && operation.previews) {
     return ["publish", label, operation.previews + " can appear while checks continue.",
-      "Prices and checkout stay off for previews until verified."];
+      "Only approved retail prices are shown. Ordering stays off until verified."];
   }
   if (!changed && !count && verified?.count === plan.rows.length && verified.previews && !verified.offline)
     return ["store", "View Products on Store", verified.previews + " visible while checks continue. Ordering is off until verification passes."];
@@ -167,6 +172,8 @@ export function listingProgress(job, source) {
       ? "Paused"
       : job.attempts && job.scanError
         ? "Waiting to retry"
+        : job.discoveryMethod === "sitemap" && !checked
+          ? "Finding products in the official sitemap…"
         : job.status === "queued" && !checked
           ? "Queued"
           : job.existingOnly

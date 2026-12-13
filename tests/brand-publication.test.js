@@ -159,3 +159,10 @@ test("approved display-only candidates can be published even after prior auto-re
   assert.equal(next(plan, { verified: { count: 90, total: 90, previews: 89 } })[0], "store");
   assert.equal(publicationAction(plan, form).previews, 0);
 });
+
+test("an exhausted connection opens the brand feed, active discovery waits", () => {
+  const args = {plan:{rows:[]}, operation:{}, connectionRequired:true};
+  assert.equal(primaryAction(args)[0], "catalogue-connection");
+  assert.equal(primaryAction({...args,active:"Checking"})[0], "busy");
+  assert.match(listingProgress({mode:"sync",discoveryMethod:"sitemap",status:"queued"},{}).stage,/sitemap/);
+});
