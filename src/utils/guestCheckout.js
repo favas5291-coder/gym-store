@@ -124,10 +124,9 @@ function remember(value) {
 
   memory = stored;
 
-  window.dispatchEvent(
-    new Event("gymdrobe-orders-updated"),
-  );
-
+  // Saving a guest access token does not change inventory. Order views
+  // listen for guest access directly. Invalidating the catalogue here
+  // unmounts the product and can discard an in-flight verification form.
   window.dispatchEvent(
     new Event("gymdrobe-guest-access-changed"),
   );
