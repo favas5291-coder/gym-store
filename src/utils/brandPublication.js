@@ -51,6 +51,8 @@ export function primaryAction({
   draft,
   issue,
   enrolled,
+  reply,
+  syncPrice,
   connectionRequired,
   busy,
 }) {
@@ -79,8 +81,6 @@ export function primaryAction({
     return ["publish", label, operation.previews + " can appear while checks continue.",
       "Only approved retail prices are shown. Ordering stays off until verified."];
   }
-  if (!changed && !count && verified?.count === plan.rows.length && verified.previews && !verified.offline)
-    return ["store", "View Products on Store", verified.previews + " visible while checks continue. Ordering is off until verification passes."];
   if (count) {
     const rest = plan.rows.length - (plan.published || 0) - count;
     return [
@@ -111,14 +111,16 @@ export function primaryAction({
   if (issue?.id === "supplier" || issue?.id === "terms")
     return [issue.id, issue.cta, issue.title + "."];
   if (missing && (!issue || issue.title === "Verified MRP needed")) {
-    const why = `${missing} ${missing === 1 ? "product needs" : "products need"} a verified maximum retail price (MRP).`;
+    const why = `${missing} ${missing === 1 ? "product needs" : "products need"} a verified maximum retail price (MRP) before customers can order.`;
     if (releasing && !enrolled)
       return ["publish", label, why, "One click checks every product. No supplier message will be sent."];
     return [
       "mrp-setup",
-      "Add Verified Prices",
+      reply === "received" ? "Review Supplier Prices" : "Add Verified Prices",
       why,
-      enrolled ? "Automatic publishing is on. Add one price source for the brand or let the next sync check again." : "Add one price source for the brand.",
+      syncPrice === false
+        ? "Price sync is off. Supply one verified price list for the brand."
+        : "GymDrobe automatically rechecks supported official product pages for explicit MRPs. You can also supply one verified price list for the brand.",
     ];
   }
   if (issue)
@@ -127,18 +129,19 @@ export function primaryAction({
       issue.cta,
       issue.title + ".",
     ];
+  // Store visibility includes previews. Only fall back to the store link
+  // after checking whether the merchant can resolve a purchasing hold.
+  const allVisible = verified && !verified.offline &&
+    verified.count === verified.total && verified.total === plan.rows.length;
+  if (!changed && allVisible && verified.previews)
+    return ["store", "View Products on Store", verified.previews + " visible while checks continue. Ordering is off until verification passes."];
   if (waiting)
     return [
       "product-review",
       "Review Waiting Products",
       "Check the remaining product requirements.",
     ];
-  if (
-    verified &&
-    !verified.offline &&
-    verified.count === verified.total &&
-    verified.total === plan.rows.length
-  )
+  if (allVisible)
     return [
       "store",
       "View Products on Store",

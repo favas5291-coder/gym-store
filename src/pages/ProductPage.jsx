@@ -362,8 +362,6 @@ function ProductDetail({
 
   const isCompared = compareIds.includes(String(productId));
   const saved = wishlist.some(item => String(item.id) === String(productId));
-  const alternativeFilters = new URLSearchParams({ availability: "in-stock" });
-  if (product.category) alternativeFilters.set("category", product.category);
 
   const highlights = productList(
     Array.isArray(product.highlights) &&
@@ -618,7 +616,7 @@ function ProductDetail({
           {product.catalogueOnly ? (
             <VerificationPanel product={product} color={selectedColor} onColorChange={chooseGalleryColor}>
               <div className="gd-preview-actions">
-                <Link className="button" to={`/shop?${alternativeFilters}`}>Explore in-stock alternatives</Link>
+                <Link className="button" to="/shop?availability=in-stock">Shop available products</Link>
                 <button className="text-link" type="button" aria-pressed={saved}
                   onClick={() => toggleWishlist(product, selectedColor)}>
                   {saved ? "Saved to wishlist" : "Save to wishlist"}
@@ -656,7 +654,7 @@ function ProductDetail({
           {(getTotalStock(product) <= 0 || information.deliveryUnavailable ||
             product.purchasable === false || product.purchaseEligible === false) && (
             <div className="gd-preview-actions">
-              <Link className="button" to={`/shop?${alternativeFilters}`}>Explore in-stock alternatives</Link>
+              <Link className="button" to="/shop?availability=in-stock">Shop available products</Link>
             </div>
           )}
 

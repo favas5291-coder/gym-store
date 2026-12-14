@@ -37,7 +37,7 @@ export default function VerificationPanel({ product, color, onColorChange, child
               <li key={size} data-state={state}>
                 <b>{size}</b>
                 {from && option.price != null && <span>{option.label}</span>}
-                <span>{option.sold ? "Out of stock" : option.reported ? "In stock" : "Unconfirmed"}</span>
+                <span>{option.sold ? "Out of stock" : option.reported ? "In stock at brand" : "Unconfirmed"}</span>
               </li>
             );
           })}</ul>

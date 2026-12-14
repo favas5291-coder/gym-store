@@ -439,10 +439,15 @@ export default function ImportRepair({
     draft: source.mrpDraftStatus === "complete",
     issue,
     enrolled: source.showPending,
+    reply,
+    syncPrice: source.syncPrice,
     connectionRequired,
     busy,
   });
   const confirming = ["publish", "activate", "save"].includes(task);
+  const priceSetup = source.mrpAutomation ? "mrp-setup" : "prices";
+  const reviewReply = task === "mrp-setup" && reply === "received" &&
+    !previewPending && (!issue || issue.title === "Verified MRP needed");
   const proceed = () => {
     if (task === "reload") {
       verify(null);
@@ -457,7 +462,8 @@ export default function ImportRepair({
       search("");
       more(12);
     }
-    scroll(task === "mrp-setup" && reply === "received" && !previewPending ? "supplier-request" : task);
+    if (task === "mrp-setup") return scroll(reviewReply ? "supplier-request" : priceSetup);
+    scroll(task);
   };
   const found = (active ? null : plan?.catalogue?.found) ?? detail.total;
   const published = active ? detail.counts.active :
@@ -468,6 +474,7 @@ export default function ImportRepair({
     search("");
     more(12);
     if (g.id === "fix") fix();
+    else if (g.id === "mrp-setup") scroll(priceSetup);
     else scroll(g.id === "review" ? "product-review" : g.id);
   };
   return (
@@ -597,7 +604,7 @@ export default function ImportRepair({
             {approveWaiting && "Eligible products will go live automatically. Hidden items stay private."}
           </small>
         )}
-        {task === "mrp-setup" && reply === "received" && (
+        {reviewReply && (
           <small>A price list is available in Advanced Settings for review.</small>
         )}
         {confirming && plan && (
@@ -673,8 +680,10 @@ export default function ImportRepair({
             {caption}
           </button>
         )}
-        {task === "store" && visibility?.previews > 0 && missing > 0 && (
-          <button className="pub-prices" onClick={() => scroll("mrp-setup")}>{missing} need verified MRPs to sell · Add verified prices</button>
+        {!locked && !error && missing > 0 && (task !== "mrp-setup" || reviewReply || source.mrpAutomation) && (
+          <button className="pub-prices" onClick={() => scroll("prices")}>
+            {source.mrpAutomation ? "Upload or connect a supplier price list" : "Upload a supplier price list"}
+          </button>
         )}
         {task !== "store" && published > 0 && (
           <Link to={store}>View Products on Store →</Link>

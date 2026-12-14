@@ -3713,14 +3713,11 @@ function Checkout({ auth, mode }) {
                       </p>
                     )}
 
-                    {row.message && (
-                      <p
-                        className="field-error"
-                        role="alert"
-                      >
-                        {row.message}
-                      </p>
-                    )}
+                    {row.message && (catalog.loading && !catalog.error ? (
+                      <p className="muted" role="status">Checking price and availability…</p>
+                    ) : (
+                      <p className="field-error" role="alert">{row.message}</p>
+                    ))}
 
                     <details className="checkout-item-policy">
                     <summary>Delivery & returns</summary>
@@ -3874,9 +3871,15 @@ function Checkout({ auth, mode }) {
               </dl>
             ) : (
               <p role="status">
-                {hasKits
-                  ? "Confirm your delivery pincode, kit prices and package arrangements to see the payable total."
-                  : "The total cannot be calculated until product prices and quantities are valid."}
+                {catalog.loading && !catalog.error
+                  ? "Checking your order…"
+                  : hasKits
+                    ? "Confirm your delivery pincode, kit prices and package arrangements to see the payable total."
+                    : !review.canCheckout
+                      ? "Check the items above to see your order total."
+                      : !validPincode(address.pincode)
+                        ? "Enter your delivery pincode to see shipping and your order total."
+                        : "Confirm delivery availability to see your order total."}
               </p>
             )}
 

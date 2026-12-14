@@ -1,4 +1,5 @@
 import BrandPrice from "./BrandPrice.jsx";
+import { soldSizes } from "../utils/availabilityWatch.js";
 import { ArrowRight } from "lucide-react";
 import "./ProductColorImages.css";
 import "./PurchaseFlow.css";
@@ -194,6 +195,11 @@ function ProductOptionsContent({
     };
   }, [showSupporting]);
 
+  function selectable(nextSize, nextColor) {
+    return getVariantStock(product, nextSize, nextColor) > 0 &&
+      (!product.variantPrices?.length || !!marketplaceVariantPrice(product, nextSize, nextColor));
+  }
+
   const [selection, setSelection] = useState(() => {
     const initial = firstOptions(product);
 
@@ -214,14 +220,7 @@ function ProductOptionsContent({
       : initial.selectedSize;
 
     return {
-      size:
-        getVariantStock(
-          product,
-          initialSize,
-          initialColor,
-        ) > 0
-          ? initialSize
-          : null,
+      size: selectable(initialSize, initialColor) ? initialSize : null,
 
       color: initialColor,
       quantity: "1",
@@ -272,6 +271,8 @@ function ProductOptionsContent({
   );
 
   const totalStock = getTotalStock(product);
+  const sold = soldSizes(product, color);
+  const selectedColorUnavailable = Boolean(colors.length && color && colorStock(color) <= 0);
   const optionsIncomplete = Boolean(
     (sizes.length && !size) || (colors.length && !color),
   );
@@ -281,7 +282,9 @@ function ProductOptionsContent({
       Number.isSafeInteger(row.customerUnitAmount) && row.customerUnitAmount > 0)
     : [];
   const availablePrices = variantPrices.filter(row => getVariantStock(product, row.size, row.color) > 0);
-  const amounts = (availablePrices.length ? availablePrices : variantPrices).map(row => row.customerUnitAmount);
+  // A price for a sold size cannot be used for a different, in-stock size.
+  const amounts = (selectedColorUnavailable || totalStock <= 0 ? variantPrices : availablePrices)
+    .map(row => row.customerUnitAmount);
   const sellingPrice = amounts.length ? Math.min(...amounts) / 100 : getDiscountedPrice(product, size, color);
   const displayPrice = state.priceAvailable && (!needVariantPrice || amounts.length > 0);
   const showRange = new Set(amounts).size > 1;
@@ -391,35 +394,19 @@ function ProductOptionsContent({
       return;
     }
 
-    const keepSize =
-      !sizes.length ||
-      getVariantStock(
-        product,
-        size,
-        nextColor,
-      ) > 0;
+    const nextSize = sizes.length === 1 ? sizes[0] : size;
 
     changeSelection({
       color: String(nextColor),
-      size: keepSize ? size : null,
+      size: selectable(nextSize, nextColor) ? nextSize : null,
       quantity: "1",
     });
-
-    if (!keepSize) {
-      setError(
-        `Choose an available ${labels.size.toLowerCase()} for ${nextColor} before adding to your bag.`,
-      );
-    }
   }
 
   function chooseSize(nextSize) {
     if (
       !sizes.includes(String(nextSize)) ||
-      getVariantStock(
-        product,
-        nextSize,
-        color,
-      ) <= 0
+      !selectable(nextSize, color)
     ) {
       return;
     }
@@ -475,7 +462,9 @@ function ProductOptionsContent({
     }
 
     if (!state.canBuy) {
-      setError(state.message);
+      // The fieldset already describes the missing selection. Move focus
+      // there without repeating that guidance below the purchase buttons.
+      setError(optionsIncomplete ? "" : state.message);
 
       const target = colors.length && !color
         ? colorField.current
@@ -494,7 +483,7 @@ function ProductOptionsContent({
         });
 
         target
-          .querySelector(".option-list button:not(:disabled)")
+          .querySelector(".option-list button:not(:disabled):not(.gd-color-unavailable)")
           ?.focus({ preventScroll: true });
       }
 
@@ -636,6 +625,8 @@ function ProductOptionsContent({
     stockMessage = state.message;
   }
 
+  const sizeCount = sizes.length || 1;
+  const stockLabel = sold.length === sizeCount ? "Out of stock" : "Unavailable";
   const buttonLabel = busy
     ? "Please wait…"
     : added
@@ -644,19 +635,9 @@ function ProductOptionsContent({
         ? "Delivery unavailable"
         : !displayPrice
           ? "Price unavailable"
-          : totalStock <= 0
-            ? "Out of stock"
-            : optionsIncomplete
-              ? `Choose ${(sizes.length && !size ? labels.size : labels.color).toLowerCase()}`
-              : state.stock <= 0
-                ? "Out of stock"
-                : "Add to Cart";
-
-  const selectedColorUnavailable = Boolean(
-    colors.length &&
-    color &&
-    colorStock(color) <= 0,
-  );
+          : totalStock <= 0 || selectedColorUnavailable || (!optionsIncomplete && state.stock <= 0)
+            ? stockLabel
+            : "Add to Cart";
 
   const purchaseDisabled =
     busy ||
@@ -670,6 +651,15 @@ function ProductOptionsContent({
     totalStock <= 0 ||
     selectedColorUnavailable ||
     (!state.canBuy && !optionsIncomplete);
+
+  if (optionsIncomplete && !purchaseDisabled) {
+    const label = colors.length && !color ? labels.color : labels.size;
+    stockMessage = `Choose an available ${label.toLowerCase()}${color ? " for " + color : ""}.`;
+  } else if (ready && totalStock > 0 && selectedColorUnavailable) {
+    stockMessage = `${color} is ${stockLabel.toLowerCase()}. Choose another ${labels.color.toLowerCase()}.`;
+  } else if (ready && !displayPrice && state.priceAvailable) {
+    stockMessage = "No price is available for this selection.";
+  }
 
   const quantityLimit = Math.min(
     MAX_PURCHASE_QUANTITY,
@@ -743,8 +733,10 @@ function ProductOptionsContent({
 
           <div className="option-list">
             {colors.map((option) => {
-              const unavailable =
-                colorStock(option) <= 0;
+              const unavailable = colorStock(option) <= 0;
+              const status = unavailable && soldSizes(product, option).length === sizeCount
+                ? "Out of stock"
+                : "Unavailable";
 
               const chipColor =
                 labels.color === "Colour"
@@ -771,14 +763,14 @@ function ProductOptionsContent({
                     `${labels.color} ${option}` +
                     (
                       unavailable
-                        ? ", out of stock"
+                        ? `, ${status.toLowerCase()}`
                         : ""
                     )
                   }
                   style={touchTarget}
                   title={
                     unavailable
-                      ? `${option} is out of stock`
+                      ? `${option} is ${status.toLowerCase()}`
                       : option
                   }
                   onClick={() =>
@@ -798,7 +790,7 @@ function ProductOptionsContent({
                   <span>
                     {option}
                     {unavailable
-                      ? " · Out of stock"
+                      ? ` · ${status}`
                       : ""}
                   </span>
                 </button>
@@ -812,18 +804,12 @@ function ProductOptionsContent({
         <fieldset
           ref={sizeField}
           disabled={busy}
-          aria-describedby={!size ? `${errorId}-size` : undefined}
+          aria-describedby={!size ? stockId : undefined}
         >
           <legend>
             SELECT {labels.size.toUpperCase()}
             {size && <span> {size}</span>}
           </legend>
-
-          {!size && (
-            <p id={`${errorId}-size`} className="field-error">
-              Choose your {labels.size.toLowerCase()} before buying.
-            </p>
-          )}
 
           {showFitGuide && (
             <button
@@ -850,19 +836,16 @@ function ProductOptionsContent({
             }
           >
             {sizes.map((option) => {
-              const unavailable =
-                getVariantStock(
-                  product,
-                  option,
-                  color,
-                ) <= 0 ||
-                (product.variantPrices?.length > 0 && !marketplaceVariantPrice(product, option, color));
+              const unavailable = !selectable(option, color);
+              const reason = sold.includes(option) ? "Out of stock" : "Unavailable";
 
               return (
                 <button
                   key={option}
                   type="button"
                   disabled={busy || unavailable}
+                  data-availability={unavailable ? reason : undefined}
+                  aria-description={unavailable ? reason : undefined}
                   aria-pressed={
                     String(size) === option
                   }
@@ -877,7 +860,7 @@ function ProductOptionsContent({
                   style={touchTarget}
                   title={
                     unavailable
-                      ? `${option} is unavailable for this selection`
+                      ? `${option} · ${reason}`
                       : option
                   }
                   onClick={() =>
@@ -885,6 +868,7 @@ function ProductOptionsContent({
                   }
                 >
                   {option}
+                  {unavailable && <small>{reason}</small>}
                 </button>
               );
             })}
@@ -930,8 +914,7 @@ function ProductOptionsContent({
           disabled={busy || state.stock <= 0}
           aria-describedby={`${stockId} ${errorId}`}
           aria-invalid={
-            !state.quantityValid ||
-            state.quantity > quantityLimit
+            state.stock > 0 && (!state.quantityValid || state.quantity > quantityLimit)
           }
           value={quantity}
           onChange={(event) =>

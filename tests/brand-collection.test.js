@@ -60,3 +60,18 @@ test("imported caps belong in Accessories and name matches do not merge differen
   assert.deepEqual(search("gender=Women"), ["5"]);
   assert.equal(search("").length, 6);
 });
+
+test("shop available products requires stock and price on the same eligible selection across brands", () => {
+  const item = { id: "one", name: "Tank", brand: "One", price: 699, stock: 2,
+    colors: ["Black"], sizes: ["S", "M"], variants: { Black: { S: 1, M: 1 } },
+    variantPrices: [{ size: "M", color: "Black", customerUnitAmount: 79900 }] };
+  const held = [{ catalogueOnly: true }, { purchasable: false }, { purchaseEligible: false },
+    { delivery: { available: false } }, { variantPrices: [], price: null },
+    { variants: { Black: { S: 1, M: 0 } } }];
+  const all = [item, ...held.map((flag, i) => ({ ...item, ...flag, id: String(i) }))];
+  const options = query => filterProducts(all, "availability=in-stock" + query).map(p => p.id);
+  assert.deepEqual(options(""), ["one"]);
+  assert.deepEqual(options("&size=S"), []);
+  assert.deepEqual(options("&size=M&minPrice=750"), ["one"]);
+  assert.deepEqual(options("&size=M&maxPrice=750"), []);
+});
