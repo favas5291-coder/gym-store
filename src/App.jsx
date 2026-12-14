@@ -62,6 +62,7 @@ function shoppingPage(name, loader) {
   };
 }
 
+const BrandsPage = lazy(() => import("./pages/BrandsPage.jsx"));
 const Shop = shoppingPage("Shop", () => import("./pages/Shop.jsx"));
 const InstallAppPage = lazy(() => import("./pages/InstallAppPage.jsx"));
 const ReminderLink=lazy(()=>import("./pages/ReminderLink.jsx"));
@@ -653,6 +654,7 @@ function Layout() {
               {[
                 ["/install", InstallAppPage],
                 ["/shop", Shop],
+                ["/brands", BrandsPage],
                 ...Object.keys(STOREFRONT_COLLECTIONS).map(path => [path, Shop]),
                 ["/categories", NativeCategoriesPage],
                 ["/search", NativeSearchPage],

@@ -1,0 +1,107 @@
+/* Let the longest name, active offer and swatches set the height just for
+   their row of products. A missing offer or rating takes no extra row. */
+#app .premium-storefront .product-grid > .gm-product-card,
+#app .premium-storefront .product-grid .gm-product-copy > * {
+  min-width: 0;
+}
+#app .premium-storefront .product-grid .gm-product-copy h3 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  min-height: 2.8em;
+  line-height: 1.4;
+  font-weight: 600;
+  margin: 0;
+}
+#app .premium-storefront .product-grid .gm-product-copy .gm-product-brand {
+  display: block;
+  margin: 0 0 5px;
+  color: #495b55;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#app .premium-storefront .product-grid .gm-product-visual {
+  aspect-ratio: 4 / 5;
+  width: 100%;
+  min-width: 0;
+  align-self: start;
+  background: #f8f8f6;
+}
+#app .premium-storefront .product-grid .gm-product-image img {
+  object-fit: contain;
+  object-position: center;
+  transform: none;
+}
+#app .premium-storefront .product-grid .gm-product-copy .gm-product-price {
+  align-content: start;
+  row-gap: 3px;
+}
+#app .premium-storefront .product-grid .gm-product-colour { margin: 4px 0 7px; }
+#app .premium-storefront .product-grid .gm-product-proof { display: block; margin: 4px 0; }
+#app .premium-storefront .product-grid .gm-product-card-cta { margin: auto 0 0; padding-top: 6px; }
+#app .premium-storefront .product-grid .gm-product-card-cta button.button {
+  background: #0e483d;
+  border-color: #0e483d;
+  color: white !important;
+}
+#app .premium-storefront .product-grid .gm-product-card-cta button.button:hover { background: #082e27; }
+#app .premium-storefront .product-grid .card-colors > button { flex: 0 1 34px; min-width: 24px; width: 18%; }
+#app .premium-storefront .product-grid .card-colors { flex-wrap: wrap; }
+#app .premium-storefront .gm-card-compare,
+#app .premium-storefront .shop-results-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 4px;
+}
+#app .premium-storefront .gm-card-compare > *,
+#app .premium-storefront .shop-choose-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0;
+  font-size: 12px;
+  color: #164d41;
+  font-weight: 600;
+  border: 0;
+  background: none;
+}
+#app .premium-storefront .gm-card-compare > a,
+#app .premium-storefront .shop-choose-link { text-decoration: underline; text-underline-offset: 3px; }
+@supports (grid-template-rows: subgrid) {
+  #app .premium-storefront .product-grid:has(> .gm-product-card) { row-gap: 0; column-gap: clamp(12px, 1.4vw, 20px); }
+  #app .premium-storefront .product-grid > .gm-product-card {
+    display: grid;
+    grid-row: span 9;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    gap: 0;
+    margin-bottom: 20px;
+  }
+  #app .premium-storefront .product-grid > .gm-product-card > .gm-product-copy {
+    display: grid;
+    grid-row: 2 / -1;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    gap: 0;
+  }
+  .product-grid .gm-product-copy > .gm-product-info-link { grid-row: 1; }
+  .product-grid .gm-product-copy > .gm-product-proof { grid-row: 2; }
+  .product-grid .gm-product-copy > .gm-product-colour { grid-row: 3; }
+  .product-grid .gm-product-copy > .gm-product-price { grid-row: 4; }
+  .product-grid .gm-product-copy > .gm-product-availability { grid-row: 5; }
+  .product-grid .gm-product-copy > .card-colors { grid-row: 6; }
+  .product-grid .gm-product-copy > .gm-product-card-cta { grid-row: 7; }
+  .product-grid .gm-product-copy > .gm-card-compare { grid-row: 8; }
+}

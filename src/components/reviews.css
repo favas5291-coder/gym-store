@@ -1,0 +1,9 @@
+.brand-reviews { margin-block: 1rem 1.5rem; padding: 1rem; border: 1px solid #dce4df; border-radius: 12px; }
+.brand-reviews h3 { margin-top: 0; }
+.brand-reviews .text-link { margin-right: 1rem; }
+.reviews-section .review { overflow-wrap: anywhere; }
+.reviews-section .review-photo { display: block; width: min(225px, 100%); height: auto; margin-block: .75rem; border-radius: 8px; }
+.review-form .review-extras { margin-block: .8rem; max-width: 100%; }
+.review-extras label { display: grid; gap: .35rem; margin-block: .65rem; }
+.review-extras input { width: 100%; min-width: 0; }
+.review-extras summary { cursor: pointer; }

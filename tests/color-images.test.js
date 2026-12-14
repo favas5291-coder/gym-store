@@ -238,6 +238,7 @@ const common = {
   TextLink: "TextLink",
   IconButton: "IconButton",
   HeartIcon: "HeartIcon",
+  ArrowLeftRight: "ArrowLeftRight",
   ArrowRight: "ArrowRight",
   ProductImage: "ProductImage",
   Modal: "Modal",

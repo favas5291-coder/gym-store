@@ -76,3 +76,19 @@ test("retail commitments survive purchase restrictions, respect expiry and never
   assert.deepEqual(filterProducts([item,p],"minPrice=600&maxPrice=700"),[p]);
   assert.deepEqual(filterProducts([item,p],"sort=price-high"),[p,item]);
 });
+
+test("purchase validation requires a positive price for the selected variant and respects explicit holds", async () => {
+  const {purchaseState} = await import("../src/utils/productPurchase.js");
+  const product = {
+    id: "test-tank", isActive:true, price: 599, colors:["Red"], sizes:["S","M"],
+    variants:{Red:{S:1, M:2}},
+    variantPrices:[{color:"Red",size:"M",customerUnitAmount:59900}],
+  };
+  const selection = overrides => purchaseState({...product, ...overrides}, "M", "Red", 1);
+  assert.ok(selection({}).canBuy);
+  for (const hold of [{catalogueOnly:true}, {purchasable:false}, {purchaseEligible:false}]) {
+    assert.equal(selection(hold).canBuy, false);
+  }
+  assert.equal(purchaseState(product, "S", "Red", 1).canBuy, false);
+  assert.equal(selection({variantPrices:[{size:"M",color:"Red",customerUnitAmount:0}]}).canBuy, false);
+});

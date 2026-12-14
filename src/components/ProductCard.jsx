@@ -6,7 +6,8 @@ import {
 } from "react";
 
 import { Link } from "react-router-dom";
-import { Heart as HeartIcon } from "lucide-react";
+import "./ProductCard.css";
+import { ArrowLeftRight, Check, Heart as HeartIcon } from "lucide-react";
 import { featuredProductSizes, productGridSizes } from "../utils/responsiveProductImage.js";
 import { PremiumButton, TextLink, IconButton } from "./PremiumControls.jsx";
 
@@ -109,7 +110,7 @@ export default function ProductCard({
   );
 
   const {
-    compared,
+    compareIds = [],
     toggleCompare,
   } = useShoppingTools();
 
@@ -133,10 +134,7 @@ export default function ProductCard({
       String(entry.id) === String(item.id),
   );
 
-  const isCompared = compared.some(
-    (entry) =>
-      String(entry.id) === String(item.id),
-  );
+  const isCompared = compareIds.includes(String(item.id));
 
   useDeadline(item.previewStatus?.expires);
   useDeadline(item.previewStatus?.retailUntil);
@@ -251,7 +249,7 @@ export default function ProductCard({
         <Link
           to={path} state={photoState}
           className="gm-product-info-link"
-          title={featured ? item.name : undefined}
+          title={item.name}
         >
           <p className="gm-product-brand">
             {item.brand || "GymDrobe"}
@@ -309,10 +307,14 @@ export default function ProductCard({
           ) : (
             <PremiumButton variant="outline" className="button full" to={path}>View product</PremiumButton>
           )}
-
-
         </div>
-
+        {!featured && <div className="gm-card-compare">
+          <button type="button" aria-label={`Compare ${item.name}`} aria-pressed={isCompared} onClick={() => toggleCompare(item)}>
+            {isCompared ? <Check size={15} aria-hidden="true" /> : <ArrowLeftRight size={15} aria-hidden="true" />}
+            {isCompared ? "Added" : "Compare"}
+          </button>
+          {isCompared && <Link to="/compare" aria-label="Compare now">Compare now</Link>}
+        </div>}
       </div>
 
       {quick && !item.catalogueOnly && (

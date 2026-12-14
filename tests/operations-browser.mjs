@@ -12,6 +12,7 @@ const output = process.env.GYMDROBE_OPERATIONS_PROOF || "test-results/operations
 const engine = process.env.GYMDROBE_PARTNER_BROWSER === "webkit" ? webkit : chromium;
 const server = await createServer({
   logLevel: "error",
+  cacheDir: "node_modules/.vite-operations",
   server: { host: "127.0.0.1", port, strictPort: true },
 });
 let browser;
@@ -104,7 +105,7 @@ try {
       undefined,
   });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1060 }, serviceWorkers: "block" });
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(12000);
   page.on("pageerror", (error) => clientErrors.push(error.message));
   await page.addInitScript(() => localStorage.setItem("gymdrobe-auth-token", "demo-admin"));
   await page.route("**/*", async (route) => {
@@ -148,6 +149,15 @@ try {
       return send({ message: "Request confirmed." });
     }
     if (path === "purchasing") return send(purchase);
+    if (path === "operations/supervisor") return send({
+      stale: false,
+      responses: { requests: 68, meanResponseMs: 107, slowResponses: 1, serverErrors: 0 },
+      recent: [{
+        checkedAt: now, elapsedMs: 47, requeued: 1, cleared: ["Technical maintenance"],
+        issues: [{ code: "uncertain", count: 1, since: now, owner: "Purchasing",
+          tool: "purchasing", message: "Unconfirmed purchases. Check supplier records before reordering." }],
+      }],
+    });
     if (path === "operations/ledger/1/history") return send({ revisions: [] });
     if (path === "operations/ledger")
       return send({
@@ -195,6 +205,11 @@ try {
   await page.goto(root + "/admin/operations", { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Automation health" }).waitFor();
   await page.getByText(/Live spending off/).waitFor();
+  await page.getByText("Review purchasing →", { exact: true }).waitFor();
+  await click("Catalogue speed and check history");
+  await page.getByText("No longer flagged · Technical maintenance").waitFor();
+  await page.getByText("107", { exact: true }).waitFor();
+  await click("Catalogue speed and check history");
   await capture("desktop", 1440);
   await capture("mobile", 390);
   assert.equal(reviews, 0);

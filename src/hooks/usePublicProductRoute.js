@@ -39,7 +39,10 @@ function acceptPage(entry, data, details, normalize) {
   entry.rows = [...entry.rows, ...rows.filter(row => !oldIds.has(row.id))];
   entry.placement = data.placement;
   entry.cursor = data.nextCursor ?? null;
-  entry.finished = details || !entry.cursor;
+  // A numbered slice is complete by itself, including on a clamped last
+  // page. A previous deployment may still return a normal cursor response.
+  if (Number.isSafeInteger(data.offset) && data.offset >= 0) entry.offset = data.offset;
+  entry.finished = details || entry.offset !== undefined || !entry.cursor;
   entry.total = Number.isSafeInteger(data.total) ? data.total : entry.rows.length;
   entry.time = Date.now();
   return rows;
@@ -88,9 +91,10 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
     }
   }
 
-  const load = useCallback(async (key, required = 1, fresh = false) => {
+  const load = useCallback(async (key, required = 1, fresh = false, background = false) => {
     if (!key || key === "/products") return;
     let entry = cache.current.get(key);
+    const previous = background && entry?.rows.length ? entry : null;
     if (!entry || (!entry.pending && (fresh || Date.now() - entry.time >= lifetime))) {
       entry = emptyPage();
       cache.current.set(key, entry);
@@ -100,9 +104,14 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
     while (!entry.finished && entry.rows.length < required) {
       if (!entry.pending) {
         const cursor = entry.cursor;
+        const legacyPath = key.replace(/&page=\d+$/, "");
         const fetch = details
           ? readProductDetail(key, {fresh}).then(product => ({products: [product]}))
-          : readProductPage(cursor ? key + "&after=" + encodeURIComponent(cursor) : key, {fresh});
+          : readProductPage(cursor ? legacyPath + "&after=" + encodeURIComponent(cursor) : key, {fresh})
+            .catch(error => {
+              if (!cursor && error.status === 400 && legacyPath !== key) return readProductPage(legacyPath, {fresh});
+              throw error;
+            });
         entry.pending = fetch.then(data => {
           if (cache.current.get(key) !== entry) return;
           const rows = acceptPage(entry, data, details, normalize);
@@ -110,6 +119,14 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
           // Client-side collection taps do not receive a new document with parser hints.
           if (!cursor && !details && !data.placement && key.includes("limit=12") && !key.includes("placement=")) warmFirstRow(rows);
         }).catch(error => {
+          // A failed background check must not replace a viewed product with
+          // a network error. Price/offer timers still expire independently.
+          if (previous && cache.current.get(key) === entry &&
+              (!error.status || error.status === 429 || error.status >= 500)) {
+            cache.current.set(key, previous);
+            if (live.current) update();
+            return;
+          }
           entry.error = error;
           entry.finished = true;
         }).finally(() => {
@@ -127,6 +144,25 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
   const needs = cardPage ? Math.max(1, page) * (new URLSearchParams(path.split("?")[1]).get("limit") || 12) : 1;
   useEffect(() => { if (!cardPage || !haveFullCatalog) load(path, needs); }, [path, needs, load, cardPage, haveFullCatalog]);
   const scope = cache.current.get(path);
+  const detail = direct && scope?.rows[0];
+  const preview = !!detail?.catalogueOnly;
+  const expiry = Math.min(...[
+    detail?.previewStatus?.expires, detail?.previewStatus?.retailUntil, detail?.offerUntil,
+  ].filter(until => Number.isFinite(until) && until > 0));
+  useEffect(() => {
+    if (!preview && !Number.isFinite(expiry)) return;
+    // One scheduled read for the viewed product, never one per card or
+    // variant. Repeated responses with the same expiry cannot cause a loop.
+    let timer;
+    const check = async () => {
+      if (document.visibilityState !== "hidden") await load(path, 1, true, true);
+      if (active) timer = setTimeout(check, 60000);
+    };
+    let active = true;
+    const refreshBy = preview ? 300000 : 2147483647;
+    timer = setTimeout(check, Math.max(5000, Math.min(refreshBy, expiry - Date.now() - 30000)));
+    return () => { active = false; clearTimeout(timer); };
+  }, [expiry, path, load, preview]);
   const ready = Boolean(scope && (scope.finished || scope.rows.length >= needs));
   const lookup = useCallback(id => records.current.get(String(id)), []);
   const getPage = useCallback(key => cache.current.get(key), []);
@@ -141,5 +177,5 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
   const refresh = useCallback(() => load(path, needs, true), [load, path, needs]);
   return {revision, load, remember, lookup, readError, allKnown, invalidate, refresh, getPage, placement: scope?.placement,
     active: Boolean(cardPage || direct), cardPage, direct, ready, rows: scope?.rows || emptyRows, total: scope?.total || 0,
-    error: scope?.error, hasMore: Boolean(scope?.cursor)};
+    offset: scope?.offset, error: scope?.error, hasMore: Boolean(scope?.cursor)};
 }

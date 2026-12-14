@@ -1,3 +1,4 @@
+import HomeBrandGrid from "./HomeBrandGrid.jsx";
 import { useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useCatalog } from "../context/CatalogContext.jsx";
@@ -86,6 +87,7 @@ export default function HomeProductSections() {
     <CategorySection title="Women’s workout gear" products={categoryRows} gender="Women" id="categories" />
     <CategorySection title="Men’s workout gear" products={categoryRows} gender="Men" />
     <CategorySection title="Accessories & essentials" products={categoryRows} departments={["accessories", "hydration"]} />
+    {categoryRows.length > 0 && <HomeBrandGrid products={categoryRows}/>}
     {categoryRows.length > 0 && <nav className="gm-section" aria-label="Shop by need">
       <h2>Shop by need</h2>
       <div className="discovery-refinements">{discoveryNeeds.filter(rule => categoryRows.some(product =>

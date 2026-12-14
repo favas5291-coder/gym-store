@@ -3,16 +3,19 @@ import assert from "node:assert/strict";
 import { publicProductRoute } from "../src/utils/publicProductRoute.js";
 import { filterProducts, productDepartment } from "../src/utils/catalog.js";
 
-test("brand pages use bounded cursors, retaining full-index filters and literal comma names", () => {
+test("brand pages use bounded slices, retaining full-index filters and literal comma names", () => {
   const path = (search) => publicProductRoute("/shop", search, {});
   assert.equal(
     path("?brand=COITONIC&page=8"),
-    "/products?view=cards&limit=12&brand=COITONIC",
+    "/products?view=cards&limit=12&brand=COITONIC&page=8",
   );
   assert.equal(
     path("?brandKey=Spice%2C+Ltd"),
     "/products?view=cards&limit=12&brand=Spice%2C+Ltd",
   );
+  assert.equal(path("?page=2"), "/products?view=cards&limit=12&page=2");
+  assert.equal(path("?page=1"), "/products?view=cards&limit=12");
+  assert.equal(path("?page=999999"), "/products?view=cards&limit=12&page=10000");
   for (const search of [
     "?brand=One,Two",
     "?brand=One&brand=Two",

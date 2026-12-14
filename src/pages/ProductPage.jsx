@@ -27,6 +27,7 @@ import {
 
 import {
   firstOptions,
+  getTotalStock,
 } from "../utils/cartUtils.js";
 
 import RecentlyViewed from "../components/RecentlyViewed.jsx";
@@ -99,13 +100,15 @@ function ProductDetail({
   products,
 }) {
   const {
-    compared,
+    compareIds = [],
     toggleCompare,
   } = useShoppingTools();
 
   const {
     notify,
     shoppingKey,
+    toggleWishlist,
+    wishlist = [],
   } = useStore();
 
   const {
@@ -356,16 +359,10 @@ function ProductDetail({
     };
   }
 
-  const isCompared = (
-    Array.isArray(compared)
-      ? compared
-      : []
-  ).some(
-    (item) =>
-      item &&
-      String(item.id ?? item._id) ===
-        String(productId),
-  );
+  const isCompared = compareIds.includes(String(productId));
+  const saved = wishlist.some(item => String(item.id) === String(productId));
+  const alternativeFilters = new URLSearchParams({ availability: "in-stock" });
+  if (product.category) alternativeFilters.set("category", product.category);
 
   const highlights = productList(
     Array.isArray(product.highlights) &&
@@ -618,7 +615,15 @@ function ProductDetail({
           )}
 
           {product.catalogueOnly ? (
-            <VerificationPanel product={product} color={selectedColor} onColorChange={chooseGalleryColor} />
+            <VerificationPanel product={product} color={selectedColor} onColorChange={chooseGalleryColor}>
+              <div className="gd-preview-actions">
+                <Link className="button" to={`/shop?${alternativeFilters}`}>Explore in-stock alternatives</Link>
+                <button className="text-link" type="button" aria-pressed={saved}
+                  onClick={() => toggleWishlist(product, selectedColor)}>
+                  {saved ? "Saved to wishlist" : "Save to wishlist"}
+                </button>
+              </div>
+            </VerificationPanel>
           ) : <>
           <ShoppingReminder view={{id:String(product._id||product.id),size:displayedParams.get("size")||(product.sizes?.length===1?product.sizes[0]:""),colour:selectedColor||""}}/>
           <ProductOptions
@@ -646,6 +651,13 @@ function ProductDetail({
               },
             }}
           />
+
+          {(getTotalStock(product) <= 0 || information.deliveryUnavailable ||
+            product.purchasable === false || product.purchaseEligible === false) && (
+            <div className="gd-preview-actions">
+              <Link className="button" to={`/shop?${alternativeFilters}`}>Explore in-stock alternatives</Link>
+            </div>
+          )}
 
           <div
             className="delivery-box"
@@ -684,14 +696,9 @@ function ProductDetail({
               ),
             )}
 
-            <Link
-              className="text-link"
-              to={
-                `/help?product=${encodeURIComponent(
-                  productId,
-                )}`
-              }
-            >
+            {isCompared && <Link className="text-link" to="/compare">Compare now</Link>}
+
+            <Link className="text-link" to="/compare?guide=1">
               Ask about delivery or return conditions <ArrowRight className="premium-control-arrow" size={16} strokeWidth={1.7} aria-hidden="true" />
             </Link>
             </details>

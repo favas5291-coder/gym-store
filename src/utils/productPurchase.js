@@ -4,6 +4,7 @@ import {
 } from "./cartUtils.js";
 
 import { optionLabels } from "./productInformation.js";
+import { marketplaceVariantPrice } from "./productPricing.js";
 
 // Matches the current checkout backend.
 export const MAX_PURCHASE_QUANTITY = 99;
@@ -92,8 +93,10 @@ export function purchaseState(
   const quantityValid =
     Number.isSafeInteger(qty) && qty >= 1;
 
-  const priceAvailable =
-    productPriceAvailable(product);
+  const selectionComplete = (!sizes.length || !!size) && (!colors.length || !!color);
+  const priceAvailable = productPriceAvailable(product) &&
+    (!product?.variantPrices?.length || !selectionComplete ||
+      !!marketplaceVariantPrice(product, size, color));
 
   let message = "";
 
@@ -106,6 +109,8 @@ export function purchaseState(
     product.isActive === false
   ) {
     message = "This product is no longer available.";
+  } else if (product.catalogueOnly || product.purchasable === false || product.purchaseEligible === false) {
+    message = "This product is currently unavailable for purchase.";
   } else if (product.delivery?.available === false) {
     message =
       "This product is currently unavailable for delivery. Contact support for help.";

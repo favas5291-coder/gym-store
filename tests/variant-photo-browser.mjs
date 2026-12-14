@@ -73,7 +73,8 @@ try {
         const id = String(index + 1).padStart(24, "0");
         return {
           ...cap,
-          name: "Cap " + (index + 1),
+          name: index === 84 ? "Faded Acid Wash Baggy Fit Joggers" : "Cap " + (index + 1),
+          ...(index === 85 ? { rating: 4.2, reviewCount: 5 } : {}),
           id,
           _id: id,
           brand: index % 2 ? "test" : "Test",
@@ -86,13 +87,14 @@ try {
           url.searchParams.get("brand") === "TEST",
         (route) => {
           const query = new URL(route.request().url()).searchParams;
-          const cursor = Number(query.get("after") || 0);
+          const cursor = Number(query.get("after") || (Number(query.get("page") || 1) - 1) * 12);
           cursors.push(cursor);
           return route.fulfill({
             json: {
               success: true,
               view: "cards",
               total: catalogue.length,
+              offset: cursor,
               products: catalogue.slice(cursor, cursor + 12),
               nextCursor:
                 cursor + 12 < catalogue.length ? String(cursor + 12) : null,
@@ -106,9 +108,34 @@ try {
         await page.locator(".shop-results .gm-product-card").count(),
         6,
       );
-      assert.deepEqual(cursors, [0, 12, 24, 36, 48, 60, 72, 84]);
+      assert.deepEqual(cursors, [84]);
+      await page.evaluate(() => document.fonts.ready);
+      for (const width of [320, 390, 768, 1440]) {
+        await page.setViewportSize({ width, height: 844 });
+        const metrics = await page.locator(".shop-results .gm-product-card").evaluateAll(cards =>
+          cards.slice(0,2).map(card => {
+            const top = selector => card.querySelector(selector).getBoundingClientRect().top;
+            return {
+              fit: getComputedStyle(card.querySelector("img")).objectFit,
+              whiteSpace: getComputedStyle(card.querySelector("h3")).whiteSpace,
+              tops: [".gm-product-image", "h3", ".gm-product-price", ".card-colors", ".gm-product-card-cta"].map(top),
+              overflow: document.documentElement.scrollWidth > innerWidth,
+            };
+          })
+        );
+        assert.equal(metrics[0].fit, "contain");
+        assert.equal(metrics[0].whiteSpace, "normal");
+        assert.equal(metrics[0].overflow, false);
+        assert.deepEqual(metrics[0].tops, metrics[1].tops, "card alignment at " + width);
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+      const card = page.locator(".shop-results .gm-product-card").first();
+      await card.getByRole("button", {name: /^Compare /}).click();
+      await card.getByRole("link", {name: "Compare now"}).waitFor();
+      await card.getByRole("button", {name: /^Compare /}).click();
       await page.getByRole("button", { name: "Previous", exact: true }).click();
       await page.getByText("73–84 of 90", { exact: true }).waitFor();
+      assert.deepEqual(cursors, [84, 72]);
       console.log(
         "PASS",
         engine.name(),

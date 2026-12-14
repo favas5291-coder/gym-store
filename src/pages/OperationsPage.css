@@ -327,6 +327,7 @@
     padding: 12px;
   }
 }
+.ops-page .ops-incidents,
 .ops-page .ops-suggestions {
   list-style: none;
   padding: 0;

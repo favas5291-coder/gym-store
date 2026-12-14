@@ -58,18 +58,22 @@ export default function ShoppingToolsProvider({ children }) {
   const compared = compareIds
     .map((id) => products.find((p) => String(p.id) === id))
     .filter(Boolean);
+  function setComparison(ids) {
+    const next = [...new Set(ids.map(String))].slice(0, 4);
+    setCompareIds(next);
+    return writeStorage(shoppingKey("gymdrobe-compare"), next);
+  }
   function toggleCompare(product) {
     const id = String(product.id),
       exists = compareIds.includes(id);
-    if (!exists && compared.length >= 4) {
+    if (!exists && compareIds.length >= 4) {
       notify("Compare up to 4 products. Remove one to add another.", "info");
       return;
     }
     const next = exists
       ? compareIds.filter((v) => v !== id)
-      : [...compared.map((p) => String(p.id)), id];
-    setCompareIds(next);
-    writeStorage(shoppingKey("gymdrobe-compare"), next);
+      : [...compareIds, id];
+    setComparison(next);
     notify(exists ? "Removed from comparison." : "Added to comparison.");
   }
   function commitSaved(next) {
@@ -153,6 +157,8 @@ export default function ShoppingToolsProvider({ children }) {
     <ToolsContext.Provider
       value={{
         compared,
+        compareIds,
+        setComparison,
         toggleCompare,
         savedItems,
         saveForLater,

@@ -88,3 +88,74 @@
     outline-offset: 2px;
   }
 }
+
+/* Keep full framing on large screens and on the placeholder shown while
+   a new colour's full photograph loads. */
+#app .product-page .gd-color-gallery :is(.main-photo, .thumbnails button) img {
+  object-fit: contain;
+  object-position: center;
+  display: block;
+}
+
+#app .product-page .gd-verification {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#app .product-page .gd-preview-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 98px), 1fr));
+}
+#app .product-page .gd-preview-options li {
+  line-height: 1.5;
+  align-content: start;
+  font-size: 13px;
+  color: #41534c;
+}
+#app .product-page .gd-preview-options li[data-state="sold"] {
+  color: #685446;
+}
+#app .product-page .gd-preview-options li[data-state="sold"] b {
+  text-decoration: line-through;
+}
+#app .product-page .gd-preview-actions {
+  display: grid;
+  gap: 6px;
+}
+#app .product-page .gd-preview-actions :is(.button, button) {
+  min-height: 44px;
+  text-align: center;
+  justify-content: center;
+  white-space: normal;
+  height: auto;
+}
+#app .product-page .product-info .bag-links {
+  flex-wrap: wrap;
+}
+#app .product-page .product-info .bag-links .text-link {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+@media (max-width: 700px) {
+  #app .premium-storefront .product-page .purchase-action-slot {
+    display: flow-root;
+    min-height: 64px;
+  }
+  #app .premium-storefront .product-page .product-primary-actions.is-floating {
+    bottom: var(--shopping-nav-height, 0px);
+    padding-inline: max(16px, var(--shopping-safe-left, 0px)) max(16px, var(--shopping-safe-right, 0px));
+  }
+  #app .premium-storefront .product-page .product-options fieldset {
+    scroll-margin-bottom: calc(90px + var(--shopping-nav-height, 0px));
+  }
+  #app .premium-storefront .product-page .product-primary-actions .button {
+    padding-inline: 6px;
+    white-space: normal;
+    line-height: 1.2;
+  }
+  #app .premium-storefront .product-page .gd-verification select {
+    font-size: 16px;
+  }
+}

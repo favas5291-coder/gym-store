@@ -38,7 +38,7 @@ export function NativeShoppingNavigation() {
     {isNativeApp() && offline && <div className="native-offline" role="status">You’re offline. Your saved bag is kept on this device. Reconnect to check stock or pay.</div>}
     <nav className="shopping-bottom-nav" aria-label="Shopping navigation">
       {tabs.map(([to, label, Icon]) => {
-        const active = to === '/account' ? account : to === '/' ? pathname === '/' : pathname === to || (to === '/categories' && (pathname === '/shop' || pathname.startsWith('/collections/'))) || (to === '/cart' && pathname === '/checkout');
+        const active = to === '/account' ? account : to === '/' ? pathname === '/' : pathname === to || (to === '/categories' && (pathname === '/shop' || pathname === '/brands' || pathname.startsWith('/collections/'))) || (to === '/cart' && pathname === '/checkout');
         return <Link key={to} to={to} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} aria-label={label === 'Cart' ? `Cart, ${count} items` : label}><span className="shopping-tab-icon"><Icon size={22} strokeWidth={active ? 2 : 1.65} aria-hidden="true"/>{label === 'Cart' && count > 0 && <span className="shopping-cart-badge" aria-hidden="true">{count > 99 ? '99+' : count}</span>}</span><span>{label}</span></Link>;
       })}
     </nav>
@@ -59,6 +59,7 @@ export function NativeCategoriesPage() {
         <div>{catalogOptions(scoped, "category").map((category) => <Link key={category} to={collectionPathForCategory(category) || `/shop?${new URLSearchParams({ department: department.id, category })}`}>{{ BAG: "Gym bags", SNEAKERS: "Sneakers", "Compression T-shirt": "Compression T-shirts" }[category] || category}</Link>)}</div>
       </section>;
     })}
+    <Link className="button secondary" to="/brands">Shop by brand</Link>
     <Link className="button secondary" to="/shop">Explore all products</Link>
   </div>;
 }
@@ -130,5 +131,6 @@ export function NativeSearchPage() {
       {options.length === 0 && <p>No product suggestions yet. You can still search the full shop.</p>}
     </div>}
     <Link className="text-link" to="/categories">Browse categories</Link>
+    <Link className="text-link" to="/brands">All brands</Link>
   </div>;
 }
