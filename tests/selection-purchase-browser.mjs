@@ -66,6 +66,8 @@ try {
     await page.getByText("✓ Added to your bag").waitFor();
     await buy.click();
     await page.waitForURL("**/checkout?mode=buy-now");
+    await page.getByText("Enter your delivery pincode to see shipping and your order total.").waitFor();
+    assert.equal(await page.getByText(/Wait for the latest product information/).count(), 0);
     assert.deepEqual(errors,[]);
     await context.close();
     console.log("Passed approved status-only purchase, size prompts and price holds at width",width);
