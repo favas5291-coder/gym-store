@@ -306,6 +306,13 @@ function DailyReports({ revision }) {
             ["Checks with issues", report.counts.flaggedChecks],
             ["Issue groups cleared", report.counts.clearedGroups],
             ["Sync schedules restored", report.counts.schedulesRestored],
+            ["Buying restored", report.counts.purchaseRecovered],
+            ["Buying paused", report.counts.purchasePaused],
+            ["Restricted at last check", report.counts.recovery?.restricted],
+            ["With reported stock", report.counts.recovery?.withStock],
+            ["Restricted and sold out", report.counts.recovery?.soldOut],
+            ["Stock unclear", report.counts.recovery?.unknown],
+            ["Missing MRP evidence", report.counts.recovery?.missingMRP],
             ["Catalogue responses sampled", report.counts.requests],
             ["Average response (ms)", report.counts.meanResponseMs],
             ["Responses taking ≥1s", report.counts.slowResponses],
@@ -424,6 +431,121 @@ function CatalogueReview() {
   );
 }
 
+const recoveryCounts = (summary) => [
+  ["With reported stock", summary.withStock],
+  ["Sold out", summary.soldOut],
+  ["Stock unclear", summary.unknown],
+];
+
+function RecoveryReasons({ report }) {
+  return (
+    <ul className="ops-incidents">
+      {report.reasons.map((reason) => (
+        <li key={reason.code} className="ops-entry">
+          <strong>{reason.label} · {number(reason.restricted)}</strong>
+          <p>
+            {number(reason.withStock)} with stock · {number(reason.soldOut)} sold out ·{" "}
+            {number(reason.unknown)} unclear
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function recoveryAction(brand) {
+  if (brand.paused) return "Review sync settings";
+  if (brand.missingMRP) return "Review MRP source";
+  return {
+    feed: "Connect inventory feed",
+    units: "Review supplier stock terms",
+    price: "Check price source",
+    conflict: "Review variant prices",
+    stock: "Check stock sync",
+    dispatch: "Review supplier dispatch",
+  }[brand.reasons[0]?.code] || "Review restrictions";
+}
+
+function Recovery({ revision }) {
+  const [selection, select] = useState("");
+  const { data, error } = useReport("operations/recovery", revision);
+  if (!data) return <ReadState error={error} name="purchase restrictions" />;
+  if (!data.snapshot) return <p>Awaiting the first purchase check.</p>;
+  const { totals, brands, checkedAt, brandCount } = data.snapshot;
+  const brand = brands.find((row) => row.connection === selection) || brands[0];
+  return (
+    <div className="ops-recovery" id="ops-restrictions">
+      <div className="ops-flex">
+        <h3>Purchase restrictions</h3>
+        <small>Checked {time(checkedAt)}</small>
+      </div>
+      {data.stale && <p role="alert">The purchase check is overdue. These figures may be outdated.</p>}
+      <p>
+        {number(totals.restricted)} imported listings are visible with buying disabled.
+        {" "}Stock refers to the brand’s latest valid report.
+      </p>
+      <div className="ops-pair">
+        <Numbers items={recoveryCounts(totals)} />
+        <Numbers items={[
+          ["Missing verified MRP", totals.missingMRP],
+          ["Buying restored · 24h", totals.recovered24h],
+          ["Buying paused · 24h", totals.paused24h],
+        ]} />
+      </div>
+      {!!totals.restricted && (
+        <details>
+          <summary>Reasons across all brands</summary>
+          <p>Each listing is counted once by its main restriction. Missing MRP can overlap another reason.</p>
+          <RecoveryReasons report={totals} />
+        </details>
+      )}
+      {brand && (
+        <div className="ops-setup">
+          {brands.length > 1 ? (
+            <label>
+              Review a brand
+              <select value={brand.connection} onChange={(event) => select(event.target.value)}>
+                {brands.map((row) => (
+                  <option key={row.connection} value={row.connection}>
+                    {row.name} · {number(row.restricted)} restricted
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : <strong>{brand.name} · {number(brand.restricted)} restricted</strong>}
+          {brandCount > brands.length && (
+            <p>Showing {number(brands.length)} of {number(brandCount)} affected connections, ordered by reported stock.</p>
+          )}
+          {brand.paused && <p>Automatic sync is paused for this brand.</p>}
+          {!brand.connected && <p>The original brand connection is missing.</p>}
+          <RecoveryReasons report={brand} />
+          {!!brand.missingMRP && (
+            <p>
+              {number(brand.missingMRP)} missing verified MRP. Connect one supplier price list for this brand.
+            </p>
+          )}
+          <p>
+            Last 24 hours · {number(brand.recovered24h)} restored · {number(brand.paused24h)} paused
+          </p>
+          {brand.connected && brand.restricted > 0 && (
+            <Link to={"/admin/automatic-brand-importer?source=" + encodeURIComponent(brand.connection)}>
+              {recoveryAction(brand)}
+              {" for "}{brand.name} →
+            </Link>
+          )}
+          <details>
+            <summary>Last successful checks</summary>
+            <p>Stock · {time(brand.lastStockSync)}</p>
+            <p>Pricing · {time(brand.lastPriceSync)}</p>
+            <p>Latest restricted listing check · {time(brand.lastVerified)}</p>
+            {brand.lastTransition && <p>Last purchase status change · {time(brand.lastTransition)}</p>}
+          </details>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Supervisor({ revision }) {
   const { data, error } = useReport("operations/supervisor?limit=10", revision);
   if (!Array.isArray(data?.recent))
@@ -464,6 +586,7 @@ function Supervisor({ revision }) {
           )}
         </>
       )}
+      <Recovery revision={revision} />
       <details>
         <summary>Catalogue speed and check history</summary>
         <h3>Catalogue API · previous 15 minutes</h3>

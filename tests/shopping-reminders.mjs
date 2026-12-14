@@ -171,6 +171,9 @@ try {
   await M.Cap.deleteMany({});
   await page.getByRole("button", { name: "Send verification code" }).click();
   await page.getByLabel("Verification code").waitFor();
+  // Exercise a real pause between receiving a challenge and entering
+  // its code. Initial guest access must not unmount the product form.
+  await page.waitForTimeout(500);
   await page.getByLabel("Verification code").fill(sends.at(-1).code);
   await page.getByRole("button", { name: "Verify and enable" }).click();
   await page.getByText("Your reminder is enabled.").waitFor();

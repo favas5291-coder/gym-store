@@ -333,3 +333,21 @@
   padding: 0;
   margin: 12px 0;
 }
+.ops-recovery {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 18px;
+}
+.ops-recovery h3 {
+  margin: 0;
+}
+.ops-recovery small {
+  color: #4c625e;
+}
+.ops-recovery .ops-setup > a {
+  min-height: 44px;
+  padding-block: 5px;
+}
+.ops-recovery .ops-setup .ops-entry {
+  background: white;
+}

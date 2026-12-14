@@ -67,7 +67,10 @@ test("retail commitments survive purchase restrictions, respect expiry and never
   assert.equal(previewStatus(p,"Grey").label,"From ₹1,799");
   assert.equal(previewStatus(p,"Grey").deal,null);
   assert.equal(previewStatus(p,"Grey","S").deal.percent,18);
-  assert.equal(previewStatus(p,"Grey","S").stock,"Temporarily unavailable");
+  assert.equal(previewStatus(p,"Grey","S").stock,"Ordering paused");
+  assert.equal(previewStatus(p,"Grey","S").reported,true);
+  assert.equal(previewStatus(p,"Grey","M").reported,false);
+  assert.equal(previewStatus(p,"Grey","S",d.expires).reported,false);
   assert.equal(previewStatus(p,"Black").stock,"Out of stock");
   assert.equal(previewStatus(p,"Black").label,"₹699");
   assert.equal(previewStatus(p,"Black",null,d.retailUntil).price,null);

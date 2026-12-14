@@ -149,6 +149,21 @@ try {
       return send({ message: "Request confirmed." });
     }
     if (path === "purchasing") return send(purchase);
+    if (path === "operations/recovery") {
+      const held = { restricted: 6, withStock: 4, soldOut: 1, unknown: 1 };
+      const stats = {
+        ...held, recovered24h: 2, paused24h: 1, missingMRP: 6,
+        reasons: [{ ...held, code: "mrp", label: "Verified MRP missing" }],
+      };
+      return send({ stale: false, snapshot: {
+        checkedAt: now, totals: stats, brandCount: 2,
+        brands: [
+          { ...stats, name: "Motion Supply", connection: "b1", connected: true, lastStockSync: now },
+          { name: "Field Studio", connection: "b2", connected: true, restricted: 0, reasons: [],
+            recovered24h: 0, paused24h: 0, missingMRP: 0 },
+        ],
+      } });
+    }
     if (path === "operations/supervisor") return send({
       stale: false,
       responses: { requests: 68, meanResponseMs: 107, slowResponses: 1, serverErrors: 0 },
@@ -206,6 +221,13 @@ try {
   await page.getByRole("heading", { name: "Automation health" }).waitFor();
   await page.getByText(/Live spending off/).waitFor();
   await page.getByText("Review purchasing →", { exact: true }).waitFor();
+  const sourceLink = page.getByRole("link", { name: "Review MRP source for Motion Supply →" });
+  await sourceLink.waitFor();
+  assert.equal(await sourceLink.getAttribute("href"), "/admin/automatic-brand-importer?source=b1");
+  await page.getByLabel("Review a brand").selectOption("b2");
+  assert.equal(await sourceLink.count(), 0);
+  await page.getByLabel("Review a brand").selectOption("b1");
+  await page.getByText("6 missing verified MRP.", { exact: false }).waitFor();
   await click("Catalogue speed and check history");
   await page.getByText("No longer flagged · Technical maintenance").waitFor();
   await page.getByText("107", { exact: true }).waitFor();

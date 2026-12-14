@@ -30,7 +30,9 @@ try {
   await panel.waitFor();
   assert.match(await panel.innerText(), /From ₹599/i);
   assert.match(await panel.locator("li").first().innerText(), /Out of stock/i);
-  assert.equal(await panel.locator("li[data-state=restricted]").count(), 2);
+  assert.match(await panel.innerText(), /Ordering is paused on GymDrobe/i);
+  assert.match(await panel.locator("li[data-state=reported]").innerText(), /In stock/i);
+  assert.match(await panel.locator("li[data-state=unknown]").innerText(), /Unconfirmed/i);
   assert.equal(await page.locator(".product-primary-actions").count(), 0);
   assert.match(await panel.locator("a").getAttribute("href"), /availability=in-stock/);
   assert.equal(await page.locator(".main-photo img").first().evaluate(el => getComputedStyle(el).objectFit), "contain");

@@ -1,3 +1,4 @@
+import AvailabilityWatch from "../components/AvailabilityWatch.jsx";
 import VerificationPanel from "../components/VerificationPanel.jsx";
 import ShoppingReminder from "../components/ShoppingReminder.jsx";
 import useTouchTap from "../hooks/useTouchTap.js";
@@ -705,6 +706,7 @@ function ProductDetail({
           </div>
 
           </>}
+          <AvailabilityWatch product={product} color={selectedColor} />
           <details
             className="product-description"
           >
