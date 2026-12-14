@@ -45,7 +45,7 @@ function Picker({ products, ids, pick, close, replacing }) {
   );
 }
 
-function ChoiceGuide({ products, compareIds, toggleCompare }) {
+function ChoiceGuide({ products, compareIds, toggleCompare, ready }) {
   const [prefs, setPrefs] = useState(null);
   const result = useRef(null);
   useEffect(() => {
@@ -66,7 +66,7 @@ function ChoiceGuide({ products, compareIds, toggleCompare }) {
       <p>Find gear you can buy today. Choose as many preferences as you like.</p>
       <form onSubmit={event => {
         event.preventDefault();
-        setPrefs(Object.fromEntries(new FormData(event.currentTarget)));
+        if (ready) setPrefs(Object.fromEntries(new FormData(event.currentTarget)));
       }} onChange={() => setPrefs(null)}>
         <fieldset>
           <legend>What are you shopping for?</legend>
@@ -81,7 +81,7 @@ function ChoiceGuide({ products, compareIds, toggleCompare }) {
           <label>Maximum price (₹)<input name="budget" type="number" inputMode="numeric" placeholder="Any budget" min="1" /></label>
           {Object.entries(options).map(([key, values]) => (
             <label key={key}>{({brand:"Brand",color:"Colour",size:"Size"})[key]}
-              <select name={key}><option value="">Any</option>{values.map(item => <option key={item}>{item}</option>)}</select>
+              <select name={key} disabled={!ready}><option value="">Any</option>{values.map(item => <option key={item}>{item}</option>)}</select>
             </label>
           ))}
           <label>Fit<input name="fit" placeholder="e.g. slim" maxLength={48} /></label>
@@ -89,7 +89,8 @@ function ChoiceGuide({ products, compareIds, toggleCompare }) {
           <label>Product or feature<input name="features" placeholder="e.g. zip pocket" maxLength={80} /></label>
         </div>
         <label className="gd-check"><input type="checkbox" name="reviewed" /> 4 ★ and above from verified GymDrobe buyers</label>
-        <button type="submit" className="gd-primary">Find my matches</button>
+        {!ready && <p role="status">Loading live options…</p>}
+        <button type="submit" className="gd-primary" disabled={!ready}>Find my matches</button>
       </form>
       {prefs && <div className="gd-guide-results" ref={result} aria-live="polite">
         {!matches.length ? <p>No in-stock choices match all your preferences. Try removing one filter.</p> :
@@ -200,7 +201,7 @@ function Comparison({ products, onRemove, onReplace }) {
 }
 
 export default function ComparePage() {
-  const { products, loading, error, refreshProducts } = useCatalog();
+  const { products, loaded, fullCatalogError, refreshProducts, ensureProducts, publicRoute } = useCatalog();
   const { compareIds, setComparison, toggleCompare } = useShoppingTools();
   const { shoppingKey, notify } = useStore();
   const [params, setParams] = useSearchParams();
@@ -210,8 +211,37 @@ export default function ComparePage() {
   const [link, setLink] = useState("");
   const guide = params.has("guide");
   const shared = params.has("items");
-  const ids = shared ? shortlist(params.get("items").split(",")) : compareIds;
-  const compared = ids.map(id => products.find(p => p.id === id)).filter(Boolean);
+  // Shared links and saved lists need at most four products. Fetch the full
+  // catalogue only when the user opens a picker or needs recommendations.
+  const ids = shortlist(shared ? params.get("items").split(",") : compareIds);
+  const selection = guide ? "" : ids.join(",");
+  const { load, getPage } = publicRoute;
+  const paths = useMemo(() => selection ? selection.split(",").map(id =>
+    "/products/" + encodeURIComponent(id) + "?view=detail") : [], [selection]);
+  const needsCatalogue = guide || picker !== null;
+  useEffect(() => {
+    if (needsCatalogue || loaded) ensureProducts();
+  }, [needsCatalogue, loaded, ensureProducts]);
+  useEffect(() => {
+    if (!loaded) paths.forEach(path => load(path));
+    function refresh() {
+      if (document.hidden) return;
+      if (loaded) ensureProducts();
+      else paths.forEach(path => load(path, 1, true, true));
+    }
+    if (!paths.length) return;
+    document.addEventListener("visibilitychange", refresh);
+    const timer = setInterval(refresh, 300000);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      clearInterval(timer);
+    };
+  }, [paths, load, loaded, ensureProducts]);
+  const pages = loaded ? [] : paths.map(getPage);
+  const failed = pages.some(row => row?.error && row.error.status !== 404);
+  const loading = pages.some(row => !row?.finished);
+  const compared = ids.map((id,i) => loaded ? products.find(p => p.id === id) :
+    pages[i]?.rows.find(p => p.id === id)).filter(Boolean);
   const currentIds = compared.map(p => p.id);
 
   function update(next) {
@@ -246,9 +276,13 @@ export default function ComparePage() {
       <Link to="/compare" aria-current={!guide ? "page" : undefined}>Compare ({compareIds.length})</Link>
       <Link to="/compare?guide=1" aria-current={guide ? "page" : undefined}>Help Me Choose</Link>
     </nav>
-    {loading && !products.length ? <p role="status">Loading products…</p> :
-      error ? <p role="alert">We couldn’t load current products. <button onClick={() => refreshProducts()}>Retry</button></p> :
-      guide ? <ChoiceGuide {...{products,compareIds,toggleCompare}} /> : <>
+    {failed || (needsCatalogue && fullCatalogError) ?
+      <p role="alert">We couldn’t load current products. <button onClick={() => {
+        if (failed) paths.forEach(path => load(path, 1, true));
+        if (needsCatalogue && fullCatalogError) refreshProducts();
+      }}>Retry</button></p> :
+      loading ? <p role="status">Loading your picks…</p> :
+      guide ? <ChoiceGuide {...{products,compareIds,toggleCompare}} ready={loaded} /> : <>
         <h1>{shared ? "Shared comparison" : "Compare products"}</h1>
         <p>{compared.length < 2 ? "Pick two to four products from any brand to see them side by side." :
           "Differences are highlighted. Prices may vary by size or colour."}</p>
@@ -266,7 +300,8 @@ export default function ComparePage() {
           <button onClick={() => update(currentIds)}>Remove missing items</button></p>}
         {!!compared.length && <Comparison products={compared}
           onRemove={id => update(currentIds.filter(value => value !== id))} onReplace={setPicker} />}
-        {picker !== null && <Picker {...{products}} ids={currentIds} replacing={!!picker} close={() => setPicker(null)}
+        {picker !== null && !loaded && <p role="status">Loading products…</p>}
+        {picker !== null && loaded && <Picker {...{products}} ids={currentIds} replacing={!!picker} close={() => setPicker(null)}
           pick={id => {
             update(picker ? currentIds.map(value => value === picker ? id : value) : [...currentIds,id]);
             setPicker(null);

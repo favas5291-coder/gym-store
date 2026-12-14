@@ -16,11 +16,17 @@ try {
   await mockStorefront(context,products);
   const page = await context.newPage();
   const errors = [];
+  let catalogueReads = 0;
+  page.on("request", req => {
+    if (new URL(req.url()).pathname === "/api/products") catalogueReads++;
+  });
   page.on("pageerror", err => { console.error(err.message); errors.push(err.message); });
   page.setDefaultTimeout(18000);
   await page.goto(fixture.url + "/compare");
   const section = page.locator(".gd-compare");
   const button = name => section.getByRole("button",{name,exact:true});
+  await button("Add product").waitFor();
+  assert.equal(catalogueReads, 0, "empty comparisons do not download the catalogue");
   for (const p of products.slice(0,2)) {
     await button("Add product").click();
     await page.locator(".gd-picker button").filter({hasText:p.name}).click();
@@ -66,10 +72,12 @@ try {
   await page.locator(".gd-picks button").first().click();
   await section.getByText("Compare now (2)").click();
   await button("Quick add Echo Training Tee").waitFor();
+  const beforeShared = catalogueReads;
   await page.goto(fixture.url + "/compare?items=" + products.map(p => p.id).join(","));
   await section.locator(".comparison-table").waitFor();
   assert.equal(await section.locator(".comparison-table thead th").count(),5);
   assert.equal(await button("Add product").count(),0);
+  assert.equal(catalogueReads, beforeShared, "shared links only fetch selected product details");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),false);
   await section.getByText("Back to my picks").click();
   await page.getByRole("heading",{name:"Compare products",exact:true}).waitFor();
