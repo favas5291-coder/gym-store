@@ -1,0 +1,334 @@
+.internal-workspace:has(.ops-page) .admin-shortcuts summary {
+  cursor: pointer;
+  padding: 12px 4%;
+  background: #eff5ef;
+  color: #103f38;
+  font-weight: 650;
+}
+.ops-page {
+  --ink: #103f38;
+  --line: #d9e2dd;
+  color: var(--ink);
+  width: min(100%, 1080px);
+  margin: 0 auto;
+  padding: clamp(20px, 4vw, 44px) 16px 110px;
+  font-size: 15px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.ops-page * {
+  box-sizing: border-box;
+  min-width: 0;
+  scroll-margin-top: 180px;
+}
+.ops-page :is(h1, h2, h3, p, dl, dd, summary) {
+  margin: 0;
+}
+.ops-page h1 {
+  font-size: clamp(27px, 4vw, 36px);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+.ops-page h2 {
+  font-size: 20px;
+  line-height: 1.35;
+  letter-spacing: -0.015em;
+}
+.ops-page h3 {
+  font-size: 16px;
+  margin-top: 15px;
+}
+.ops-page p,
+.ops-page footer {
+  color: #4c625e;
+  font-size: 14px;
+  margin: 6px 0;
+}
+.ops-page footer {
+  justify-content: center;
+}
+.ops-page a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 14px;
+  color: #105c49;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 650;
+}
+.ops-page :is([role="alert"], [role="status"]) {
+  padding: 10px 13px;
+  background: #f0f5ef;
+  border-radius: 8px;
+}
+.ops-page [role="alert"] {
+  color: #943819;
+  background: #fff0e8;
+}
+.ops-page :is(button, input, select) {
+  font: inherit;
+  min-height: 44px;
+  border-radius: 9px;
+}
+.ops-page button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid transparent;
+  color: white;
+  background: #10453b;
+  padding: 10px 16px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.ops-page button:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+.ops-page button:not(:disabled):hover {
+  filter: brightness(0.92);
+}
+.ops-page :focus-visible {
+  outline: 3px solid #20806d;
+  outline-offset: 3px;
+}
+.ops-page .ops-danger {
+  background: #fff6f1;
+  border-color: #eab7a4;
+  color: #8b3116;
+}
+.ops-page .ops-outline,
+.ops-controls button[aria-pressed="false"] {
+  color: var(--ink);
+  border-color: var(--line);
+  background: white;
+}
+.ops-page .ops-controls,
+.ops-page footer,
+.ops-page .ops-flex,
+.ops-values div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ops-page .ops-flex,
+.ops-values div {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ops-page .ops-controls button {
+  padding: 8px 12px;
+  font-size: 14px;
+}
+.ops-controls [role="group"] {
+  display: inline-flex;
+  gap: 3px;
+}
+.ops-page .ops-card,
+.ops-page .ops-strip {
+  padding: clamp(15px, 2.4vw, 25px);
+  border-radius: 17px;
+  margin: 16px 0;
+}
+.ops-page .ops-card {
+  background: white;
+  border: 1px solid var(--line);
+}
+.ops-values {
+  display: grid;
+}
+.ops-values div {
+  padding: 8px 0;
+  gap: 4px;
+  color: #466059;
+  border-bottom: 1px solid #eef1ee;
+}
+.ops-values div:last-child {
+  border: 0;
+}
+.ops-values dd {
+  font-weight: 700;
+  color: var(--ink);
+}
+.ops-pair,
+.ops-roles,
+.ops-strip,
+.ops-strip .ops-values,
+.ops-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 30px;
+}
+.ops-page .ops-strip {
+  background: #10453b;
+  color: white;
+  gap: 18px;
+}
+.ops-strip .ops-values {
+  column-gap: 12px;
+}
+.ops-strip .ops-values div {
+  display: block;
+  border: none;
+  color: #e6f6ec;
+  font-size: 14px;
+  padding: 0;
+}
+.ops-strip dd {
+  color: white;
+  font-size: clamp(19px, 2.4vw, 26px);
+  line-height: 1.2;
+  margin-top: 6px;
+}
+.ops-page details {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+}
+.ops-page summary {
+  cursor: pointer;
+  padding: 14px 0;
+  font-weight: 700;
+}
+.ops-roles details {
+  margin: 0;
+}
+.ops-roles details[open] {
+  padding-bottom: 10px;
+}
+.ops-roles summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ops-roles summary span:first-child::before {
+  content: "▸ ";
+}
+.ops-roles details[open] summary span:first-child::before {
+  content: "▾ ";
+}
+.ops-tag {
+  border-radius: 16px;
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  background: #fff1dd;
+  color: #854715;
+  text-align: center;
+}
+.ops-tag:is([data-state="Active"], [data-state="Processing"]) {
+  background: #e2f2e6;
+  color: #11593a;
+}
+.ops-tag:is([data-state="Off"], [data-state="Not configured"]) {
+  background: #eff1ef;
+  color: #465b54;
+}
+.ops-tag[data-state="Failed"] {
+  color: #8b3116;
+  background: #fff0e8;
+}
+.ops-entry {
+  padding: 10px 14px;
+  background: #faf9f5;
+  border-radius: 9px;
+  margin: 7px 0;
+}
+.ops-entry .ops-values {
+  margin-bottom: 8px;
+}
+.ops-page .ops-entry summary {
+  padding: 4px 0;
+}
+.ops-page label {
+  display: grid;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+}
+.ops-page :is(input:not([type="checkbox"]), select) {
+  width: 100%;
+  color: var(--ink);
+  font-size: 16px;
+  background: white;
+  border: 1px solid #a7bbb1;
+  padding: 9px 12px;
+}
+.ops-page .ops-approval {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 16px 0;
+  font-weight: 500;
+}
+.ops-page input[type="checkbox"] {
+  min-height: 20px;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  margin: 1px 0;
+  accent-color: var(--ink);
+}
+.ops-fields {
+  row-gap: 12px;
+  margin: 14px 0;
+}
+.ops-setup {
+  border-radius: 10px;
+  margin-top: 14px;
+  background: #f8f9f5;
+  padding: 16px;
+}
+.ops-setup h3 {
+  margin-top: 0;
+  font-size: 18px;
+}
+.ops-setup form {
+  margin-top: 15px;
+}
+.ops-setup .ops-values {
+  margin-bottom: 10px;
+}
+@media (max-width: 730px) {
+  .ops-pair,
+  .ops-strip,
+  .ops-roles,
+  .ops-fields {
+    grid-template-columns: 1fr;
+  }
+  .ops-page .ops-controls {
+    gap: 4px;
+    width: 100%;
+  }
+  .ops-controls [role="group"] {
+    flex: 1;
+  }
+  .ops-controls [role="group"] button {
+    flex: 1;
+  }
+  .ops-page .ops-controls button {
+    font-size: 13px;
+    padding: 7px 5px;
+  }
+  .ops-controls .ops-outline {
+    min-width: 44px;
+  }
+  .ops-spending button {
+    width: 100%;
+  }
+  .ops-page .ops-strip dt {
+    font-size: 13px;
+  }
+  .ops-page .ops-setup {
+    padding: 12px;
+  }
+}
+.ops-page .ops-suggestions {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}

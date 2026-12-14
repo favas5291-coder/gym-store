@@ -1,0 +1,308 @@
+// Local Vite + controlled API replies. No real admin access or supplier orders.
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { createServer } from "vite";
+import { chromium, webkit } from "playwright";
+
+const port = 49317;
+const root = "http://127.0.0.1:" + port;
+process.env.VITE_API_URL = root + "/api";
+process.env.VITE_API_FALLBACK = "false";
+const output = process.env.GYMDROBE_OPERATIONS_PROOF || "test-results/operations";
+const engine = process.env.GYMDROBE_PARTNER_BROWSER === "webkit" ? webkit : chromium;
+const server = await createServer({
+  logLevel: "error",
+  server: { host: "127.0.0.1", port, strictPort: true },
+});
+let browser;
+const now = new Date().toISOString();
+const finance = {
+  sales: 489900,
+  received: 350000,
+  purchases: 295000,
+  refunds: 0,
+  shipping: 6000,
+  expenses: null,
+  estimatedContribution: 22900,
+  realizedContribution: null,
+  reimbursed: 0,
+  grossMarkup: 39200,
+  codAdvances: 0,
+  codDue: 139900,
+};
+const counts = {
+  brands: 2,
+  products: 51,
+  variants: 233,
+  purchasable: 42,
+  visible: 48,
+  missingMRP: 6,
+  restocked: 6,
+  orders: 4,
+  delivered: 1,
+  purchased: 3,
+  attention: 1,
+  automaticPurchase: 2,
+  unresolvedCosts: 2,
+  cancelled: 0,
+  returns: 0,
+};
+const brand = {
+  id: "b1",
+  brand: "Motion Supply",
+  connected: true,
+  directShipping: true,
+  enabled: false,
+  spentTodayPaise: 0,
+};
+const purchase = {
+  liveEnabled: false,
+  paused: false,
+  lastCheck: now,
+  counts: { review: 0, uncertain: 1, submitted: 0, purchased: 3 },
+  brands: [
+    brand,
+    { id: "b2", brand: "Field Studio", connected: false, directShipping: false, enabled: false },
+  ],
+  issues: [
+    {
+      orderNumber: "GD-721",
+      brand: brand.brand,
+      status: "uncertain",
+      reason: "Confirm the supplier receipt.",
+      updatedAt: now,
+    },
+  ],
+};
+const roles = [
+  "Brand research",
+  "Product listing",
+  "Pricing",
+  "Inventory",
+  "Purchasing",
+  "Delivery",
+  "Customer support",
+  "Finance",
+].map((name, i) => ({
+  name,
+  id: name.toLowerCase().split(" ").pop(),
+  status: ["Active", "Processing", "Active", "Active", "Off", "Active", "Needs review", "Active"][i],
+  heartbeat: now,
+  lastWork: now,
+  detail: "Test report",
+}));
+const writes = [];
+const receipts = [];
+let unavailable = false,
+  reviews = 0;
+const clientErrors = [];
+try {
+  await server.listen();
+  browser = await engine.launch({
+    executablePath:
+      (engine === webkit ? process.env.GYMDROBE_WEBKIT_PATH : process.env.GYMDROBE_CHROMIUM_PATH) ||
+      undefined,
+  });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1060 }, serviceWorkers: "block" });
+  page.setDefaultTimeout(8000);
+  page.on("pageerror", (error) => clientErrors.push(error.message));
+  await page.addInitScript(() => localStorage.setItem("gymdrobe-auth-token", "demo-admin"));
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.origin !== root) return route.abort();
+    if (!url.pathname.startsWith("/api/")) return route.continue();
+    const send = (obj) => route.fulfill({ json: { success: true, ...obj } });
+    if (url.pathname === "/api/auth/me")
+      return send({ user: { id: "demo", role: "admin", name: "Test Admin" } });
+    const path = url.pathname.replace(/^\/api\/admin\//, "");
+    if (path === "catalogue-review") {
+      reviews++;
+      return send({
+        scanned: 50,
+        examples: 14,
+        issues: [
+          {
+            name: "Loose Joggers",
+            brand: "Test Brand",
+            connection: "b1",
+            reason: "Check category",
+            suggestion: "Joggers",
+          },
+        ],
+      });
+    }
+    if (!/^(operations|purchasing)/.test(path)) return send({ products: [], orders: [], brands: [] });
+    assert.equal(req.headers().authorization, "Bearer demo-admin");
+    if (req.method() !== "GET") {
+      const body = req.postDataJSON();
+      if (path === "operations/ledger/1/expenses") {
+        receipts.push(body);
+        return send({});
+      }
+      writes.push([path, body]);
+      if (path === "purchasing/pause") purchase.paused = body.paused;
+      else if (path === "purchasing/b1/test") brand.testedAt = new Date().toISOString();
+      else if (path === "purchasing/b1") Object.assign(brand, body, { testedAt: null });
+      else throw Error("Unexpected write");
+      return send({ message: "Request confirmed." });
+    }
+    if (path === "purchasing") return send(purchase);
+    if (path === "operations/ledger/1/history") return send({ revisions: [] });
+    if (path === "operations/ledger")
+      return send({
+        entries: [
+          {
+            orderId: "1",
+            canConfirmExpenses: true,
+            evidenceVersion: "abc123",
+            orderNumber: "GD-721",
+            status: "Confirmed",
+            createdAt: now,
+            ...finance,
+            reasons: ["Check expenses."],
+          },
+        ],
+      });
+    if (path === "operations/daily")
+      return send({ reports: [{ day: "2026-12-12", counts, finance, recordedAt: now }] });
+    if (unavailable) return route.fulfill({ status: 503, json: { success: false } });
+    const period = url.searchParams.get("period");
+    return send({
+      asOf: now,
+      since: now,
+      period,
+      roles,
+      counts: { ...counts, orders: period === "today" ? 4 : 7 },
+      finance,
+    });
+  });
+  await mkdir(output, { recursive: true });
+  const capture = async (name, width) => {
+    await page.setViewportSize({ width, height: width === 390 ? 840 : 1060 });
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    await page.screenshot({
+      path: output + "/operations-fixture-" + engine.name() + "-" + name + ".png",
+      fullPage: true,
+    });
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      "page overflow",
+    );
+  };
+  const click = (s) => page.getByText(s, { exact: true }).first().click();
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await page.goto(root + "/admin/operations", { waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { name: "Automation health" }).waitFor();
+  await page.getByText(/Live spending off/).waitFor();
+  await capture("desktop", 1440);
+  await capture("mobile", 390);
+  assert.equal(reviews, 0);
+  await click("Catalogue review and suggestions");
+  await page.getByText("Suggestion · Joggers").waitFor();
+  assert.equal(reviews, 1);
+  assert.equal(
+    await page.locator(".ops-suggestions a").getAttribute("href"),
+    "/admin/automatic-brand-importer?source=b1",
+  );
+  await click("Catalogue review and suggestions");
+  await click("This week");
+  await page.locator(".ops-strip dd", { hasText: "7" }).first().waitFor();
+  await click("Order ledger · latest 25");
+  await page.locator(".ops-entry summary", { hasText: "GD-721" }).click();
+  await page.getByText("Check expenses.").waitFor();
+  await click("Recent order history");
+  await page.getByText("No recorded history yet.").waitFor();
+  await click("Confirm order costs");
+  for (const [key, value] of Object.entries({
+    reference: "FEE-INV-1",
+    gatewayPaise: "10.20",
+    taxPaise: "22.99",
+    returnShippingPaise: "0",
+    otherPaise: "19",
+    reimbursementPaise: "0",
+  }))
+    await page.locator('[name="' + key + '"]').fill(value);
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await button("Review receipt").click();
+  assert.equal(receipts.length, 0);
+  page.once("dialog", (dialog) => dialog.accept());
+  await button("Review receipt").click();
+  await page.getByText(/Costs recorded for GD-721/).waitFor();
+  assert.deepEqual(receipts, [
+    {
+      reference: "FEE-INV-1",
+      evidenceVersion: "abc123",
+      gatewayPaise: 1020,
+      taxPaise: 2299,
+      returnShippingPaise: 0,
+      otherPaise: 1900,
+      reimbursementPaise: 0,
+    },
+  ]);
+  await click("Daily reports");
+  await page.getByText(/2026-12-12/).waitFor();
+  await click("Supplier connections and spending limits");
+  await page.getByLabel("Connected brand").selectOption("b2");
+  assert.ok(await button("Test connection").isDisabled());
+  await page.getByLabel("Connected brand").selectOption("b1");
+  assert.ok(await page.locator(".ops-approval input").isDisabled());
+  assert.equal(writes.length, 0);
+  purchase.liveEnabled = true;
+  await page.goto(root + "/admin/operations?brand=b1", { waitUntil: "domcontentloaded" });
+  await button("Test connection").click();
+  const enable = button("Enable automatic purchasing for Motion Supply");
+  const approval = page.locator(".ops-approval input");
+  await page.locator(".ops-approval input:enabled").waitFor();
+  assert.ok(await enable.isDisabled());
+  const enter = (key, text) => page.locator('[name="' + key + '"]').fill(text);
+  await enter("perOrderPaise", "1500.29");
+  await enter("dailyPaise", "999");
+  await enter("minContributionPaise", "17.19");
+  await enter("maxShippingPaise", "70");
+  await enter("expensesPaise", "20");
+  await approval.check();
+  await enable.click();
+  await page.getByText(/daily limit must cover/).waitFor();
+  await enter("dailyPaise", "2000");
+  assert.ok(await enable.isDisabled());
+  await approval.check();
+  await enable.click();
+  await button("Disable for Motion Supply").waitFor();
+  assert.deepEqual(writes[1], [
+    "purchasing/b1",
+    {
+      enabled: true,
+      approved: true,
+      perOrderPaise: 150029,
+      dailyPaise: 200000,
+      minContributionPaise: 1719,
+      maxShippingPaise: 7000,
+      expensesPaise: 2000,
+    },
+  ]);
+  await click("View purchasing issues (1)");
+  await page.getByText(/Do not repurchase/).waitFor();
+  await capture("brand", 390);
+  unavailable = true;
+  await button("Refresh operations").click();
+  await page.getByText(/Couldn’t load business overview/).waitFor();
+  await button("Pause automatic purchasing").click();
+  await button("Lift global pause").waitFor();
+  assert.equal(purchase.paused, true);
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await button("Lift global pause").click();
+  assert.equal(writes.length, 3);
+  await button("Disable for Motion Supply").click();
+  await page.getByText("Policy off").waitFor();
+  assert.deepEqual(writes.at(-1), ["purchasing/b1", { enabled: false }]);
+  assert.deepEqual(clientErrors, []);
+  console.log(
+    "PASS",
+    engine.name(),
+    "mobile/desktop reports, catalogue review on demand, receipts, approval, spending limits, independent stop, no writes on navigation",
+  );
+} finally {
+  await browser?.close();
+  await server.close();
+}

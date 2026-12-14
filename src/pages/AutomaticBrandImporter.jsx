@@ -1,4 +1,4 @@
-import { listingProgress } from "../utils/brandPublication";
+import { importProblems, listingProgress } from "../utils/brandPublication";
 import ImportRepair from "../components/ImportRepair";
 import PriceRule from "../components/PriceRule";
 import { priceMethods } from "../utils/smartPrice";
@@ -956,6 +956,7 @@ export default function AutomaticBrandImporter() {
               <summary>Import history</summary>
               {detail.jobs.map((j) => {
                 const { checked, expected } = listingProgress(j, source);
+                const problems = importProblems(j);
                 return (
                   <article key={j._id}>
                     {j.mode === "prepare" && <p>Private catalogue check</p>}
@@ -971,7 +972,7 @@ export default function AutomaticBrandImporter() {
                       <progress
                         value={expected ? checked : undefined}
                         max={expected || 1}
-                        aria-label="Processed discovered products"
+                        aria-label={j.discoveryMethod === "sitemap" ? "Catalogue pages checked" : "Products checked"}
                       />
                     )}
                     <p>
@@ -982,14 +983,15 @@ export default function AutomaticBrandImporter() {
                       · {j.published} newly published · {j.updated} updated ·{" "}
                       {j.skipped} already listed ·{" "}
                       {j.repaired != null && j.repaired + " recovered · "}
-                      {j.review || 0} needing review · {j.failed} failed
+                      {j.review || 0} needing review
                     </p>
+                    {problems && <p className="pub-problems">{problems}</p>}
                     {j.scanError && (
                       <p>
                         {j.scanError}{" "}
                         {j.active
                           ? "The worker will retry automatically."
-                          : "Update the feed or credentials in Connection settings."}
+                          : j.status === "connection-required" && "Check the authorized feed in Connection settings."}
                       </p>
                     )}
                     {j.issues.map((e, i) => (

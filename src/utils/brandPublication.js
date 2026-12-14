@@ -155,6 +155,39 @@ export function primaryAction({
   return ["busy", "Checking store visibility…"];
 }
 
+// Page lookups happen before product validation. A skipped URL has no product
+// row to fail, and job.skipped counts already known products separately.
+export function importProblems(job) {
+  if (!job) return "";
+  const problems = [];
+  const skipped = job.discoverySkipped;
+  if (skipped > 0) {
+    const reasons = job.discoveryReasons || {};
+    const details = [
+      ["http404", "without product data (404)"],
+      ["policy", "excluded by site policy"],
+      ["specialProduct", "with unsupported product types"],
+      ["media", "without photographs"],
+      ["identity", "with unclear identities"],
+      ["currency", "with currency issues"],
+      ["priceMismatch", "with conflicting prices"],
+      ["variant", "with unverified variants"],
+      ["unverifiedOffer", "with unverified offers"],
+      ["invalidResponse", "with unreadable responses"],
+    ].flatMap(([key, text]) => reasons[key] > 0 ? [`${reasons[key]} ${text}`] : []);
+    const entries = skipped === 1 ? "entry" : "entries";
+    if (reasons.http404 === skipped) {
+      problems.push(`${skipped} sitemap ${entries} skipped because product data was unavailable (404)`);
+    } else {
+      problems.push(`${skipped} sitemap ${entries} skipped`);
+      if (details.length) problems.push(details.join(", "));
+    }
+  }
+  if (job.failed > 0)
+    problems.push(`${job.failed} product ${job.failed === 1 ? "check" : "checks"} failed`);
+  return problems.join(" · ");
+}
+
 // "discovered" counts distinct records examined by this job. A previous scan's
 // catalogue size is never an expected total for a later supplier response.
 export function listingProgress(job, source) {

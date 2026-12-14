@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  importProblems,
   listingProgress,
   primaryAction,
   publicationAction,
@@ -172,4 +173,33 @@ test("sitemap progress counts skipped addresses separately from saved listings",
   assert.equal(progress.checked,5);
   assert.equal(progress.percent,50);
   assert.equal(progress.label,"Importing Products…");
+});
+
+test("missing product endpoints remain visible during discovery and after a stopped import", () => {
+  const job = {
+    mode: "sync", active: true, discoveryMethod: "sitemap", discovered: 0,
+    discoverySkipped: 9, discoveryReasons: { http404: 9 }, expected: 321, failed: 0,
+  };
+  assert.equal(listingProgress(job, {}).checked, 9);
+  assert.equal(importProblems(job), "9 sitemap entries skipped because product data was unavailable (404)");
+  const stopped = { ...job, active: false, status: "connection-required",
+    discoverySkipped: 318, discoveryReasons: { http404: 318 } };
+  assert.equal(listingProgress(stopped, {}).checked, 318);
+  assert.match(importProblems(stopped), /318 sitemap entries skipped/);
+  assert.doesNotMatch(importProblems(stopped), /321|0 failed/);
+});
+
+test("discovery skips, product failures and unchanged listings are different outcomes", () => {
+  assert.equal(importProblems(null), "");
+  assert.equal(importProblems({ failed: 0, skipped: 27 }), "");
+  assert.equal(importProblems({ failed: 2 }), "2 product checks failed");
+  assert.equal(importProblems({ discoverySkipped: 1 }), "1 sitemap entry skipped");
+  assert.equal(
+    importProblems({
+      skipped: 14, discoverySkipped: 4,
+      discoveryReasons: { policy: 1, priceMismatch: 2, specialProduct: 1 },
+      failed: 1,
+    }),
+    "4 sitemap entries skipped · 1 excluded by site policy, 1 with unsupported product types, 2 with conflicting prices · 1 product check failed",
+  );
 });

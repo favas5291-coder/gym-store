@@ -1,3 +1,4 @@
+import { safeCourierUrl } from "../utils/courierTracking.js";
 import { useId } from "react";
 import { money } from "../utils/productPricing.js";
 
@@ -18,6 +19,14 @@ export function formatOrderStatus(value) {
     processing: "Processing",
     packed: "Processing",
     shipped: "Shipped",
+    "in-transit": "In transit",
+    "attempt-failed": "Delivery attempted",
+    "delivery-failed": "Delivery failed",
+    "returned-to-origin": "Returned to sender",
+    "return-collected": "Return collected",
+    "return-in-transit": "Return in transit",
+    "return-received": "Return received",
+    delayed: "Delayed",
     "out-for-delivery": "Out for delivery",
     delivered: "Delivered",
     cancelled: "Cancelled",
@@ -311,4 +320,34 @@ export default function OrderPaymentDetails({
     </section>
   );
 }
-export function SupplierShipmentDetails({order={}}){if(!order.supplierShipments?.length)return null;return <section className="panel" aria-label="Separate shipments"><h2>Separate shipments</h2><p>Your items may arrive in separate shipments. Tracking is recorded separately for each group.</p>{order.supplierShipments.map(s=><article key={s.key}><h3>{s.itemIndices.map(i=>order.items?.[i]?.name||"Purchased item").join(", ")}</h3><p>{formatOrderStatus(s.status)}</p>{s.trackingNumber&&<p>{s.carrier} · {s.trackingNumber}</p>}{s.trackingUrl&&/^https:\/\//i.test(s.trackingUrl)&&<a href={s.trackingUrl} target="_blank" rel="noopener noreferrer">Track this shipment</a>}{s.deliveredAt&&<p>Recorded delivery: {formatOrderDate(s.deliveredAt)}</p>}</article>)}</section>;}
+export function SupplierShipmentDetails({ order = {} }) {
+  if (!order.supplierShipments?.length) return null;
+  const separate = order.supplierShipments.length > 1;
+  const title = separate ? "Separate shipments" : "Shipment details";
+  return (
+    <section className="panel" aria-label={title}>
+      <h2>{title}</h2>
+      {separate && (
+        <p>Your items may arrive separately. Each parcel has its own tracking updates.</p>
+      )}
+      {order.supplierShipments.map((s) => {
+        const link = safeCourierUrl(s.trackingUrl);
+        const problem = ["delivery-failed", "delayed", "attempt-failed", "returned-to-origin"].includes(s.status);
+        return (
+          <article key={s.key} style={{ overflowWrap: "anywhere" }}>
+            <h3>{s.itemIndices.map(i => order.items?.[i]?.name || "Purchased item").join(", ")}</h3>
+            <p className={problem ? "notice" : "status-pill"}>{formatOrderStatus(s.status)}</p>
+            {s.trackingNumber && <p>{s.carrier} · {s.trackingNumber}</p>}
+            {link && <a href={link} target="_blank" rel="noopener noreferrer">Track this shipment</a>}
+            {s.deliveredAt && <p>Delivered on {formatOrderDate(s.deliveredAt)}</p>}
+            {!problem && !s.deliveredAt && s.expectedDelivery &&
+              Date.parse(s.expectedDelivery) > Date.now() && (
+                <p>Expected by {formatOrderDate(s.expectedDelivery)}</p>
+            )}
+            {s.updatedAt && <p className="muted">Last update {formatOrderDate(s.updatedAt)}</p>}
+          </article>
+        );
+      })}
+    </section>
+  );
+}

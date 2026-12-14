@@ -63,7 +63,10 @@ function InboxWorkspace({ token, admin, revision }) {
       page: String(page),
     });
 
-    if (status) params.set("status", status);
+    if (admin && status === "review") {
+      params.set("status", "open");
+      params.set("priority", "review");
+    } else if (status) params.set("status", status);
 
     async function loadList() {
       try {
@@ -352,6 +355,7 @@ function InboxWorkspace({ token, admin, revision }) {
             }}
           >
             <option value="">All statuses</option>
+            <option value="review">Open — specialist review</option>
             <option value="open">Open — needs attention</option>
             <option value="waiting">Waiting for customer</option>
             <option value="resolved">Resolved</option>
@@ -375,7 +379,9 @@ function InboxWorkspace({ token, admin, revision }) {
             <article className="panel" key={item.id}>
               <div className="panel-heading">
                 <h3>{item.subject}</h3>
-                <span className="status-pill">{item.status}</span>
+                <span className="status-pill">
+                  {admin && item.priority === "review" && item.status === "open" ? "Specialist review" : item.status}
+                </span>
               </div>
 
               <p>
@@ -505,7 +511,7 @@ function InboxWorkspace({ token, admin, revision }) {
                 >
                   <strong>
                     {message.by === "store"
-                      ? "GymDrobe support"
+                      ? message.automatic ? "Automated guidance" : "GymDrobe support"
                       : admin
                         ? "Customer"
                         : "You"}

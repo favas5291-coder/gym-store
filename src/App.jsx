@@ -145,6 +145,7 @@ const FitnessKitsPage = lazy(
 );
 
 const ManualFulfilment = lazy(() => import("./pages/ManualFulfilment.jsx"));
+const OperationsPage = lazy(() => import("./pages/OperationsPage.jsx"));
 const AutomationPage = lazy(() => import("./pages/AutomationPage.jsx"));
 const PricingAutomation = lazy(() => import("./pages/PricingAutomation.jsx"));
 const InventorySync = lazy(() => import("./pages/InventorySync.jsx"));
@@ -528,7 +529,7 @@ function Layout() {
           {internal && <StoreUtilityBar />}
 
           {internal && user?.role === "admin" && (
-            <details className="admin-shortcuts" open={!["/admin/automation", "/admin/manual-fulfilment"].includes(currentPath)}>
+            <details className="admin-shortcuts" open={!["/admin/operations", "/admin/automation", "/admin/manual-fulfilment"].includes(currentPath)}>
             <summary>Admin tools</summary>
             <nav
               aria-label="Admin quick access"
@@ -578,6 +579,7 @@ function Layout() {
                 </Link>
               </div>
 
+              <Link className="text-link" to="/admin/operations">Operations</Link>
               <Link className="text-link" to="/admin/automation">Automation</Link>
               <Link className="text-link" to="/admin/manual-fulfilment">Manual fulfilment</Link>
               <Link
@@ -796,6 +798,7 @@ function Layout() {
               {[
                 ["/admin/brands", AdminBrandsPage],
                 ["/admin/manual-fulfilment", ManualFulfilment],
+                ["/admin/operations", OperationsPage],
                 ["/admin/automation", AutomationPage],
                 ["/admin/brands/inventory", InventorySync],
                 ["/admin/brands/pricing", PricingAutomation],
