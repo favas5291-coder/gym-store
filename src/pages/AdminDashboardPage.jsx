@@ -135,6 +135,7 @@ function AdminMenu() {
     [import.meta.env.VITE_MARKETPLACE_ENABLED === "true" ? "/admin/marketplace" : "/admin/suppliers", "Suppliers"],
     ["/admin/automatic-brand-importer", "AI Brand Importer"],
     ["/admin/kits", "Fitness Kits"],
+    ["/admin/operations", "Operations"],
     ["/admin/automation", "Automation"],
     ["/admin/manual-fulfilment", "Manual fulfilment"],
     ...(import.meta.env.VITE_SUPPLIER_PORTAL_ENABLED === "true" ? [["/admin/supplier-onboarding", "Supplier onboarding"]] : []),

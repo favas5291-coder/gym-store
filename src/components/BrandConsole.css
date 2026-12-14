@@ -118,6 +118,17 @@
 #brand-advanced[open] > summary::after {
   transform: rotate(225deg);
 }
+#brand-advanced .pub-operations {
+  display: block;
+  padding: 12px 0;
+  color: #104c40;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.pi-page .publication .pub-problems {
+  color: #8b490b;
+  line-height: 1.5;
+}
 @media (max-width: 600px) {
   .pub-switches {
     gap: 6px 12px;

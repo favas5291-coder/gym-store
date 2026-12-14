@@ -63,6 +63,7 @@ export default function AutomationPage() {
   const { inventory, pricing, counts: c, orders } = data || {};
   return <div className="op-page">
     <h1>Store automation</h1>
+    <Link to="/admin/operations">Operations, purchasing and finance →</Link>
     {error ? <p role="alert">Unable to refresh. Showing the last results while we retry.</p>
       : <p aria-live="polite">{data ? "Updated " + time(data.asOf) : "Checking your store…"}</p>}
     {data && <>

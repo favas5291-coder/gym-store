@@ -62,6 +62,7 @@ export default function HelpPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [guidance, setGuidance] = useState(null);
   const [revision, setRevision] = useState(0);
 
   const lock = useRef(false);
@@ -87,6 +88,7 @@ export default function HelpPage() {
     setBusy(true);
     setError("");
     setSuccess("");
+    setGuidance(null);
 
     const captured = token;
 
@@ -112,6 +114,8 @@ export default function HelpPage() {
         return;
       }
 
+      const response = data.ticket.messages?.find(message => message.automatic);
+      if (response?.text) setGuidance({ session: captured, text: response.text });
       setSuccess(
         `Request sent. Ticket ID: ${data.ticket.id}. Check Your requests below for replies.`,
       );
@@ -216,9 +220,8 @@ export default function HelpPage() {
             <h2>Send a support request</h2>
 
             <p>
-              Requests go to the GymDrobe admin inbox.
-              Replies appear on this page.
-              Email notifications are not configured.
+              You’ll get automatic guidance based on your request.
+              Your ticket stays open for the support team. Check back here for replies.
             </p>
 
             <p>Account email: {user.email}</p>
@@ -343,6 +346,12 @@ export default function HelpPage() {
               )}
 
               {success && <p role="status">{success}</p>}
+              {guidance?.session === token && guidance?.text && (
+                <div className="notice" aria-live="polite">
+                  <strong>Automated guidance</strong>
+                  <p>{guidance.text}</p>
+                </div>
+              )}
             </form>
           </section>
 

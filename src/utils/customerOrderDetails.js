@@ -46,6 +46,13 @@ export function purchasedOptions(size, color) {
 }
 
 export function cancellationAvailability(order) {
+  if (order?.cancellationReview) {
+    return {
+      eligible: false,
+      message: "Fulfilment has started. Ask support to check cancellation options.",
+    };
+  }
+
   if (
     !order ||
     !["confirmed", "processing"].includes(order.status) ||

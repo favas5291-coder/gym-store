@@ -62,6 +62,7 @@ import {
 } from "../components/StorefrontShared.jsx";
 
 import OrderPaymentDetails, {
+  SupplierShipmentDetails,
   formatOrderDate,
   formatOrderStatus,
 } from "../components/OrderPaymentDetails.jsx";
@@ -1081,6 +1082,10 @@ function OrderDetail({
               Track order
             </Link>
 
+            {order.cancellationReview && (
+              <p className="muted">{cancellationAvailability(order).message}</p>
+            )}
+
             {canCancel && (
               <button
                 type="button"
@@ -1367,6 +1372,7 @@ function OrderDetail({
               )}
           </section>
 
+          <SupplierShipmentDetails order={order} />
           <OrderPaymentDetails order={order} />
 
           <PaymentRecovery

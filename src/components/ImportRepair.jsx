@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo } from "react";
 import SupplierRequest from "./SupplierRequest";
 import "./BrandConsole.css";
 import {
+  importProblems,
   listingProgress,
   primaryAction,
   publicationAction,
@@ -160,9 +161,11 @@ export default function ImportRepair({
     active = latest?.active,
     locked = busy || active || source.paused;
   const scanning = active && latest.discoveryMethod === "sitemap";
-  const outcome = detail.jobs.find(
-    (j) => j.mode === "publish" || j.published > 0 || j.mode === "import",
-  );
+  const outcome = latest && ["publish", "import", "sync"].includes(latest.mode)
+    ? latest
+    : null;
+  const problems = importProblems(latest);
+  const connectionRequired = latest?.status === "connection-required";
   const revision = latest?._id + "-" + latest?.status;
   useEffect(() => {
     if (active && (latest.mode !== "sync" || scanning)) {
@@ -436,7 +439,7 @@ export default function ImportRepair({
     draft: source.mrpDraftStatus === "complete",
     issue,
     enrolled: source.showPending,
-    connectionRequired: latest?.status === "connection-required",
+    connectionRequired,
     busy,
   });
   const confirming = ["publish", "activate", "save"].includes(task);
@@ -471,12 +474,12 @@ export default function ImportRepair({
     <section className="publication">
       <div className="pub-heading">
         <h2>{source.name}</h2>
-        <span data-warning={!!(source.paused || (source.stale && !scanning))}>
+        <span data-warning={!!(source.paused || connectionRequired || (source.stale && !scanning))}>
           {source.paused
             ? "Paused"
             : scanning || (active && !found)
               ? "Discovering products"
-              : source.stale
+              : source.stale || connectionRequired
                 ? "Check connection"
                 : "Connected"}
         </span>
@@ -539,7 +542,7 @@ export default function ImportRepair({
               </span>
             </div>
             <progress
-              aria-label="Products checked"
+              aria-label={scanning ? "Catalogue pages checked" : "Products checked"}
               value={job.expected ? job.checked : undefined}
               max={job.expected || 1}
             />
@@ -549,6 +552,8 @@ export default function ImportRepair({
                   {latest.mrpVerified ?? 0} verified · {latest.mrpMissing ?? 0}{" "}
                   missing MRP
                 </>
+              ) : scanning && source.awaitingPublication ? (
+                <>{latest.discovered ?? 0} products found · {latest.review ?? 0} held for review</>
               ) : (
                 <>
                   {latest.published ?? 0} activated · {latest.previews ?? 0} previews · {latest.updated ?? 0}{" "}
@@ -556,12 +561,9 @@ export default function ImportRepair({
                   {latest.repaired > 0 &&
                     " · " + latest.repaired + " recovered"}
                 </>
-              )}{" "}
-              · {latest.failed ?? 0} failed
+              )}
             </span>
-            {scanning && latest.discoverySkipped > 0 && (
-              <small>{latest.discoverySkipped} sitemap entries could not be verified.</small>
-            )}
+            {problems && <small className="pub-problems">{problems}</small>}
             {latest.scanError && <small>{latest.scanError}</small>}
             {!source.paused && (
               <small>
@@ -570,9 +572,12 @@ export default function ImportRepair({
             )}
           </div>
         )}
-        {!active && outcome && latest === outcome && outcome.mode === "publish" && (
+        {!active && problems && (
+          <small className="pub-problems" role="status">Last check · {problems}</small>
+        )}
+        {!active && outcome?.mode === "publish" && !connectionRequired && (
           <small role="status">
-            Last request · {outcome.published || 0} activated · {outcome.previews || 0} new previews · {outcome.failed || 0} failed
+            Last request · {outcome.published || 0} activated · {outcome.previews || 0} new previews
           </small>
         )}
         {!active && published > 0 && visibility && (visibility.offline || visibility.count < published) && (
@@ -677,6 +682,9 @@ export default function ImportRepair({
       </div>
       <details id="brand-advanced">
         <summary>Advanced Settings</summary>
+        <Link className="pub-operations" to={"/admin/operations?brand=" + encodeURIComponent(source.id)}>
+          Manage supplier purchasing and spending limits →
+        </Link>
         {message && <p role="status">{message}</p>}
         <small>
           {source.importNew
@@ -687,13 +695,13 @@ export default function ImportRepair({
             : "Waiting products require approval before publishing."}
         </small>
         {!active && latest?.scanError && <p role="alert">{latest.scanError}</p>}
-        {!active && outcome && !outcome.active && (
+        {!active && outcome && !connectionRequired && (
           <p className="pub-receipt" role="status">
             Last {outcome.mode === "sync" ? "sync" : "request"} only ·{" "}
             {outcome.published || 0} activated · {outcome.previews || 0} new previews
             {" · "}
-            {outcome.review || 0} awaiting verification in that run · {outcome.failed || 0}{" "}
-            failed
+            {outcome.review || 0} awaiting verification in that run
+            {problems && " · " + problems}
             {outcome.repaired != null &&
               " · " + outcome.repaired + " recovered"}
             {outcome.updated > 0 ? " · " + outcome.updated + " updated" : ""}

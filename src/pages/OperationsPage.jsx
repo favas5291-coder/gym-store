@@ -1,0 +1,840 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ArrowUpRight, CirclePause, RefreshCw, ShieldCheck } from "lucide-react";
+import { useAuth } from "../context/AuthContext.jsx";
+import {
+  costs,
+  expenseReceipt,
+  formatPaise,
+  limits,
+  purchaseStatus,
+  purchasingPolicy,
+} from "../utils/operations.js";
+import "./OperationsPage.css";
+
+const base =
+  (import.meta.env.VITE_API_URL || "http://localhost:5000/api").trim().replace(/\/+$/, "") + "/admin/";
+const number = (n) => (Number.isSafeInteger(n) ? n.toLocaleString("en-IN") : "—");
+const time = (value) =>
+  value && Number.isFinite(Date.parse(value))
+    ? new Date(value).toLocaleString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "numeric",
+        month: "short",
+        hour: "numeric",
+        minute: "2-digit",
+      }) + " IST"
+    : "No check recorded";
+const orderLink = (id) => "/admin/manual-fulfilment?orderId=" + encodeURIComponent(id);
+
+async function request(token, path, signal, method = "GET", body) {
+  const response = await fetch(base + path, {
+    signal,
+    method,
+    cache: "no-store",
+    redirect: "error",
+    headers: { Authorization: "Bearer " + token, ...(body && { "Content-Type": "application/json" }) },
+    body: body && JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.success) throw Error(data?.message || "The server did not confirm the request.");
+  return data;
+}
+
+// Independent requests keep the stop control usable even during a ledger outage.
+function useReport(path, revision = 0, polling = true) {
+  const { token } = useAuth();
+  const [state, setState] = useState({});
+  useEffect(() => {
+    if (!token || !path) return;
+    let pending, timer;
+    async function load() {
+      clearTimeout(timer);
+      pending?.abort();
+      pending = null;
+      if (polling && document.hidden) return;
+      const controller = new AbortController();
+      pending = controller;
+      const timeout = setTimeout(() => controller.abort(), 25000);
+      try {
+        const data = await request(token, path, controller.signal);
+        if (controller === pending) setState({ data, path, revision });
+      } catch {
+        if (controller === pending) setState({ error: true, path, revision });
+      } finally {
+        clearTimeout(timeout);
+        if (polling && controller === pending) timer = setTimeout(load, 60000);
+      }
+    }
+    timer = setTimeout(load, 0);
+    if (polling) document.addEventListener("visibilitychange", load);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", load);
+      pending?.abort();
+      pending = null;
+    };
+  }, [token, path, revision, polling]);
+  return state.path === path && state.revision === revision ? state : {};
+}
+
+function ReadState({ error, name }) {
+  return error ? (
+    <p role="alert">Couldn’t load {name}. Retrying automatically.</p>
+  ) : (
+    <p role="status">Checking {name}…</p>
+  );
+}
+function Numbers({ items, currency = false }) {
+  return (
+    <dl className="ops-values">
+      {items.map(([label, amount]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{currency ? formatPaise(amount) : number(amount)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+const metrics = (counts) => [
+  ["Orders received", counts.orders],
+  ["Purchased", counts.purchased],
+  ["Purchased automatically", counts.automaticPurchase],
+  ["Delivered", counts.delivered],
+  ["Cancelled", counts.cancelled],
+  ["Returns", counts.returns],
+  ["Needs review", counts.attention],
+  ["Unconfirmed costs", counts.unresolvedCosts],
+];
+const amounts = (finance) => [
+  ["Sales excluding cancellations", finance.sales],
+  ["Payments before refunds", finance.received],
+  ["Supplier purchases", finance.purchases],
+  ["Shipping expenses", finance.shipping],
+  ["Other expenses", finance.expenses],
+  ["Refunds", finance.refunds],
+  ["COD advances", finance.codAdvances],
+  ["COD outstanding", finance.codDue],
+  ["Supplier reimbursements", finance.reimbursed],
+  ["Gross markup", finance.grossMarkup],
+  ["Estimated contribution", finance.estimatedContribution],
+  ["Realized contribution", finance.realizedContribution],
+];
+
+function ExpenseForm({ entry, saved }) {
+  const { token } = useAuth();
+  const [busy, save] = useState(false);
+  const [message, warn] = useState("");
+  async function submit(event) {
+    event.preventDefault();
+    if (busy) return;
+    const controller = new AbortController();
+    let timeout;
+    try {
+      const receipt = expenseReceipt(Object.fromEntries(new FormData(event.currentTarget)), entry);
+      const total =
+        receipt.gatewayPaise + receipt.taxPaise + receipt.returnShippingPaise + receipt.otherPaise;
+      if (
+        !window.confirm(
+          "Record " +
+            formatPaise(total) +
+            " in expenses and " +
+            formatPaise(receipt.reimbursementPaise) +
+            " reimbursed for " +
+            (entry.orderNumber || entry.orderId) +
+            "? This replaces previous expenses across the entire order. No funds move.",
+        )
+      )
+        return;
+      warn("");
+      save(true);
+      timeout = setTimeout(() => controller.abort(), 25000);
+      await request(
+        token,
+        "operations/ledger/" + entry.orderId + "/expenses",
+        controller.signal,
+        "POST",
+        receipt,
+      );
+      saved(entry.orderNumber || entry.orderId);
+    } catch (err) {
+      warn(
+        err.name === "TypeError" || err.name === "AbortError"
+          ? "Receipt unconfirmed. Refresh before retrying."
+          : err.message,
+      );
+    } finally {
+      clearTimeout(timeout);
+      save(false);
+    }
+  }
+  const confirmed = entry.confirmedExpenses;
+  return (
+    <details>
+      <summary>{confirmed ? "Review confirmed costs" : "Confirm order costs"}</summary>
+      {confirmed && (
+        <>
+          <p>
+            Last receipt · {confirmed.reference} · {time(confirmed.at)}
+          </p>
+          <Numbers currency items={costs.map(([key, label]) => [label, confirmed[key]])} />
+        </>
+      )}
+      <p>
+        Enter verified totals in rupees for this whole order. Exclude the supplier purchase and initial
+        shipping. Enter zero only for confirmed zero amounts.
+      </p>
+      <form onSubmit={submit}>
+        <div className="ops-fields">
+          <label>
+            Receipt reference
+            <input required name="reference" minLength={6} maxLength={100} autoComplete="off" />
+          </label>
+          {costs.map(([key, label]) => (
+            <label key={key}>
+              {label} (₹)
+              <input required name={key} type="text" inputMode="decimal" maxLength={12} autoComplete="off" />
+            </label>
+          ))}
+        </div>
+        {message && <p role="alert">{message}</p>}
+        <button type="submit" disabled={busy}>
+          Review receipt
+        </button>
+      </form>
+    </details>
+  );
+}
+
+function Changes({ orderId }) {
+  const { data, error } = useReport("operations/ledger/" + orderId + "/history");
+  if (!data) return <ReadState error={error} name="order history" />;
+  if (!data.revisions.length) return <p>No recorded history yet.</p>;
+  return data.revisions.map(({ _id, observedAt, entry }) => (
+    <p key={_id}>
+      {time(observedAt)} · {entry.status} · Received {formatPaise(entry.received)} · Purchases{" "}
+      {formatPaise(entry.purchases)} · Refunds {formatPaise(entry.refunds)}
+    </p>
+  ));
+}
+
+function History({ orderId }) {
+  const [expanded, show] = useState(false);
+  return (
+    <details onToggle={(e) => show(e.currentTarget.open)}>
+      <summary>Recent order history</summary>
+      {expanded && <Changes orderId={orderId} />}
+    </details>
+  );
+}
+
+function Journal({ period, revision }) {
+  const [lastReceipt, report] = useState("");
+  const [refresh, reload] = useState(0);
+  const ledger = useReport("operations/ledger?period=" + period + "&limit=25", revision + ":" + refresh);
+  if (!ledger.data) return <ReadState name="ledger" error={ledger.error} />;
+  if (!ledger.data.entries.length) return <p>No ledger entries for this period.</p>;
+  return (
+    <>
+      {lastReceipt && (
+        <p role="status">Costs recorded for {lastReceipt}. The overview refreshes every minute.</p>
+      )}
+      {ledger.data.entries.map((entry) => (
+        <details className="ops-entry" key={entry.orderId}>
+          <summary>
+            {entry.orderNumber || entry.orderId} · {entry.status} · {formatPaise(entry.sales)}
+          </summary>
+          <p>{time(entry.createdAt)}</p>
+          <Numbers
+            currency
+            items={[
+              ["Received", entry.received],
+              ["Purchases", entry.purchases],
+              ["Refunds", entry.refunds],
+              ["Estimated contribution", entry.estimatedContribution],
+              ["Realized contribution", entry.realizedContribution],
+            ]}
+          />
+          {entry.reasons?.map((reason, i) => (
+            <p key={i}>{reason}</p>
+          ))}
+          <Link to={orderLink(entry.orderNumber || entry.orderId)}>Review fulfilment →</Link>
+          <History orderId={entry.orderId} />
+          {entry.canConfirmExpenses && (
+            <ExpenseForm
+              key={entry.evidenceVersion}
+              entry={entry}
+              saved={(reference) => {
+                report(reference);
+                reload((v) => v + 1);
+              }}
+            />
+          )}
+        </details>
+      ))}
+    </>
+  );
+}
+
+function DailyReports({ revision }) {
+  const { data, error } = useReport("operations/daily", revision);
+  if (!data) return <ReadState name="daily reports" error={error} />;
+  if (!data.reports.length) return <p>No daily reports recorded yet.</p>;
+  return data.reports.map((report) => (
+    <details key={report.day} className="ops-entry">
+      <summary>
+        {report.day} · {number(report.counts.orders)} orders
+      </summary>
+      <p>Recorded {time(report.recordedAt)}</p>
+      <div className="ops-pair">
+        <Numbers
+          items={[
+            ...metrics(report.counts),
+            ["Products imported", report.counts.imported],
+            ["Published", report.counts.published],
+            ["Restocked", report.counts.restocked],
+            ["Sold out", report.counts.soldOut],
+            ["Prices updated", report.counts.prices],
+            ["Repaired", report.counts.repaired],
+          ]}
+        />
+        <Numbers items={amounts(report.finance)} currency />
+      </div>
+    </details>
+  ));
+}
+
+function Business({ data, period, revision }) {
+  const [showLedger, openLedger] = useState(false);
+  const [showReports, openReports] = useState(false);
+  const { counts, finance } = data;
+  return (
+    <section className="ops-card">
+      <h2>Business overview</h2>
+      <p>Orders placed since {time(data.since)}. Contribution stays unconfirmed until the costs are known.</p>
+      {counts.reconciledOrders > 0 && counts.reconciledOrders < counts.orders && (
+        <p>
+          Realized contribution on {number(counts.reconciledOrders)} of {number(counts.orders)} orders ·{" "}
+          <strong>{formatPaise(finance.reconciledContribution)}</strong>
+        </p>
+      )}
+      <div className="ops-pair">
+        <div>
+          <h3>Orders</h3>
+          <Numbers items={metrics(counts)} />
+          <Link to="/admin/orders">Manage orders →</Link>
+        </div>
+        <div>
+          <h3>Finance</h3>
+          <Numbers currency items={amounts(finance)} />
+        </div>
+      </div>
+      <details>
+        <summary>Payments and confirmed expenses</summary>
+        <Numbers
+          currency
+          items={[
+            ["Payment gateway fees", finance.gateway],
+            ["Taxes", finance.taxes],
+            ["Return shipping", finance.returnShipping],
+            ["Retained after refunds", finance.retained],
+            ["Balances due", finance.balancesDue],
+            ["Supplier settlements paid", finance.settlementPaid],
+            ["Supplier settlements pending", finance.settlementPending],
+            ["Outstanding supplier obligations", finance.settlementOutstanding],
+          ]}
+        />
+        <p>
+          Fees, taxes and return shipping are included in other expenses. Values remain unconfirmed until
+          every order in the period has the necessary records.
+        </p>
+      </details>
+      <details onToggle={(e) => openLedger(e.currentTarget.open)}>
+        <summary>Order ledger · latest 25</summary>
+        {showLedger && <Journal period={period} revision={revision} />}
+      </details>
+      <details onToggle={(e) => openReports(e.currentTarget.open)}>
+        <summary>Daily reports</summary>
+        {showReports && <DailyReports revision={revision} />}
+      </details>
+    </section>
+  );
+}
+
+const tools = {
+  research: "/admin/automatic-brand-importer",
+  listing: "/admin/automatic-brand-importer",
+  pricing: "/admin/brands/pricing",
+  inventory: "/admin/brands/inventory",
+  delivery: "/admin/orders",
+  support: "/admin/support",
+  purchasing: "/admin/manual-fulfilment",
+  finance: "/admin/orders",
+};
+
+function CatalogueReview() {
+  // Suggestions are calculated on demand and discarded when the panel closes.
+  const { data, error } = useReport("catalogue-review", 0, false);
+  if (error) return <p role="alert">Couldn’t check the catalogue. Close and reopen this section to retry.</p>;
+  if (!data) return <p role="status">Reviewing the catalogue…</p>;
+  return (
+    <>
+      <p>
+        {number(data.scanned)} items checked · {number(data.examples)} examples
+      </p>
+      {!data.issues.length ? (
+        <p>No suggestions in this review.</p>
+      ) : (
+        <>
+          <p>
+            Up to 40 recent issues. Verify suggestions against the brand’s original listing. No changes have
+            been applied.
+          </p>
+          <ul className="ops-suggestions">
+            {data.issues.map((item, index) => (
+              <li key={index} className="ops-entry">
+                <strong>
+                  {item.brand} · {item.name}
+                </strong>
+                <p>{item.reason}</p>
+                {item.suggestion && <p>Suggestion · {item.suggestion}</p>}
+                <Link to={"/admin/automatic-brand-importer?source=" + encodeURIComponent(item.connection)}>
+                  Review {item.brand} →
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+function Workforce({ data }) {
+  const [review, setReview] = useState(false);
+  const { counts } = data;
+  return (
+    <section className="ops-card">
+      <div className="ops-flex">
+        <h2>Automation health</h2>
+        <Link to="/admin/automation">Catalogue checks →</Link>
+      </div>
+      <p>Open a role for its latest activity and tools.</p>
+      <div className="ops-roles">
+        {data.roles.map((r) => (
+          <details key={r.id}>
+            <summary>
+              <span>{r.name}</span>
+              <span className="ops-tag" data-state={r.status}>
+                {r.status}
+              </span>
+            </summary>
+            <p>{r.detail}</p>
+            <p>
+              Last signal · {time(r.heartbeat)}
+              <br />
+              Last activity · {time(r.lastWork)}
+            </p>
+            {tools[r.id] && (
+              <Link to={tools[r.id]}>
+                Open tools <ArrowUpRight size={16} />
+              </Link>
+            )}
+          </details>
+        ))}
+      </div>
+      <h3>Catalogue</h3>
+      <div className="ops-pair">
+        <Numbers
+          items={[
+            ["Brands", counts.brands],
+            ["Products monitored", counts.products],
+            ["Variants", counts.variants],
+            ["Restocked today", counts.restocked],
+          ]}
+        />
+        <Numbers
+          items={[
+            ["Visible to customers", counts.visible],
+            ["Available to buy", counts.purchasable],
+            ["Missing verified MRP", counts.missingMRP],
+          ]}
+        />
+      </div>
+      <details onToggle={(e) => setReview(e.currentTarget.open)}>
+        <summary>Catalogue review and suggestions</summary>
+        {review && <CatalogueReview />}
+      </details>
+    </section>
+  );
+}
+
+function LimitsForm({ brand, snapshot, submit, busy }) {
+  const [error, setError] = useState("");
+  const [approved, setApproved] = useState(false);
+  function enable(event) {
+    event.preventDefault();
+    if (!ready || busy || Date.parse(brand.testedAt) <= Date.now() - 900000)
+      return setError("Test the connection again before enabling purchases.");
+    try {
+      const values = Object.fromEntries(new FormData(event.currentTarget));
+      const body = purchasingPolicy({ ...values, approved });
+      setError("");
+      setApproved(false);
+      submit(brand.id, "PUT", body);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+  const ready =
+    snapshot.liveEnabled &&
+    !snapshot.paused &&
+    brand.connected &&
+    brand.directShipping &&
+    Date.parse(brand.testedAt) > Date.now() - 900000;
+  return (
+    <div className="ops-setup">
+      <div className="ops-flex">
+        <h3>{brand.brand}</h3>
+        <strong>{brand.enabled ? "Policy enabled" : "Policy off"}</strong>
+      </div>
+      <div className="ops-pair">
+        <div>
+          <p>
+            Ordering API · {brand.connected ? "Connected" : "Not configured"}
+            <br />
+            Direct shipping · {brand.directShipping ? "Confirmed" : "Unconfirmed"}
+            <br />
+            Unused connection test · {brand.testedAt ? time(brand.testedAt) : "None"}
+            <br />
+            Reserved today · {formatPaise(brand.spentTodayPaise)}
+          </p>
+          {!brand.connected && (
+            <p>
+              Connect an approved ordering API on the server. Use manual fulfilment until the supplier is
+              ready.
+            </p>
+          )}
+          <button
+            type="button"
+            className="ops-outline"
+            disabled={busy || !brand.connected}
+            onClick={() => submit(brand.id + "/test", "POST", {})}
+          >
+            Test connection
+          </button>
+        </div>
+        {brand.enabled && (
+          <div>
+            <Numbers currency items={limits.map(([key, label]) => [label, brand[key]])} />
+            <button
+              type="button"
+              disabled={busy}
+              className="ops-danger"
+              onClick={() => submit(brand.id, "PUT", { enabled: false })}
+            >
+              Disable for {brand.brand}
+            </button>
+            <p>Disable before changing these limits.</p>
+          </div>
+        )}
+      </div>
+      {!brand.enabled && brand.connected && (
+        <form
+          onSubmit={enable}
+          onInput={(event) => {
+            if (event.target.type !== "checkbox") setApproved(false);
+          }}
+        >
+          <p>
+            Enter rupees. Include gateway charges, taxes, packaging and any other confirmed costs in expenses.
+            Enter zero only for confirmed zero costs.
+          </p>
+          <div className="ops-fields">
+            {limits.map(([name, label]) => (
+              <label key={name}>
+                {label} (₹)
+                <input
+                  required
+                  type="text"
+                  name={name}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  defaultValue={Number.isSafeInteger(brand[name]) ? brand[name] / 100 : ""}
+                  maxLength={11}
+                />
+              </label>
+            ))}
+          </div>
+          {!ready && (
+            <p>
+              Test the connection before entering limits. Enabling requires live spending access, an API test
+              within 15 minutes, confirmed direct shipping and no global pause.
+            </p>
+          )}
+          <label className="ops-approval">
+            <input
+              type="checkbox"
+              disabled={!ready || busy}
+              checked={approved}
+              onChange={(e) => setApproved(e.currentTarget.checked)}
+            />
+            I confirm the ordering agreement, direct shipping and customer disclosures for {brand.brand}. I
+            authorize automatic purchases for new prepaid orders within these limits.
+          </label>
+          {error && <p role="alert">{error}</p>}
+          <button type="submit" disabled={!ready || busy || !approved}>
+            Enable automatic purchasing for {brand.brand}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function Spending({ refresh }) {
+  const { token } = useAuth();
+  const [params] = useSearchParams();
+  const linked = params.get("brand") || "";
+  const [selected, select] = useState(linked);
+  const [revision, invalidate] = useState(0);
+  const [notice, notify] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const guard = useRef(new Set());
+  const { data, error } = useReport("purchasing", revision + ":" + refresh);
+  const brand = data?.brands.find((b) => b.id === selected);
+  const paused = data?.paused;
+  const enabled = data?.brands.filter((b) => b.enabled) || [];
+  const setup = useRef(null);
+
+  useEffect(() => {
+    select(linked);
+    if (linked) {
+      setup.current.open = true;
+      setup.current.scrollIntoView({ block: "start" });
+    }
+  }, [linked]);
+
+  async function submit(path, method, body) {
+    const stop = path === "pause" && body.paused;
+    const key = stop ? "stop" : "policy";
+    if (guard.current.has(key)) return;
+    guard.current.add(key);
+    const setPending = stop ? setStopping : setBusy;
+    setPending(true);
+    notify(null);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25000);
+    try {
+      const result = await request(token, "purchasing/" + path, controller.signal, method, body);
+      notify({ message: result.message || "Request confirmed." });
+    } catch (e) {
+      notify({
+        error: true,
+        message:
+          e.name === "AbortError" || e.name === "TypeError"
+            ? "No confirmation. Check the current spending status before retrying."
+            : e.message,
+      });
+    } finally {
+      clearTimeout(timeout);
+      guard.current.delete(key);
+      setPending(false);
+      invalidate((v) => v + 1);
+    }
+  }
+
+  const amount = data?.issues.length;
+  const locked = stopping || busy;
+  return (
+    <section className="ops-card ops-spending">
+      <div className="ops-flex">
+        <div>
+          <h2>Automatic purchasing</h2>
+          <p>
+            {purchaseStatus(data)} · {data ? time(data.lastCheck) : "Checking spending controls"}
+          </p>
+        </div>
+        {paused ? (
+          <button
+            type="button"
+            className="ops-outline"
+            disabled={locked}
+            onClick={() => {
+              const scope = enabled.length ? " for " + enabled.map((b) => b.brand).join(", ") : "";
+              if (
+                window.confirm(
+                  "Lift the global pause" +
+                    scope +
+                    "? Enabled brands can spend within their saved limits when live purchasing is on.",
+                )
+              )
+                submit("pause", "POST", { paused: false });
+            }}
+          >
+            Lift global pause
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="ops-danger"
+            disabled={stopping}
+            onClick={() => submit("pause", "POST", { paused: true })}
+          >
+            <CirclePause size={18} /> {stopping ? "Pausing…" : "Pause automatic purchasing"}
+          </button>
+        )}
+      </div>
+      {notice && <p role={notice.error ? "alert" : "status"}>{notice.message}</p>}
+      {error && <ReadState error name="purchasing settings" />}
+      {paused && (
+        <p role="status">
+          New purchases are paused for all brands. Orders already submitted may still complete.
+        </p>
+      )}
+      {data && (
+        <>
+          <div className="ops-flex">
+            <p>
+              Awaiting review · {number(data.counts.review)} &nbsp; Uncertain ·{" "}
+              {number(data.counts.uncertain)} &nbsp; Submitted · {number(data.counts.submitted)}
+            </p>
+            <Link to="/admin/manual-fulfilment">Manual fulfilment →</Link>
+          </div>
+          {!!amount && (
+            <details>
+              <summary>View purchasing issues ({amount})</summary>
+              <p>
+                Do not repurchase an uncertain order. Check with the supplier while GymDrobe reconciles the
+                order.
+              </p>
+              {data.issues.map((issue, i) => (
+                <div className="ops-entry" key={i}>
+                  <div className="ops-flex">
+                    <Link to={orderLink(issue.orderNumber)}>
+                      {issue.orderNumber} · {issue.brand}
+                    </Link>
+                    <span>{issue.status}</span>
+                  </div>
+                  <p>
+                    {issue.reason} · {time(issue.updatedAt)}
+                  </p>
+                </div>
+              ))}
+            </details>
+          )}
+        </>
+      )}
+      <details ref={setup}>
+        <summary>Supplier connections and spending limits</summary>
+        {!data ? (
+          <ReadState error={error} name="brands" />
+        ) : data.brands.length === 0 ? (
+          <Link to="/admin/automatic-brand-importer">Connect a brand →</Link>
+        ) : (
+          <>
+            <label>
+              Connected brand
+              <select
+                value={brand ? selected : ""}
+                disabled={locked}
+                onChange={(event) => {
+                  select(event.target.value);
+                  notify(null);
+                }}
+              >
+                <option value="">Choose a brand</option>
+                {data.brands.map((b) => (
+                  <option value={b.id} key={b.id}>
+                    {b.brand} · {b.enabled ? "Policy enabled" : "Off"}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {selected && !brand && (
+              <p role="alert">This brand is no longer connected. Choose another brand.</p>
+            )}
+            {brand && (
+              <LimitsForm
+                key={[selected, brand.enabled, brand.testedAt, data.paused, data.liveEnabled].join("-")}
+                brand={brand}
+                snapshot={data}
+                busy={locked}
+                submit={submit}
+              />
+            )}
+          </>
+        )}
+      </details>
+    </section>
+  );
+}
+
+export default function OperationsPage() {
+  const [period, setPeriod] = useState("today");
+  const [revision, refresh] = useState(0);
+  const { data, error } = useReport("operations?period=" + period, revision);
+  return (
+    <div className="ops-page">
+      <header className="ops-flex">
+        <div>
+          <h1>Store operations</h1>
+          <p>{data ? "Updated " + time(data.asOf) : "GymDrobe"}</p>
+        </div>
+        <div className="ops-controls">
+          <div role="group" aria-label="Report period">
+            {[
+              ["today", "Today"],
+              ["week", "This week"],
+              ["month", "This month"],
+            ].map(([key, label]) => (
+              <button key={key} type="button" onClick={() => setPeriod(key)} aria-pressed={period === key}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="ops-outline"
+            aria-label="Refresh operations"
+            onClick={() => refresh((r) => r + 1)}
+          >
+            <RefreshCw size={17} />
+          </button>
+        </div>
+      </header>
+      {data ? (
+        <div className="ops-strip">
+          <Numbers
+            items={[
+              ["Orders", data.counts.orders],
+              ["Needs review", data.counts.attention],
+            ]}
+          />
+          <Numbers
+            currency
+            items={[
+              ["Sales", data.finance.sales],
+              ["Realized contribution", data.finance.realizedContribution],
+            ]}
+          />
+        </div>
+      ) : (
+        <ReadState error={error} name="business overview" />
+      )}
+      <Spending refresh={revision} />
+      {data && (
+        <>
+          <Workforce data={data} />
+          <Business data={data} period={period} revision={revision} />
+        </>
+      )}
+      <footer>
+        <ShieldCheck size={18} /> Admin only · Times shown in India Standard Time
+      </footer>
+    </div>
+  );
+}
