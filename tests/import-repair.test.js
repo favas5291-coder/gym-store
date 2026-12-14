@@ -27,3 +27,20 @@ test("status-only products expose one purchasable option without fabricating cou
   assert.equal(catalogueOffer(p).available, false);
   assert.equal(getTotalStock(p), 0);
 });
+
+test("status-only approvals work without a variant stock matrix and never use shared quantities", () => {
+  const product = {
+    stock: 42, sizes: ["S", "M", "L", "XL"], colors: ["Black", "Blue"],
+    availabilityOptions: [
+      { size: "S", color: "Black", available: false, remaining: 0 },
+      { size: "M", color: "Black", available: true, remaining: 0 },
+      { size: "L", color: "Black", available: true, remaining: 1 },
+      { size: "XL", color: "Black", available: true, remaining: 1 },
+    ],
+  };
+  assert.equal(getTotalStock(product), 2);
+  assert.equal(getVariantStock(product, "L", "Black"), 1);
+  assert.equal(getVariantStock(product, "M", "Black"), 0);
+  assert.equal(getVariantStock(product, "L", "Blue"), 0);
+  assert.equal(getTotalStock({...product, stockStatus:"out-of-stock"}), 0);
+});

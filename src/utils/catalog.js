@@ -18,7 +18,6 @@ import {
 
 import {
   getTotalStock,
-  getVariantStock,
 } from "./cartUtils.js";
 
 export const SHOP_DEPARTMENTS = Object.freeze(
@@ -457,14 +456,14 @@ export function filterProducts(
       }
 
       if (
-        params.get("minPrice") &&
+        availability !== "in-stock" && params.get("minPrice") &&
         price < number(params.get("minPrice"))
       ) {
         return false;
       }
 
       if (
-        params.get("maxPrice") &&
+        availability !== "in-stock" && params.get("maxPrice") &&
         price > number(params.get("maxPrice"), Infinity)
       ) {
         return false;
@@ -487,39 +486,20 @@ export function filterProducts(
       }
 
       if (availability === "in-stock") {
-        if (exactBrand || brands.length) {
-          const offer = catalogueOffer(product);
-          if (!offer?.available || !(offer.price > 0)) return false;
-        }
-        if (getTotalStock(product) <= 0) {
-          return false;
-        }
-
-        if (sizes.length || colors.length) {
-          const availableSizes = productSizes.length
-            ? productSizes.filter((size) =>
-                contains(sizes, size),
-              )
-            : [null];
-
-          const availableColors = productColors.length
-            ? productColors.filter((color) =>
-                contains(colors, color),
-              )
-            : [null];
-
-          const combinationAvailable =
-            availableColors.some((color) =>
-              availableSizes.some(
-                (size) =>
-                  getVariantStock(product, size, color) > 0,
-              ),
-            );
-
-          if (!combinationAvailable) {
-            return false;
-          }
-        }
+        if (product.purchasable === false || product.purchaseEligible === false ||
+            product.delivery?.available === false) return false;
+        // The same selection must have a checkout price and available stock.
+        // Supplier preview inventory alone cannot make an item orderable.
+        const offer = catalogueOffer(
+          product,
+          productColors.length ? productColors.filter(color => contains(colors, color)) : [null],
+          productSizes.length ? productSizes.filter(size => contains(sizes, size)) : [null],
+          {
+            minimum: number(params.get("minPrice")),
+            maximum: params.get("maxPrice") ? number(params.get("maxPrice"), Infinity) : Infinity,
+          },
+        );
+        if (!offer?.available || !(offer.price > 0)) return false;
       } else if (availability === "out-of-stock") {
         if (getTotalStock(product) > 0) {
           return false;

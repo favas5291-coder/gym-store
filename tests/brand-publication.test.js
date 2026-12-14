@@ -203,3 +203,48 @@ test("discovery skips, product failures and unchanged listings are different out
     "4 sitemap entries skipped · 1 excluded by site policy, 1 with unsupported product types, 2 with conflicting prices · 1 product check failed",
   );
 });
+
+test("public previews still route to a brand-level price source or a received supplier reply", () => {
+  const plan = {
+    ...preview, ready: true, published: 1,
+    rows: [published, ...Array(89).fill({ ...blocked, catalogueOnly: true })],
+  };
+  const verified = { count: 90, total: 90, previews: 89 };
+  const operation = publicationAction(plan, { ...form, releaseWhenReady: true });
+  const args = {
+    verified, operation, missing: 89, enrolled: true,
+    issue: { id: "mrp-setup", title: "Verified MRP needed", cta: "Connect MRP source" },
+  };
+  const [task, caption, reason, hint] = next(plan, args);
+  assert.equal(task, "mrp-setup");
+  assert.equal(caption, "Add Verified Prices");
+  assert.match(reason, /89 products need .*MRP.*before customers can order/);
+  assert.match(hint, /automatically rechecks supported official product pages/);
+  assert.match(next(plan, { ...args, syncPrice: false })[3], /Price sync is off/);
+  assert.equal(next(plan, { ...args, reply: "waiting" })[1], caption);
+  assert.deepEqual(next(plan, { ...args, reply: "received" }).slice(0, 2),
+    ["mrp-setup", "Review Supplier Prices"]);
+  assert.equal(next(plan, { ...args, reply: "received", pending: true })[1], "Check Price Source");
+  assert.equal(next(plan, { ...args, enrolled: false })[0], "publish");
+  assert.equal(next(plan, { ...args, changed: true })[0], "publish");
+});
+
+test("verified storefront visibility never hides retries, supplier setup, or other blocking checks", () => {
+  const plan = {
+    ...preview,
+    rows: [{ published: false, catalogueOnly: true, issues: ["Refresh original stock"] }],
+  };
+  const verified = { count: 1, total: 1, previews: 1 };
+  const retry = { ...plan, catalogue: { retryable: 1 }, liveChange: true };
+  assert.equal(next(retry, { verified })[0], "publish");
+  assert.equal(publicationAction(retry, form).submit, false);
+  assert.equal(publicationAction(retry, form, [], "current").submit, true);
+  for (const [id, expected] of [
+    ["supplier", "supplier"], ["terms", "terms"], ["review", "product-review"],
+    ["advanced", "advanced"], ["fix", "fix"], ["mrp-setup", "mrp-setup"],
+  ]) {
+    const issue = { id, cta: "Review " + id, title: "Check " + id };
+    const action = next(plan, { verified, issue, missing: 1, enrolled: true });
+    assert.deepEqual(action.slice(0, 2), [expected, issue.cta]);
+  }
+});

@@ -31,10 +31,10 @@ try {
   assert.match(await panel.innerText(), /From ₹599/i);
   assert.match(await panel.locator("li").first().innerText(), /Out of stock/i);
   assert.match(await panel.innerText(), /Ordering is paused on GymDrobe/i);
-  assert.match(await panel.locator("li[data-state=reported]").innerText(), /In stock/i);
+  assert.match(await panel.locator("li[data-state=reported]").innerText(), /In stock at brand/i);
   assert.match(await panel.locator("li[data-state=unknown]").innerText(), /Unconfirmed/i);
   assert.equal(await page.locator(".product-primary-actions").count(), 0);
-  assert.match(await panel.locator("a").getAttribute("href"), /availability=in-stock/);
+  assert.equal(await panel.locator("a").getAttribute("href"), "/shop?availability=in-stock");
   assert.equal(await page.locator(".main-photo img").first().evaluate(el => getComputedStyle(el).objectFit), "contain");
   await panel.scrollIntoViewIfNeeded();
   if (process.env.PDP_EVIDENCE) await page.screenshot({path:process.env.PDP_EVIDENCE+"/pdp-preview.png"});

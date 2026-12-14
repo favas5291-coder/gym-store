@@ -9,6 +9,7 @@ import * as cart from "../src/utils/cartUtils.js";
 import { reviewCart } from "../src/utils/cartReview.js";
 import * as purchase from "../src/utils/productPurchase.js";
 import * as pricing from "../src/utils/productPricing.js";
+import { soldSizes } from "../src/utils/availabilityWatch.js";
 import { productGridSizes, featuredProductSizes } from "../src/utils/responsiveProductImage.js";
 import * as information from "../src/utils/productInformation.js";
 
@@ -228,6 +229,7 @@ const common = {
   ...cart,
   ...purchase,
   ...pricing,
+  soldSizes,
   BrandPrice: "BrandPrice",
   ...information,
 

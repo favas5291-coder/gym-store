@@ -946,6 +946,7 @@ export default function ProductSection({ storefrontCollection }) {
 
       {!storefrontCollection && !query.size && !loading && !loadError && (
         <nav className="shop-category-links" aria-label="Shop by category">
+          <Link to="/shop?availability=in-stock">Shop available products</Link>
           {Object.entries(STOREFRONT_COLLECTIONS)
             .filter(([, group]) => products.some(product => collectionMatchesProduct(group, product)))
             .map(([path, group]) => <Link key={path} to={path}>{group.heading}</Link>)}

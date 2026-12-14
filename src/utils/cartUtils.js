@@ -145,8 +145,9 @@ export function getTotalStock(product) {
     return 0;
   }
 
-  if (product.availabilityOptions?.length && !hasVariants(product)) return getVariantStock(product);
-  if (!hasVariants(product)) {
+  // Status-only catalogues can omit the counted inventory matrix entirely.
+  // Sum the exact authorised selections below, never an empty selection.
+  if (!hasVariants(product) && !product.availabilityOptions?.length) {
     return count(product.stock);
   }
 
@@ -195,8 +196,9 @@ export function getVariantStock(
   }
 
   const allowance = product.availabilityOptions?.find(v=>v.size===(option(selectedSize)||"") && v.color===(option(selectedColor)||""));
-  if (allowance) return allowance.available && allowance.remaining===1 ? 1 : 0;
+  if (allowance) return allowance.available === true && allowance.remaining===1 ? 1 : 0;
   if (!hasVariants(product)) {
+    if (product.availabilityOptions?.length) return 0;
     return count(product.stock);
   }
 
