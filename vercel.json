@@ -27,14 +27,14 @@
       "continue": true
     },
     {
-      "src": "/(product/[^/]+|collections/[^/]+|shop|offers|help|install)/$",
+      "src": "/(product/[^/]+|collections/[^/]+|shop|brands|offers|help|install)/$",
       "headers": {
         "Location": "/$1"
       },
       "status": 308
     },
     {
-      "src": "/(?:product/[^/]+|collections/[^/]+|shop|offers|help|install)$",
+      "src": "/(?:product/[^/]+|collections/[^/]+|shop|brands|offers|help|install)$",
       "headers": {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "public, max-age=0, must-revalidate"
@@ -182,7 +182,7 @@
       "handle": "filesystem"
     },
     {
-      "src": "^/(?:product/[^/]+|collections/(?:compression-t-shirts|gym-joggers|gym-bags))/?$",
+      "src": "^/(?:brands|product/[^/]+|collections/(?:compression-t-shirts|gym-joggers|gym-bags))/?$",
       "dest": "/storefront-shell.html"
     },
     {

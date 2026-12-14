@@ -261,7 +261,8 @@ export default function CatalogProvider({
   const { pathname, search } = useLocation();
   const path = publicProductRoute(pathname, search, STOREFRONT_COLLECTIONS);
   const page = Math.max(1, Math.min(10000, Number.parseInt(new URLSearchParams(search).get("page"), 10) || 1));
-  const separate = /^\/(?:supplier|admin\/marketplace)(?:\/|$)/.test(pathname);
+  const separate = /^\/(?:brands|compare)\/?$/.test(pathname) ||
+    /^\/(?:supplier|admin\/marketplace)(?:\/|$)/.test(pathname);
 
   const [products, setProducts] = useState([]);
 
@@ -750,7 +751,7 @@ export default function CatalogProvider({
       getLatestProducts,
     }),
     [
-      visible, homeProducts, route, ensureProducts,
+      visible, homeProducts, route, ensureProducts, separate,
       loading,
       loaded,
       refreshing,

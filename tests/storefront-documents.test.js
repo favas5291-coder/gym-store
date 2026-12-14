@@ -70,6 +70,15 @@ test("Vercel keeps the filesystem before SPA fallback and identifies public HTML
   assert.ok(routes.some(route => route.status === 308 && new RegExp(route.src).test(`/product/${id}/`)));
 });
 
+test("direct brand directory visits reach the storefront shell before the 404 fallback", async () => {
+  const { routes } = JSON.parse(await fs.readFile(new URL("../vercel.json", import.meta.url), "utf8"));
+  const match = path => routes.find(rule => rule.src && !rule.continue && !rule.has && new RegExp(rule.src).test(path));
+  assert.equal(match("/brands")?.dest, "/storefront-shell.html");
+  assert.equal(match("/brands/")?.status, 308);
+  assert.equal(match("/brands/unknown")?.status, 404);
+  assert.equal(match("/brands-fake")?.status, 404);
+});
+
 test("stocked collection documents publish scoped product links and breadcrumbs", async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "gymdrobe-collections-"));
   const route = "/collections/compression-t-shirts";
