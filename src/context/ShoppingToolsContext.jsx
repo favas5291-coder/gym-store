@@ -1,3 +1,4 @@
+import { useAvailabilityWatches } from "../hooks/useAvailabilityWatches.js";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useCatalog } from "./CatalogContext.jsx";
 import { useStore } from "./StoreContext.jsx";
@@ -22,6 +23,7 @@ function selection(key) {
 export default function ShoppingToolsProvider({ children }) {
   const { products } = useCatalog(),
     { cart, setCart, addToCart, notify, shoppingKey, latestCart } = useStore();
+  const availability = useAvailabilityWatches(shoppingKey("gymdrobe-stock-alerts"), notify);
   const [compareIds, setCompareIds] = useState(() =>
     array(shoppingKey("gymdrobe-compare")).map(String).slice(0, 4),
   );
@@ -164,6 +166,7 @@ export default function ShoppingToolsProvider({ children }) {
         saveForLater,
         removeSaved,
         moveSavedToBag,
+        ...availability,
         watches,
         watchProduct,
         checkoutKeys,

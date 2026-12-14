@@ -16,8 +16,11 @@ export function previewStatus(product, color, size, now = Date.now()) {
     matches.every(o=>o.referencePaise === reference)
     ? { reference, savings:reference-amount, percent:Math.floor((reference-amount)*100/reference),
         badge:matches.every(o=>o.badge === true) } : null;
-  const availability = sold ? "Out of stock" : priced ? "Temporarily unavailable" : "Currently unavailable";
-  const label = priced ? (from ? "From " : "") + inr(amount) : availability;
-  return { label, stock: priced ? availability : "", sold, matches, allSold,
+  const reported = matches.some(o => o.state === "available");
+  const availability = sold ? "Out of stock" : reported ? "Ordering paused" : "Currently unavailable";
+  // Stock reported by the supplier does not grant GymDrobe purchase rights.
+  // Keep an unpriced card neutral until the public retail commitment exists.
+  const label = priced ? (from ? "From " : "") + inr(amount) : sold ? "Out of stock" : "Currently unavailable";
+  return { label, stock: priced ? availability : "", sold, reported, matches, allSold,
     price:priced ? amount / 100 : null, deal, from, availability };
 }

@@ -78,6 +78,7 @@ jobs:
           GYMDROBE_PARTNER_BROWSER=webkit node tests/manual-fulfilment-browser.mjs
           node tests/variant-photo-browser.mjs
           node tests/product-purchase-mobile-browser.mjs
+          node tests/availability-watch-browser.mjs
           node tests/brand-directory-browser.mjs
           node tests/comparison-browser.mjs
           node tests/shopping-reminders.mjs

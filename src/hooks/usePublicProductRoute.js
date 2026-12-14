@@ -145,24 +145,43 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
   useEffect(() => { if (!cardPage || !haveFullCatalog) load(path, needs); }, [path, needs, load, cardPage, haveFullCatalog]);
   const scope = cache.current.get(path);
   const detail = direct && scope?.rows[0];
-  const preview = !!detail?.catalogueOnly;
+  const monitorStock = Boolean(detail?.catalogueOnly || detail?.availabilityOptions?.length || detail?.variantPrices?.length);
   const expiry = Math.min(...[
     detail?.previewStatus?.expires, detail?.previewStatus?.retailUntil, detail?.offerUntil,
   ].filter(until => Number.isFinite(until) && until > 0));
   useEffect(() => {
-    if (!preview && !Number.isFinite(expiry)) return;
-    // One scheduled read for the viewed product, never one per card or
-    // variant. Repeated responses with the same expiry cannot cause a loop.
-    let timer;
+    if (!monitorStock && !Number.isFinite(expiry)) return;
+    // Only recheck an open detail page. Never poll each card or variant.
+    let timer, active = true, checking = false, last = Date.now();
     const check = async () => {
-      if (document.visibilityState !== "hidden") await load(path, 1, true, true);
-      if (active) timer = setTimeout(check, 60000);
+      clearTimeout(timer);
+      if (!active || checking || document.visibilityState === "hidden") return;
+      checking = true;
+      last = Date.now();
+      try {
+        await load(path, 1, true, true);
+      } finally {
+        checking = false;
+        if (active) timer = setTimeout(check, 60000);
+      }
     };
-    let active = true;
-    const refreshBy = preview ? 300000 : 2147483647;
+    const refreshBy = monitorStock ? 300000 : 2147483647;
+    const resume = () => {
+      if (checking) return;
+      clearTimeout(timer);
+      if (document.visibilityState === "hidden") return;
+      const now = Date.now();
+      const due = Math.min(last + 60000, expiry - 30000);
+      timer = setTimeout(check, Math.max(0, due - now, last + 5000 - now));
+    };
     timer = setTimeout(check, Math.max(5000, Math.min(refreshBy, expiry - Date.now() - 30000)));
-    return () => { active = false; clearTimeout(timer); };
-  }, [expiry, path, load, preview]);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, [expiry, path, load, monitorStock]);
   const ready = Boolean(scope && (scope.finished || scope.rows.length >= needs));
   const lookup = useCallback(id => records.current.get(String(id)), []);
   const getPage = useCallback(key => cache.current.get(key), []);

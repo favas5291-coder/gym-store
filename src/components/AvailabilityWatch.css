@@ -1,0 +1,7 @@
+.gd-stock-alert { margin: 12px 0; font-size: 14px; color: #133f38; }
+.gd-stock-alert summary { cursor: pointer; padding-block: 14px; font-weight: 650; }
+.gd-stock-alert p { line-height: 1.5; margin: 0; }
+.gd-stock-alert div { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.gd-stock-alert div button { background: white; color: #133f38; border: 1px solid #99b2ab; border-radius: 8px; padding: 8px 14px; min-height: 44px; min-width: 44px; }
+.gd-stock-alert div button[aria-pressed=true] { background: #103f36; color: white; }
+.gd-stock-alert a { text-decoration: underline; text-underline-offset: 3px; }

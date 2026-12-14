@@ -248,6 +248,7 @@ const common = {
   ProductOptions: "ProductOptions",
   ShoppingReminder: "ShoppingReminder",
   DeliveryPincode: "DeliveryPincode",
+  AvailabilityWatch: "AvailabilityWatch",
   ProductReviews: "ProductReviews",
   ProductVideo: "ProductVideo",
   ProductVideoField: "ProductVideoField",

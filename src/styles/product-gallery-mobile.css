@@ -112,6 +112,14 @@
   font-size: 13px;
   color: #41534c;
 }
+#app .product-page .gd-preview-options li[data-state="reported"] {
+  color: #105345;
+  background: #def1e8;
+}
+#app .product-page .gd-order-hold {
+  line-height: 1.45;
+  font-size: 14px;
+}
 #app .product-page .gd-preview-options li[data-state="sold"] {
   color: #685446;
 }
