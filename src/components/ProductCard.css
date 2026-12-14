@@ -54,7 +54,7 @@
 }
 #app .premium-storefront .product-grid .gm-product-card-cta button.button:hover { background: #082e27; }
 #app .premium-storefront .product-grid .card-colors > button { flex: 0 1 34px; min-width: 24px; width: 18%; }
-#app .premium-storefront .product-grid .card-colors { flex-wrap: wrap; }
+#app .premium-storefront .gm-product-copy .card-colors > a { min-width: 28px; justify-content: center; }
 #app .premium-storefront .gm-card-compare,
 #app .premium-storefront .shop-results-head {
   display: flex;
@@ -83,7 +83,7 @@
   #app .premium-storefront .product-grid:has(> .gm-product-card) { row-gap: 0; column-gap: clamp(12px, 1.4vw, 20px); }
   #app .premium-storefront .product-grid > .gm-product-card {
     display: grid;
-    grid-row: span 9;
+    grid-row: span 10;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: subgrid;
     gap: 0;
@@ -96,12 +96,13 @@
     grid-template-rows: subgrid;
     gap: 0;
   }
-  .product-grid .gm-product-copy > .gm-product-info-link { grid-row: 1; }
-  .product-grid .gm-product-copy > .gm-product-proof { grid-row: 2; }
-  .product-grid .gm-product-copy > .gm-product-colour { grid-row: 3; }
-  .product-grid .gm-product-copy > .gm-product-price { grid-row: 4; }
-  .product-grid .gm-product-copy > .gm-product-availability { grid-row: 5; }
-  .product-grid .gm-product-copy > .card-colors { grid-row: 6; }
-  .product-grid .gm-product-copy > .gm-product-card-cta { grid-row: 7; }
-  .product-grid .gm-product-copy > .gm-card-compare { grid-row: 8; }
+  .product-grid .gm-product-copy > .gm-product-brand { grid-row: 1; }
+  .product-grid .gm-product-copy > .gm-product-info-link { grid-row: 2; }
+  .product-grid .gm-product-copy > .gm-product-proof { grid-row: 3; }
+  .product-grid .gm-product-copy > .gm-product-colour { grid-row: 4; }
+  .product-grid .gm-product-copy > .gm-product-price { grid-row: 5; }
+  .product-grid .gm-product-copy > .gm-product-availability { grid-row: 6; }
+  .product-grid .gm-product-copy > .card-colors { grid-row: 7; }
+  .product-grid .gm-product-copy > .gm-product-card-cta { grid-row: 8; }
+  .product-grid .gm-product-copy > .gm-card-compare { grid-row: 9; }
 }

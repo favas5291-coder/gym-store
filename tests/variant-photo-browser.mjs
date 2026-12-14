@@ -130,9 +130,10 @@ try {
       }
       await page.setViewportSize({ width: 390, height: 844 });
       const card = page.locator(".shop-results .gm-product-card").first();
+      await card.getByRole("link", {name: "Faded Acid Wash Baggy Fit Joggers", exact: true}).waitFor();
       await card.getByRole("button", {name: /^Compare /}).click();
       await card.getByRole("link", {name: "Compare now"}).waitFor();
-      await card.getByRole("button", {name: /^Compare /}).click();
+      await card.getByRole("button", {name: /^Added to comparison /}).click();
       await page.getByRole("button", { name: "Previous", exact: true }).click();
       await page.getByText("73–84 of 90", { exact: true }).waitFor();
       assert.deepEqual(cursors, [84, 72]);

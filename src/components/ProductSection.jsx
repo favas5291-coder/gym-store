@@ -1141,6 +1141,7 @@ export default function ProductSection({ storefrontCollection }) {
             !loadError &&
             result.length > 0 && (
               <>
+                <h2 className="sr-only">Product results</h2>
                 <div className="shop-results-head">
                   <Link to="/compare?guide=1" className="shop-choose-link">Help me choose</Link>
                   <span className="muted">

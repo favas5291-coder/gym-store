@@ -246,15 +246,12 @@ export default function ProductCard({
         )}
 
 
+        {!featured && <p className="gm-product-brand">{item.brand || "GymDrobe"}</p>}
         <Link
           to={path} state={photoState}
           className="gm-product-info-link"
           title={item.name}
         >
-          <p className="gm-product-brand">
-            {item.brand || "GymDrobe"}
-          </p>
-
           <h3>{item.name}</h3>
         </Link>
 
@@ -294,7 +291,7 @@ export default function ProductCard({
           {item.colors.slice(0, 4).map(color => <button type="button" key={color} aria-label={`Preview ${color} ${item.name}`} aria-pressed={initialQuickColor === color} title={color} onClick={() => previewColor(color)}>
             <span aria-hidden="true" style={{ backgroundColor: typeof CSS !== "undefined" && CSS.supports("color", color) ? color : "#b2b2a5" }} />
           </button>)}
-          {item.colors.length > 4 && <Link to={path} aria-label={`View all ${item.colors.length} colours`}>+{item.colors.length - 4}</Link>}
+          {item.colors.length > 4 && <Link to={path} aria-label={`+${item.colors.length - 4} more colours, view all ${item.colors.length} colours`}>+{item.colors.length - 4}</Link>}
         </div>}
 
         <div className="gm-product-card-cta">
@@ -309,7 +306,7 @@ export default function ProductCard({
           )}
         </div>
         {!featured && <div className="gm-card-compare">
-          <button type="button" aria-label={`Compare ${item.name}`} aria-pressed={isCompared} onClick={() => toggleCompare(item)}>
+          <button type="button" aria-label={`${isCompared ? "Added to comparison" : "Compare"} ${item.name}`} aria-pressed={isCompared} onClick={() => toggleCompare(item)}>
             {isCompared ? <Check size={15} aria-hidden="true" /> : <ArrowLeftRight size={15} aria-hidden="true" />}
             {isCompared ? "Added" : "Compare"}
           </button>
