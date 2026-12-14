@@ -6,7 +6,8 @@ import {
 } from "react";
 
 import { Link } from "react-router-dom";
-import { Heart as HeartIcon } from "lucide-react";
+import "./ProductCard.css";
+import { ArrowLeftRight, Check, Heart as HeartIcon } from "lucide-react";
 import { featuredProductSizes, productGridSizes } from "../utils/responsiveProductImage.js";
 import { PremiumButton, TextLink, IconButton } from "./PremiumControls.jsx";
 
@@ -109,7 +110,7 @@ export default function ProductCard({
   );
 
   const {
-    compared,
+    compareIds = [],
     toggleCompare,
   } = useShoppingTools();
 
@@ -133,10 +134,7 @@ export default function ProductCard({
       String(entry.id) === String(item.id),
   );
 
-  const isCompared = compared.some(
-    (entry) =>
-      String(entry.id) === String(item.id),
-  );
+  const isCompared = compareIds.includes(String(item.id));
 
   useDeadline(item.previewStatus?.expires);
   useDeadline(item.previewStatus?.retailUntil);
@@ -248,15 +246,12 @@ export default function ProductCard({
         )}
 
 
+        {!featured && <p className="gm-product-brand">{item.brand || "GymDrobe"}</p>}
         <Link
           to={path} state={photoState}
           className="gm-product-info-link"
-          title={featured ? item.name : undefined}
+          title={item.name}
         >
-          <p className="gm-product-brand">
-            {item.brand || "GymDrobe"}
-          </p>
-
           <h3>{item.name}</h3>
         </Link>
 
@@ -296,7 +291,7 @@ export default function ProductCard({
           {item.colors.slice(0, 4).map(color => <button type="button" key={color} aria-label={`Preview ${color} ${item.name}`} aria-pressed={initialQuickColor === color} title={color} onClick={() => previewColor(color)}>
             <span aria-hidden="true" style={{ backgroundColor: typeof CSS !== "undefined" && CSS.supports("color", color) ? color : "#b2b2a5" }} />
           </button>)}
-          {item.colors.length > 4 && <Link to={path} aria-label={`View all ${item.colors.length} colours`}>+{item.colors.length - 4}</Link>}
+          {item.colors.length > 4 && <Link to={path} aria-label={`+${item.colors.length - 4} more colours, view all ${item.colors.length} colours`}>+{item.colors.length - 4}</Link>}
         </div>}
 
         <div className="gm-product-card-cta">
@@ -309,10 +304,14 @@ export default function ProductCard({
           ) : (
             <PremiumButton variant="outline" className="button full" to={path}>View product</PremiumButton>
           )}
-
-
         </div>
-
+        {!featured && <div className="gm-card-compare">
+          <button type="button" aria-label={`${isCompared ? "Added to comparison" : "Compare"} ${item.name}`} aria-pressed={isCompared} onClick={() => toggleCompare(item)}>
+            {isCompared ? <Check size={15} aria-hidden="true" /> : <ArrowLeftRight size={15} aria-hidden="true" />}
+            {isCompared ? "Added" : "Compare"}
+          </button>
+          {isCompared && <Link to="/compare" aria-label="Compare now">Compare now</Link>}
+        </div>}
       </div>
 
       {quick && !item.catalogueOnly && (

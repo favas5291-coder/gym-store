@@ -7,7 +7,9 @@ export function publicProductRoute(pathname, search, collections) {
   const category = Object.hasOwn(collections, path) ? collections[path].category : "";
   if (path !== "/" && path !== "/shop" && !category) return null;
   if (path === "/") return "/products?view=cards&placement=home&limit=8";
-  // An unfiltered brand collection uses the same bounded cursor as Shop.
+  // Give each deep link its own cache key in the HTML prefetch and React.
+  const page = Math.min(10000, Number.parseInt(params.get("page"), 10));
+  const direct = page > 1 ? "&page=" + page : "";
   // Keep combined filters and legacy multi-brand URLs on the richer index.
   const brandParam = params.has("brandKey") ? "brandKey" : "brand";
   if (path === "/shop" && params.getAll(brandParam).length === 1 &&
@@ -15,7 +17,7 @@ export function publicProductRoute(pathname, search, collections) {
     const brand = params.get(brandParam).normalize("NFC").trim().replace(/\s+/gu, " ");
     if (brand && brand.length <= 100 && !/[\x00-\x1f\x7f]/.test(brand) &&
         (brandParam === "brandKey" || !brand.includes(","))) {
-      return "/products?" + new URLSearchParams({view: "cards", limit: "12", brand});
+      return "/products?" + new URLSearchParams({view: "cards", limit: "12", brand}) + direct;
     }
   }
   // Rich, multi-select filters and fuzzy search run over the whole search index.
@@ -30,5 +32,5 @@ export function publicProductRoute(pathname, search, collections) {
   const query = new URLSearchParams({view: "cards", limit: "12"});
   if (scope) query.set("category", scope);
   if (gender) query.set("gender", gender);
-  return "/products?" + query;
+  return "/products?" + query + direct;
 }

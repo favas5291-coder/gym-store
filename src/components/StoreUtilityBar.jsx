@@ -3,7 +3,7 @@ import { useShoppingTools } from "../context/ShoppingToolsContext.jsx";
 import { useCatalog } from "../context/CatalogContext.jsx";
 import { watchChanges } from "../utils/commerce.js";
 export default function StoreUtilityBar() {
-  const { compared, savedItems, watches } = useShoppingTools(),
+  const { compareIds = [], savedItems, watches } = useShoppingTools(),
     { products } = useCatalog();
   const count = watchChanges(watches, products).filter(
     (w) => w.updates.length,
@@ -14,7 +14,7 @@ export default function StoreUtilityBar() {
       <div>
         <Link to="/offers">Offers</Link>
         <Link to="/compare">
-          Compare {compared.length ? `(${compared.length})` : ""}
+          Compare {compareIds.length ? `(${compareIds.length})` : ""}
         </Link>
         <Link to="/saved">
           Saved for later {savedItems.length ? `(${savedItems.length})` : ""}

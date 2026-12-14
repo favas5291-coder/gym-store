@@ -20,17 +20,20 @@ function Editor({ brand, token, onSaved, onClose }) {
   function upload(file) {
     if (!file) return;
     run(async () => {
-      if (!["image/jpeg","image/png","image/webp"].includes(file.type) || file.size > 524288) throw Error("Choose a PNG, JPEG or WebP under 512 KB.");
+      if (!["image/jpeg","image/png","image/webp","image/svg+xml"].includes(file.type) || file.size > 524288) throw Error("Choose a PNG, JPEG, static SVG or WebP under 512 KB.");
       const url = URL.createObjectURL(file);
       try { const img = new Image(); img.src = url; await img.decode(); } finally { URL.revokeObjectURL(url); }
       const base64 = await new Promise((resolve,reject) => {
         const reader = new FileReader(); reader.onload = () => resolve(reader.result.split(",")[1]); reader.onerror = reject; reader.readAsDataURL(file);
       });
-      setArtwork({ mime:file.type, base64 }); setRemove(false);
+      setArtwork(file.type === "image/svg+xml" ? (await changeBrandLogo("vector",token,{base64})).artwork : { mime:file.type, base64 }); setRemove(false);
     });
   }
   return <fieldset disabled={busy} className="gd-brand-editor">
     <legend>{brand.name}</legend>
+    {brand.toReview?.length > 0 && <details><summary>Check {brand.toReview.length} possible catalogue issues</summary>
+      <ul>{brand.toReview.map(({name,reason},index) => <li key={index}>{reason} — {name}</li>)}</ul>
+      <Link to="/admin/products">Review products</Link></details>}
     <label>Official website<input type="url" value={website} placeholder="https://" onChange={e => {setWebsite(e.target.value); setChoices([]); if (artwork?.source) setArtwork(null);}} /></label>
     <button type="button" disabled={!website} onClick={() => run(async () => {
       const { candidates } = await changeBrandLogo("discover", token, { website });
@@ -40,7 +43,7 @@ function Editor({ brand, token, onSaved, onClose }) {
     {choices.map(choice => <label key={choice.source} className="gd-brand-choice"><input type="radio" name="artwork" checked={artwork === choice}
       onChange={() => {setArtwork(choice); setRemove(false);}} /><img width="72" height="32" alt="" src={"data:"+choice.mime+";base64,"+choice.base64}/>{choice.source}</label>)}
     <div>Storefront preview</div><BrandPill name={brand.name} logo={preview} />
-    <label>Upload logo instead<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => upload(e.target.files[0])}/></label>
+    <label>Upload logo instead<input type="file" accept="image/jpeg,image/png,image/webp,image/svg+xml" onChange={e => upload(e.target.files[0])}/></label>
     {preview && <button type="button" onClick={() => {setArtwork(null);setRemove(true);}}>Remove logo</button>}
     <small>Save only artwork GymDrobe has permission to display.</small>
     <div className="gd-brand-actions"><button type="button" onClick={() => run(async () => {
@@ -66,6 +69,6 @@ export default function AdminBrandLogos() {
       <p role="status">{message}</p>
       {rows.filter(r=>r.name.toLowerCase().includes(query.toLowerCase()) && (!missing || !r.logoPath)).map(row=>
         <button type="button" key={row.key} onClick={()=>setBrand(row)}><BrandPill name={row.name} logo={row.logoPath && brandLogoUrl(row.logoPath)}/>
-          <span>{row.name} · {row.count} published · {row.logoPath ? "Approved" : "Missing logo"}{row.ambiguous && " · Review spelling"}<small>{row.website}</small></span></button>)}
+          <span>{row.name} · {row.count} visible · {row.logoPath ? "Approved" : "Missing logo"}{row.toReview?.length > 0 && " · Review catalogue (" + row.toReview.length + ")"}{row.ambiguous && " · Review spelling"}<small>{row.website}</small></span></button>)}
     </>}</section>;
 }

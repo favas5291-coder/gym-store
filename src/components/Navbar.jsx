@@ -106,7 +106,7 @@ function buildDepartmentNavigationGroups(products) {
           links: [
             {
               label: "All brands",
-              ...scope,
+              directory: true,
             },
 
             ...catalogOptions(scoped, "brand")
@@ -188,6 +188,7 @@ function getRecentSearches() {
 }
 
 function shopPath(link) {
+  if (link.directory) return "/brands";
   const params = new URLSearchParams();
 
   for (const key of [

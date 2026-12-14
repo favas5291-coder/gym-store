@@ -102,6 +102,10 @@ const metrics = (counts) => [
   ["Orders received", counts.orders],
   ["Purchased", counts.purchased],
   ["Purchased automatically", counts.automaticPurchase],
+  ["Purchased manually", counts.manualPurchase],
+  ["Negative contribution or forecast", counts.negativeContribution],
+  ["Payment mismatches", counts.paymentMismatch],
+  ["Open refunds", counts.refundOpen],
   ["Delivered", counts.delivered],
   ["Cancelled", counts.cancelled],
   ["Returns", counts.returns],
@@ -298,6 +302,14 @@ function DailyReports({ revision }) {
             ["Sold out", report.counts.soldOut],
             ["Prices updated", report.counts.prices],
             ["Repaired", report.counts.repaired],
+            ["Supervisor checks", report.counts.checks],
+            ["Checks with issues", report.counts.flaggedChecks],
+            ["Issue groups cleared", report.counts.clearedGroups],
+            ["Sync schedules restored", report.counts.schedulesRestored],
+            ["Catalogue responses sampled", report.counts.requests],
+            ["Average response (ms)", report.counts.meanResponseMs],
+            ["Responses taking ≥1s", report.counts.slowResponses],
+            ["Server errors", report.counts.serverErrors],
           ]}
         />
         <Numbers items={amounts(report.finance)} currency />
@@ -412,13 +424,79 @@ function CatalogueReview() {
   );
 }
 
+function Supervisor({ revision }) {
+  const { data, error } = useReport("operations/supervisor?limit=10", revision);
+  if (!Array.isArray(data?.recent))
+    return <ReadState error={error || Boolean(data)} name="operations checks" />;
+  const current = data.recent[0];
+  const { stale, errorAt, responses } = data;
+  const status = errorAt ? "Check failed" : !current ? "Awaiting first check" :
+    stale ? "Check overdue" : current.issues.length ? "Needs review" : "No alerts";
+  return (
+    <section className="ops-card" aria-labelledby="ops-supervisor">
+      <div className="ops-flex">
+        <h2 id="ops-supervisor">Operations supervisor</h2>
+        <span className="ops-tag" data-state={errorAt ? "Failed" : status === "No alerts" ? "Active" : ""}>
+          {status}
+        </span>
+      </div>
+      {errorAt && <p role="alert">Check failed at {time(errorAt)}. Review the operations runner.</p>}
+      {current && (
+        <>
+          <p>Last completed check · {time(current.checkedAt)}{(stale || errorAt) && " · Results may be outdated"}</p>
+          {current.issues.length > 0 && (
+            <ul className="ops-incidents">
+              {current.issues.map((issue) => (
+                <li key={issue.code} className="ops-entry">
+                  <div className="ops-flex">
+                    <strong>{issue.owner} · {number(issue.count)}{issue.more && "+"}</strong>
+                    {tools[issue.tool] && <Link to={tools[issue.tool]}>Review {issue.owner.toLowerCase()} →</Link>}
+                    {issue.tool === "health" && <a href="#ops-health">Check worker signals ↓</a>}
+                  </div>
+                  <p>{issue.message}</p>
+                  <small>First detected · {time(issue.since)}</small>
+                </li>
+              ))}
+            </ul>
+          )}
+          {!!current.requeued && (
+            <p>Restored {number(current.requeued)} sync schedules. Import completion is checked separately.</p>
+          )}
+        </>
+      )}
+      <details>
+        <summary>Catalogue speed and check history</summary>
+        <h3>Catalogue API · previous 15 minutes</h3>
+        {responses ? (
+          <Numbers items={[
+            ["Responses sampled", responses.requests],
+            ["Average response (ms)", responses.meanResponseMs],
+            ["Responses taking ≥1s", responses.slowResponses],
+            ["Server errors", responses.serverErrors],
+          ]} />
+        ) : <p>No recorded response samples for this period.</p>}
+        {data.recent.map((sample) => (
+          <div className="ops-entry" key={sample.checkedAt}>
+            <strong>{time(sample.checkedAt)}</strong>
+            <p>{number(sample.elapsedMs)} ms check · {number(sample.issues.length)} issue groups · {number(sample.requeued)} schedules restored</p>
+            {sample.issues.map((issue) => (
+              <p key={issue.code}>{issue.owner} · {number(issue.count)}{issue.more && "+"} · {issue.message}</p>
+            ))}
+            {!!sample.cleared.length && <p>No longer flagged · {sample.cleared.join(", ")}</p>}
+          </div>
+        ))}
+      </details>
+    </section>
+  );
+}
+
 function Workforce({ data }) {
   const [review, setReview] = useState(false);
   const { counts } = data;
   return (
     <section className="ops-card">
       <div className="ops-flex">
-        <h2>Automation health</h2>
+        <h2 id="ops-health">Automation health</h2>
         <Link to="/admin/automation">Catalogue checks →</Link>
       </div>
       <p>Open a role for its latest activity and tools.</p>
@@ -826,6 +904,7 @@ export default function OperationsPage() {
         <ReadState error={error} name="business overview" />
       )}
       <Spending refresh={revision} />
+      <Supervisor revision={revision} />
       {data && (
         <>
           <Workforce data={data} />

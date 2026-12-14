@@ -69,8 +69,8 @@ function categorySuggestions(products) {
   const ranked = [...groups.values()].sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
   const firstByDepartment = ["workout", "accessories", "shoes", "hydration", "supplements"]
     .map(department => ranked.find(entry => entry.department === department)).filter(Boolean);
-  return [...new Set([...firstByDepartment, ...ranked])].slice(0, 5).map(({ key, preview }) => ({
-    type: "category", group: "Shop by category", thumbnail: categoryPhoto(preview, key),
+  return [...new Set([...firstByDepartment, ...ranked])].slice(0, 6).map(({ key, preview }) => ({
+    type: "category", group: "Shop by category", preview, thumbnail: categoryPhoto(preview, key),
     label: hintLabels.get(key.toLowerCase()) || categoryLabel(key),
     href: categoryPath(key),
   }));
@@ -282,11 +282,11 @@ export default function StorefrontSearch({
     const brands = brandRows || [...new Set(eligible.map(product => product.brand).filter(Boolean))].map(name => ({ name, key: brandKey(name) }));
     const choices = (rules, type, group) => rules.flatMap(rule => {
       const preview = eligible.find(rule.matches);
-      return preview ? [{ type, group, preview, photo: needPhotos[rule.id], label: rule.label,
+      return preview ? [{ type, group, preview, photo: needPhotos[rule.id], thumbnail: categoryPhoto(preview, preview.category || ""), label: rule.label,
         href: "/shop?" + new URLSearchParams({ [type]: rule.id }) }] : [];
     });
-    return [...initial, ...brands.map(({name,logoPath}) => ({ type: "brand", group: "Shop by brand", label: name,
-        logo: logoPath && brandLogoUrl(logoPath), href: brandFilterPath(name) + "&availability=in-stock" })),
+    return [...initial, ...brands.slice(0, 6).map(({name,logoPath}) => ({ type: "brand", group: "Shop by brand", label: name,
+        logo: logoPath && brandLogoUrl(logoPath), href: brandFilterPath(name) })),
       ...(firstPaint ? choices(discoveryNeeds, "need", "Shop by need") : []),
       ...recent.map(label => ({ type: "recent", group: "Recent searches", label, query: label, href: searchPath(label) }))];
   }, [showPanel, query, hintProducts, recent, categories, brandRows, firstPaint]);
@@ -534,7 +534,8 @@ export default function StorefrontSearch({
         {!waiting && !unavailable && !query && !entries.length && <p className="gs-message">No products available yet.</p>}
         <ul id={listId} className={query ? undefined : "gs-discovery-grid"} role="listbox" aria-label={caption}>
           {[...groups].map(([group, rows]) => <li role="presentation" key={group}>
-            {!query && <div className="gs-group-title">{group}{group === "Recent searches" && <button type="button" onClick={onClearHistory}>Clear all</button>}</div>}
+            {!query && <div className="gs-group-title">{group}{group === "Shop by brand" &&
+              <Link to="/brands" onMouseDown={event => event.preventDefault()} onClick={finish}>View all <ArrowRight size={16} aria-hidden/></Link>}{group === "Recent searches" && <button type="button" onClick={onClearHistory}>Clear all</button>}</div>}
             <ul role="group" aria-label={group} className={query ? "gs-suggestions" : "gs-strip gs-strip-" + rows[0].option.type + (rows.length > 4 ? " gs-many" : "")}>
             {rows.map(({option,i}) =>
             <li key={option.type + option.href} role="presentation" className={!query ? "gs-discovery-" + option.type : undefined}>
@@ -547,7 +548,9 @@ export default function StorefrontSearch({
                 finish();
                 if (option.query) onRemember(option.query);
               }}>
-              {option.type === "brand" && !query ? <BrandPill name={option.label} logo={option.logo}/> : option.photo && !query ? <span className="gs-discovery-photo"><img src={option.photo} alt="" width="130" height="162" loading="lazy" fetchPriority="low" /></span> : option.thumbnail && !query ? <span className="gs-discovery-photo"><img {...option.thumbnail} width="76" height="76" alt="" decoding="async" loading={i === 0 ? "eager" : "lazy"} fetchPriority={i === 0 ? "high" : "auto"} /></span> : option.product ? <span className="gs-thumbnail">
+              {option.type === "brand" && !query ? <BrandPill name={option.label} logo={option.logo}/> : option.photo && !query ? <span className="gs-discovery-photo"><img src={option.photo} alt="" width="130" height="162" loading="lazy" fetchPriority="low" /></span> : option.thumbnail && !query ? <span className="gs-discovery-photo"><img {...option.thumbnail} width="76" height="76" alt="" decoding="async" loading={i === 0 ? "eager" : "lazy"} fetchPriority={i === 0 ? "high" : "auto"} /></span> : option.preview && !query ? <span className="gs-discovery-photo">
+                <ProductImage product={option.preview} decorative sizes="110px" />
+              </span> : option.product ? <span className="gs-thumbnail">
                 <ProductImage product={option.color ? { ...option.product, selectedColor: option.color } : option.product} decorative eager sizes="48px" />
               </span> : option.type === "recent" ? <Clock3 size={17} /> :
                 option.type === "category" || option.type === "brand" ? <Tag size={17} /> : <Search size={17} />}

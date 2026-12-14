@@ -703,7 +703,7 @@ export async function deleteProduct(
 let pendingBrandList;
 export async function getBrandLogos({ signal } = {}) {
   if (!pendingBrandList) {
-    pendingBrandList = request("/brands", { timeoutMs: 8000 }).then(data => {
+    pendingBrandList = request("/brands?directory=1", { timeoutMs: 8000 }).then(data => {
       if (!Array.isArray(data.brands)) throw apiError("Brand list unavailable.");
       return data.brands;
     }).finally(() => { pendingBrandList = undefined; });

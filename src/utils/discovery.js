@@ -1,16 +1,26 @@
 import { catalogueOffer } from "./catalogueOffer.js";
 
 const category = product => String(product.category || "").trim().toLowerCase();
-const hydration = product => ["tumbler", "shaker bottles", "water bottle"].includes(category(product));
-const bags = product => category(product) === "bag";
+const hydration = product => ["tumbler", "tumblers", "shaker bottle", "shaker bottles", "water bottles", "water bottle"].includes(category(product));
+const bags = product => ["bag", "bags", "gym bags", "gym bag", "duffel bags"].includes(category(product));
 const essentials = product => bags(product) || hydration(product) ||
-  ["compression t-shirt", "joggers", "towels"].includes(category(product));
+  ["compression t-shirt", "joggers", "towels", "gym towels", "workout clothes", "gym shoes"].includes(category(product));
 const productName = product => String(product.name || "").toLowerCase();
+
+const relevant = test => product => test.test([product.category, product.subcategory, product.name].filter(Boolean).join(" "));
+const training = relevant(/\b(joggers?|track ?pants?|t-?shirts?|hoodies?|leggings?|tank tops?|shorts?|sports bras?|gym wear|activewear|sweatpants?|skorts?)\b/i);
 
 export const discoveryNeeds = [
   { id: "starting-gym", label: "Starting the gym", matches: essentials },
   { id: "carry-gear", label: "Carry my gear", matches: bags },
   { id: "stay-hydrated", label: "Stay hydrated", matches: hydration },
+  { id: "muscle-building", label: "Build muscle", matches: relevant(/\b(protein(?! shaker)|creatine|weightlifting|dumbbells?|mass gainers?)\b/i) },
+  { id: "running-essentials", label: "Running essentials", matches: relevant(/\b(running|marathon|trail run|jogging)\b/i) },
+  { id: "activewear", label: "Everyday activewear", matches: training },
+  { id: "home-workouts", label: "Home workouts", matches: relevant(/\b(home workouts?|resistance bands?|dumbbells?|kettlebells?|jump ropes?|skipping ropes?|exercise mats?|yoga mats?)\b/i) },
+  { id: "recovery", label: "Recovery essentials", matches: relevant(/\b(recovery|massage|foam rollers?|electrolytes?|stretch straps?)\b/i) },
+  { id: "women-training", label: "Women's training", matches: product => /^women(?:'s)?$/i.test(product.gender) && training(product) },
+  { id: "gym-accessories", label: "Gym accessories", matches: product => bags(product) || hydration(product) || relevant(/\b(gym gloves|lifting straps?|wrist wraps?|towels?|lifting belts?|gym accessories)\b/i)(product) },
 ];
 
 export const discoveryWorkouts = [

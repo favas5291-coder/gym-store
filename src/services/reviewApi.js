@@ -10,10 +10,11 @@ async function request(
     method = "GET",
     body,
     signal,
+    suffix = "",
   } = {},
 ) {
   const response = await fetch(
-    `${API_URL}/products/${encodeURIComponent(productId)}/reviews`,
+    `${API_URL}/products/${encodeURIComponent(productId)}/reviews${suffix}`,
     {
       method,
       signal,
@@ -55,8 +56,19 @@ async function request(
   return data;
 }
 
-export function getReviews(productId, signal) {
-  return request(productId, { signal });
+export async function getReviews(productId, signal, token, page = 1, photos = false) {
+  const query = new URLSearchParams();
+  if (page > 1) query.set("brandPage", String(page));
+  if (photos) query.set("photos", "1");
+  if (token) query.set("mine", "1");
+  const suffix = query.size ? "?" + query : "";
+  try {
+    return await request(productId, { signal, token, suffix });
+  } catch (error) {
+    if (token && [401, 403].includes(error.status))
+      return getReviews(productId, signal, null, page, photos);
+    throw error;
+  }
 }
 
 export function saveReview(
@@ -76,4 +88,14 @@ export function deleteReview(productId, token) {
     token,
     method: "DELETE",
   });
+}
+
+export function reviewAction(productId, reviewId, token, action) {
+  return request(productId, { token, method: "POST",
+    suffix: "/" + encodeURIComponent(reviewId), body: { action } });
+}
+
+export function reviewPhoto(productId, reviewId) {
+  return API_URL + "/products/" + encodeURIComponent(productId)
+    + "/reviews/" + encodeURIComponent(reviewId) + "/photo";
 }

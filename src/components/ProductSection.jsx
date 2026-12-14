@@ -680,7 +680,8 @@ export default function ProductSection({ storefrontCollection }) {
 
   const matchedOffers = useMemo(() => new Map(searchData?.matches.map(match => [match.product, match])), [searchData]);
 
-  const total = !discoveryActive && !loaded && publicRoute.cardPage && publicRoute.hasMore
+  const directPage = !discoveryActive && !loaded && publicRoute.cardPage && publicRoute.offset !== undefined;
+  const total = !discoveryActive && !loaded && publicRoute.cardPage && (directPage || publicRoute.hasMore)
     ? Math.max(result.length, publicRoute.total) : result.length;
   const pages = Math.max(
     1,
@@ -722,7 +723,7 @@ export default function ProductSection({ storefrontCollection }) {
 
   const endIndex = Math.min(
     page * PAGE_SIZE,
-    result.length,
+    directPage ? publicRoute.offset + result.length : result.length,
   );
 
   const searchQuery =
@@ -1140,18 +1141,16 @@ export default function ProductSection({ storefrontCollection }) {
             !loadError &&
             result.length > 0 && (
               <>
+                <h2 className="sr-only">Product results</h2>
                 <div className="shop-results-head">
+                  <Link to="/compare?guide=1" className="shop-choose-link">Help me choose</Link>
                   <span className="muted">
                     {loading ? "\u00a0" : `${startIndex}–${endIndex} of ${total}`}
                   </span>
                 </div>
 
                 <div className="product-grid" ref={gridRef}>
-                  {result
-                    .slice(
-                      (page - 1) * PAGE_SIZE,
-                      page * PAGE_SIZE,
-                    )
+                  {(directPage ? result : result.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE))
                     .map((product, index) => (
                       <ProductCard
                         priority={index < 2}

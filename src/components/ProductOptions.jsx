@@ -44,6 +44,7 @@ import {
   getDiscountedPrice,
   getOriginalPrice,
   getDiscountPercentage,
+  marketplaceVariantPrice,
   money,
 } from "../utils/productPricing.js";
 
@@ -139,7 +140,7 @@ function ProductOptionsContent({
   const scoped = Boolean(suppliedProduct.cardSummary || publicRoute.active);
   const detailError = publicRoute.readError(detailPath);
   const detailReady = scoped && detail?.detailed && !detailError;
-  const product = detailReady ? {...detail.row, selectedColor: suppliedProduct.selectedColor,
+  const product = detailReady ? {...detail.row, selectedPhoto: suppliedProduct.selectedPhoto, selectedColor: suppliedProduct.selectedColor,
     selectedSize: suppliedProduct.selectedSize} : suppliedProduct;
   useEffect(() => {
     if (suppliedProduct.cardSummary) publicRoute.load(detailPath);
@@ -160,23 +161,33 @@ function ProductOptionsContent({
   const [floatingActions, setFloatingActions] = useState(false);
 
   useEffect(() => {
-    if (showSupporting || !actionSlot.current || typeof IntersectionObserver === "undefined") return;
+    if (showSupporting || !actionSlot.current) return;
     const mobile = window.matchMedia("(max-width: 700px)");
+    const options = actionSlot.current.closest(".product-options");
+    const navigation = document.querySelector(".shopping-bottom-nav");
+    const header = document.querySelector(".gd-nav");
     let frame = 0;
     const update = () => {
       frame = 0;
-      const bounds = actionSlot.current?.getBoundingClientRect();
-      setFloatingActions(Boolean(mobile.matches && bounds && bounds.bottom <= 106));
+      if (!mobile.matches || !actionSlot.current) return setFloatingActions(false);
+      const bounds = actionSlot.current.getBoundingClientRect();
+      const top = Math.max(0, header?.getBoundingClientRect().bottom || 0);
+      const bottom = navigation?.getBoundingClientRect().top || window.innerHeight;
+      // Move the same controls into thumb reach when the customer reaches
+      // the options, and keep them visible past the inline controls.
+      const inOptions = options?.getBoundingClientRect().top <= bottom - 92;
+      setFloatingActions(inOptions && (bounds.top < top || bounds.bottom > bottom));
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
-    const observer = new IntersectionObserver(schedule, { rootMargin: "-106px 0px 0px 0px" });
-    observer.observe(actionSlot.current);
-    // A jump from below the slot to above it can skip an intersection change.
+    const observer = typeof ResizeObserver !== "undefined" && new ResizeObserver(schedule);
+    if (observer && options) observer.observe(options);
+    schedule();
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule, { passive: true });
     mobile.addEventListener("change", schedule);
     return () => {
-      observer.disconnect(); cancelAnimationFrame(frame);
+      if (observer) observer.disconnect();
+      cancelAnimationFrame(frame);
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
       mobile.removeEventListener("change", schedule);
@@ -261,7 +272,19 @@ function ProductOptionsContent({
   );
 
   const totalStock = getTotalStock(product);
-  const sellingPrice = getDiscountedPrice(product, size, color);
+  const optionsIncomplete = Boolean(
+    (sizes.length && !size) || (colors.length && !color),
+  );
+  const needVariantPrice = optionsIncomplete && Array.isArray(product.variantPrices) && product.variantPrices.length > 0;
+  const variantPrices = needVariantPrice
+    ? product.variantPrices.filter(row => row && (!size || size === row.size) && (!color || color === row.color) &&
+      Number.isSafeInteger(row.customerUnitAmount) && row.customerUnitAmount > 0)
+    : [];
+  const availablePrices = variantPrices.filter(row => getVariantStock(product, row.size, row.color) > 0);
+  const amounts = (availablePrices.length ? availablePrices : variantPrices).map(row => row.customerUnitAmount);
+  const sellingPrice = amounts.length ? Math.min(...amounts) / 100 : getDiscountedPrice(product, size, color);
+  const displayPrice = state.priceAvailable && (!needVariantPrice || amounts.length > 0);
+  const showRange = new Set(amounts).size > 1;
   const originalPrice = getOriginalPrice(product, size, color);
   const discount = getDiscountPercentage(product, size, color);
 
@@ -619,18 +642,15 @@ function ProductOptionsContent({
       ? "Added to bag"
       : information.deliveryUnavailable
         ? "Delivery unavailable"
-        : !state.priceAvailable
+        : !displayPrice
           ? "Price unavailable"
           : totalStock <= 0
             ? "Out of stock"
-            : state.stock <= 0
-              ? "Choose available options"
-              : "Add to Cart";
-
-  const optionsIncomplete = Boolean(
-    (sizes.length && !size) ||
-    (colors.length && !color),
-  );
+            : optionsIncomplete
+              ? `Choose ${(sizes.length && !size ? labels.size : labels.color).toLowerCase()}`
+              : state.stock <= 0
+                ? "Out of stock"
+                : "Add to Cart";
 
   const selectedColorUnavailable = Boolean(
     colors.length &&
@@ -642,8 +662,11 @@ function ProductOptionsContent({
     busy ||
     !ready ||
     product?.isActive === false ||
+    product?.catalogueOnly ||
+    product?.purchasable === false ||
+    product?.purchaseEligible === false ||
     information.deliveryUnavailable ||
-    !state.priceAvailable ||
+    !displayPrice ||
     totalStock <= 0 ||
     selectedColorUnavailable ||
     (!state.canBuy && !optionsIncomplete);
@@ -659,14 +682,15 @@ function ProductOptionsContent({
       aria-busy={busy}
     >
       <div className="detail-price">
-<BrandPrice detail product={product} size={size} color={color} price={state.priceAvailable?sellingPrice:null}>        <strong>
-          {state.priceAvailable
-            ? money(sellingPrice)
+        <BrandPrice detail product={product} size={size} color={color} price={displayPrice ? sellingPrice : null}>
+        <strong>
+          {displayPrice
+            ? (showRange ? "From " : "") + money(sellingPrice)
             : "Price unavailable"}
         </strong>
 
-        {state.priceAvailable &&
-          product.offerUntil==null && discount > 0 &&
+        {displayPrice &&
+          !amounts.length && product.offerUntil==null && discount > 0 &&
           originalPrice > sellingPrice && (
             <>
               <del>
@@ -678,7 +702,8 @@ function ProductOptionsContent({
               )}
             </>
           )}
-</BrandPrice>      </div>
+        </BrandPrice>
+      </div>
 
       <p className="tax-note">
         Shipping and any eligible coupon savings
@@ -830,7 +855,8 @@ function ProductOptionsContent({
                   product,
                   option,
                   color,
-                ) <= 0;
+                ) <= 0 ||
+                (product.variantPrices?.length > 0 && !marketplaceVariantPrice(product, option, color));
 
               return (
                 <button
@@ -979,7 +1005,7 @@ function ProductOptionsContent({
       </details>}
 
       <div ref={actionSlot} className="purchase-action-slot">
-      <div className={`purchase-actions product-primary-actions${floatingActions ? " is-floating" : ""}`}>
+      <div className={`purchase-actions product-primary-actions${floatingActions && ready && totalStock > 0 && !information.deliveryUnavailable ? " is-floating" : ""}`}>
         <button
           type="button"
           className="button"

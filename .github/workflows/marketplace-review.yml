@@ -1,6 +1,9 @@
 name: Supplier marketplace browser acceptance
 on:
   pull_request:
+  # Daily isolated regression after the scheduled inventory check (UTC).
+  schedule:
+    - cron: '17 23 * * *'
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: favas5291-coder/gym-drobe-backend
-          ref: 2eb6cddf1fab8a7eb45e3d3cdaf73fea7335d863
+          ref: 47d4f838322dd17dbd743f8984d0a84ff6a03707
           path: .qa-marketplace-backend
       - run: npm ci --prefix .qa-marketplace-backend
       - name: Isolated browser tooling
@@ -64,7 +67,7 @@ jobs:
         env:
           GYMDROBE_TEST_MONGO_URI: mongodb://127.0.0.1:27018/gymdrobe_fixture_marketplace_browser_ci?replicaSet=rs0&directConnection=true
           GYMDROBE_MARKETPLACE_BACKEND_DIR: .qa-marketplace-backend
-          GYMDROBE_MARKETPLACE_BACKEND_SHA: 2eb6cddf1fab8a7eb45e3d3cdaf73fea7335d863
+          GYMDROBE_MARKETPLACE_BACKEND_SHA: 47d4f838322dd17dbd743f8984d0a84ff6a03707
         run: |
           node tests/marketplace-browser.mjs
           node tests/partner-import-browser.mjs
@@ -74,6 +77,9 @@ jobs:
           node tests/manual-fulfilment-browser.mjs
           GYMDROBE_PARTNER_BROWSER=webkit node tests/manual-fulfilment-browser.mjs
           node tests/variant-photo-browser.mjs
+          node tests/product-purchase-mobile-browser.mjs
+          node tests/brand-directory-browser.mjs
+          node tests/comparison-browser.mjs
           node tests/shopping-reminders.mjs
           node tests/operations-browser.mjs
           GYMDROBE_PARTNER_BROWSER=webkit node tests/operations-browser.mjs

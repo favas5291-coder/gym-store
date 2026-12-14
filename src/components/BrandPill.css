@@ -1,7 +1,50 @@
 #app .gd-brand-pill {
-  display: inline-flex; box-sizing: border-box; width: 128px; height: 52px;
-  padding: 6px 10px; border: 1px solid #d9dfdb; border-radius: 28px;
-  align-items: center; justify-content: center; background: white; color: #173a30;
-  text-align: center; font: 650 14px/1.14 Manrope,system-ui,sans-serif;
+  display: grid;
+  position: relative;
+  place-items: center;
+  width: 100%;
+  min-height: 68px;
+  height: 100%;
+  padding: 8px 6px;
+  box-sizing: border-box;
+  container-type: inline-size;
+  background: linear-gradient(140deg, #f9f9f5, #eef2ee);
+  border: 1px solid #e4e8e5;
+  border-radius: 12px;
+  color: #123c32;
+  text-align: center;
+  transition: border-color .16s ease;
 }
-#app .gd-brand-pill img { width: 100%; height: 32px; object-fit: contain; }
+#app a:is(:hover,:focus-visible,[aria-selected=true]) .gd-brand-pill { border-color: #467564; }
+#app .gd-brand-pill[data-backdrop=dark] { background: #132d29; color: white; }
+#app .gd-brand-pill[data-backdrop=light] { background: #fafbf9; }
+#app .gd-brand-pill img {
+  position: absolute;
+  width: min(82%, 150px);
+  height: 60%;
+  background: transparent;
+  object-fit: contain;
+  object-position: center;
+  border-radius: 0;
+}
+#app .gd-brand-pill[data-backdrop=text] img { visibility: hidden; }
+#app .gd-brand-pill > span {
+  max-width: 100%; overflow-wrap: anywhere; white-space: normal;
+  font: 800 13px/1.25 Manrope,system-ui,sans-serif;
+  font-size: clamp(12px,var(--brand-name-size),18px);
+  letter-spacing: -.02em;
+  text-wrap: balance;
+}
+#app .gd-brand-admin .gd-brand-pill { width: min(100%, 164px); }
+#app .gd-brand-section > div { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; }
+#app .gd-brand-section > div h2 { margin:0; }
+#app .gd-brand-section > div a { display:inline-flex; align-items:center; gap:6px; color:#154c42; font:650 14px/1.35 Manrope,system-ui,sans-serif; min-height:44px; }
+#app .gd-brand-section nav { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:12px; }
+#app .gd-brand-section nav a { min-width:0; display:block; min-height:86px; text-decoration:none; }
+@media (max-width:900px) {
+  #app .gd-brand-section nav { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+  #app .gd-brand-section nav a { min-height:68px; }
+}
+@media (max-width:360px) {
+  #app .gd-brand-section nav { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}

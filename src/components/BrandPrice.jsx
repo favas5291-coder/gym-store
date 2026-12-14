@@ -6,13 +6,20 @@ import "./BrandPrice.css";
 export function useDeadline(until) {
   const [revision, tick] = useState(0);
   useEffect(() => {
-    if (!Number.isFinite(until)) return;
-    const refresh = () => tick((n) => n + 1);
-    const timer = setTimeout(
-      refresh,
-      Math.min(2147483647, Math.max(0, until - Date.now() + 1)),
-    );
+    if (!Number.isFinite(until) || until <= 0) return;
+    let timer;
+    const refresh = () => {
+      clearTimeout(timer);
+      const remaining = until - Date.now();
+      if (remaining > 0) {
+        timer = setTimeout(refresh, Math.min(2147483647, remaining + 1));
+      } else {
+        document.removeEventListener("visibilitychange", refresh);
+        tick(n => n + 1);
+      }
+    };
     document.addEventListener("visibilitychange", refresh);
+    refresh();
     return () => {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", refresh);
