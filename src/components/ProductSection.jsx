@@ -20,17 +20,14 @@ import {
 
 import {
   SHOP_DEPARTMENTS,
-  catalogOptions,
   catalogProducts,
   filterProducts,
-  matchesCategory,
-  matchesSubcategory,
   normalizeCatalogText,
-  productDepartment,
 } from "../utils/catalog.js";
 
 import { STOREFRONT_COLLECTIONS, collectionMatchesProduct } from "../utils/storefrontCollections.js";
 import { discoveryConstraints, discoveryLabel, discoveryOffer, refinementChoices } from "../utils/discovery.js";
+import { shopFacets } from "../utils/shopFacets.js";
 import ProductCard from "./ProductCard.jsx";
 import { indexForCatalogue, searchCatalogue } from "../utils/smartSearch.js";
 import { ProductImage } from "./StorefrontShared.jsx";
@@ -147,40 +144,8 @@ function Filters({
     setMax(maxParam);
   }, [minParam, maxParam]);
 
-  const department = params.get("department");
-
-  const selectedCategories = splitValues(
-    params.get("category"),
-  );
-
-  const departmentProducts = products.filter(
-    (product) =>
-      !department ||
-      productDepartment(product) === department,
-  );
-
-  const categoryOptions = catalogOptions(
-    departmentProducts,
-    "category",
-    selectedCategories,
-  );
-
-  const scoped = departmentProducts.filter(
-    (product) =>
-      !selectedCategories.length ||
-      selectedCategories.some((category) =>
-        matchesCategory(product, category),
-      ),
-  );
-
-  const selectedType =
-    params.get("subcategory") || "";
-
-  const subcategories = catalogOptions(
-    scoped,
-    "subcategory",
-    selectedType ? [selectedType] : [],
-  );
+  const { categoryOptions, selectedCategories, subcategories, selectedType, filters } =
+    useMemo(() => shopFacets(products, params), [products, params]);
 
   function toggle(key, value) {
     const current = splitValues(params.get(key));
@@ -250,16 +215,11 @@ function Filters({
       {!fixedCategory && categoryOptions.length > 0 && (
         <details className="filter-group" open><summary>CATEGORIES</summary><fieldset><legend className="sr-only">CATEGORIES</legend>
 
-          {categoryOptions.map((category) => {
+          {categoryOptions.map(({value: category, count}) => {
             const selected =
               selectedCategories.some((value) =>
                 same(value, category),
               );
-
-            const count =
-              departmentProducts.filter((product) =>
-                matchesCategory(product, category),
-              ).length;
 
             return (
               <label
@@ -300,7 +260,7 @@ function Filters({
       {subcategories.length > 0 && (
         <details className="filter-group"><summary>PRODUCT TYPE</summary><fieldset><legend className="sr-only">PRODUCT TYPE</legend>
 
-          {subcategories.map((value) => (
+          {subcategories.map(({ value, count }) => (
             <label
               className="check"
               key={value}
@@ -318,15 +278,7 @@ function Filters({
 
               <span>{value}</span>
 
-              <small>
-                (
-                {
-                  scoped.filter((product) =>
-                    matchesSubcategory(product, value),
-                  ).length
-                }
-                )
-              </small>
+              <small>({count})</small>
             </label>
           ))}
 
@@ -431,37 +383,19 @@ function Filters({
       </fieldset></details>
 
       {[
-        ["brand", "BRAND", "brand"],
-        ["gender", "FOR", "gender"],
-        ["size", "SIZE", "sizes"],
-        ["color", "COLOUR", "colors"],
-      ].map(([key, label, field]) => {
-        const selected = splitValues(
-          params.get(key),
-        );
-
-        const options = catalogOptions(
-          scoped,
-          field,
-          selected,
-        );
-
+        ["brand", "BRAND"],
+        ["gender", "FOR"],
+        ["size", "SIZE"],
+        ["color", "COLOUR"],
+      ].map(([key, label]) => {
+        const { selected, options } = filters[key];
         if (!options.length) return null;
 
         return (
           <details className="filter-group" key={key} open={Boolean(params.get(key))}><summary>{label}</summary><fieldset><legend className="sr-only">{label}</legend>
 
-            {options.map((value) => {
-              const count = key === "brand" && brandTotal != null ? brandTotal : scoped.filter(
-                (product) =>
-                  (
-                    Array.isArray(product[field])
-                      ? product[field]
-                      : [product[field]]
-                  ).some((item) =>
-                    same(item, value),
-                  ),
-              ).length;
+            {options.map(({ value, count: matches }) => {
+              const count = key === "brand" && brandTotal != null ? brandTotal : matches;
 
               return (
                 <label

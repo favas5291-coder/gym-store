@@ -1,0 +1,30 @@
+.gd-inbox,.gd-invite{--ink:#143e35;--border:#d6e0d9;--mint:#eef7f2;color:var(--ink);max-width:100%;min-width:0;overflow-wrap:anywhere;line-height:1.5}
+.gd-inbox .inbox-panel,.gd-invite{background:#fff;border:1px solid var(--border);border-radius:16px;padding:clamp(14px,3vw,24px);margin:0 0 20px;min-width:0}
+.gd-inbox .inbox-panel{display:block}
+.gd-invite{background:var(--mint);margin:16px 0;text-align:start}
+.gd-inbox p,.gd-invite p{margin:6px 0 12px;font-size:.96rem;color:#475e55;line-height:1.5}
+.gd-inbox [role=alert],.gd-invite [role=alert]{color:#983516}
+.gd-inbox h1,.gd-invite strong,.gd-inbox button,.gd-invite button,.inbox-actions a{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.gd-inbox svg,.gd-invite svg{flex-shrink:0}
+.gd-inbox h1{font-size:clamp(1.4rem,4vw,2rem);margin:0}
+.gd-inbox h2,.gd-inbox legend{color:var(--ink);font-size:1.22rem;font-weight:700;margin:0}
+.gd-inbox h3{font-size:1rem;margin:8px 0}
+.gd-inbox summary{font-weight:650;cursor:pointer}
+.gd-invite>div,.inbox-heading,.inbox-actions,.inbox-watch{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.inbox-heading,.inbox-watch{justify-content:space-between;margin-bottom:16px}
+.gd-inbox .inbox-message{border-top:1px solid var(--border);padding:12px}
+.gd-inbox .is-unread{padding-inline-start:11px;background:var(--mint);border-inline-start:3px solid #15614e}
+.gd-inbox time{color:#536a61;font-size:.88rem}
+.inbox-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(194px,100%),1fr));gap:8px;margin:8px 0 16px}
+.gd-inbox .inbox-topic{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:44px}
+.gd-inbox .inbox-topic input[type=checkbox]{margin:0;min-height:20px;width:20px;height:20px;flex:0 0 20px;accent-color:#11473d}
+.gd-inbox select,.gd-inbox .shopping-reminder input:not([type=checkbox]){display:block;border:1px solid #becbc5;border-radius:8px;margin:6px 0;padding:6px 12px;min-height:44px;min-width:0;max-width:100%;font-size:16px;color:#163e32;background:white}
+.gd-inbox .inbox-language{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.inbox-actions{margin-top:10px}
+.gd-invite button,.gd-inbox button,.inbox-actions a{font:inherit;font-weight:600;padding:10px 14px;min-height:44px;max-width:100%;background:white;color:var(--ink);border:1px solid #becec7;border-radius:10px;white-space:normal;cursor:pointer}
+.gd-inbox .inbox-primary,.gd-invite button:first-child{background:#11473d;color:white;border-color:#11473d}
+.gd-invite a,.gd-inbox a{text-decoration:underline;text-underline-offset:3px}
+.gd-inbox button:disabled,.gd-invite button:disabled{opacity:.6;cursor:default}
+.gd-inbox :focus-visible,.gd-invite :focus-visible{outline:3px solid #328170;outline-offset:3px}
+.gd-inbox .shopping-reminder{max-width:100%}
+@media(max-width:440px){.gd-inbox button,.gd-invite button,.inbox-actions a{font-size:.9rem;padding:8px 11px}}

@@ -1,3 +1,4 @@
+import InboxInvitation from "../components/InboxInvitation.jsx";
 import {useDeadline} from "../components/BrandPrice";
 import FreeShippingProgress from "../components/FreeShippingProgress.jsx";
 import { ensureGuestAccess, guestAccess } from "../utils/guestCheckout.js";
@@ -3257,6 +3258,8 @@ function Checkout({ auth, mode }) {
               </div>
             )}
           </fieldset>
+
+          <InboxInvitation frozen={frozen}/>
 
           <details className="panel">
             <summary>

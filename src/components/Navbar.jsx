@@ -1,3 +1,4 @@
+import InboxBell from "./InboxBell.jsx";
 import GetApp from "./GetApp.jsx";
 import {
   lazy, Suspense, useEffect,
@@ -641,6 +642,7 @@ export default function Navbar({
     >
       <nav className="shopping-help-bar" aria-label="Shopping information">
         <GetApp />
+        {storefront && <InboxBell close={closeMenus}/>}
         <Link to="/orders">Track Order</Link>
         <Link to="/help">Help</Link>
       </nav>
@@ -901,6 +903,7 @@ export default function Navbar({
                 )}
 
                 <nav aria-label="Profile links">
+                  <Link to="/notifications" onClick={closeMenus}>Notifications</Link>
                   {signedIn && (
                     <Link
                       to="/orders"
@@ -1282,6 +1285,7 @@ export default function Navbar({
         </nav>
 
         <nav className="gn-drawer-links" aria-label="Help and account">
+          {drawerOpen && <InboxBell close={closeMenus} showLabel/>}
           <Link to="/orders" onClick={closeMenus}>Track order</Link>
           <Link to="/help" onClick={closeMenus}>Help</Link>
           {!authLoading && <Link to={signedIn ? "/account" : loginHref} onClick={closeMenus}>{signedIn ? "My account" : "Sign in"}</Link>}

@@ -1,3 +1,4 @@
+import InboxInvitation from "../components/InboxInvitation.jsx";
 import {RecordedPrice} from "../components/BrandPrice";
 import { useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -373,6 +374,7 @@ export default function OrderSuccessPage() {
         )}
       </header>
 
+      {confirmed && remote && <InboxInvitation/>}
       <OrderPaymentDetails order={order} />
 
       <section className="panel">

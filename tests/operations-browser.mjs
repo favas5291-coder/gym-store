@@ -122,6 +122,9 @@ const heads = [
   ["reminders", "Retention", "Retention lead"],
   ["quality", "Quality assurance", "QA lead"],
   ["reporting", "Reporting", "Reporting lead"],
+  ["communications", "Customer communication", "Customer Communication Manager"],
+  ["founder", "Executive communications", "Founder Personal Assistant"],
+  ["speed", "Site speed", "Performance & Speed Manager"],
 ].map(([id, department, lead], index) => ({
   id, department, lead,
   backup: "Operations director",
@@ -148,6 +151,17 @@ const cases = [
   attempts: 1, checks: 2, reopens: 0, ...item,
 }));
 const dispatch = { asOf: now, heads, cases, open: 2, overdue: 1, verified24h: 1, reopened24h: 0 };
+const cursor = "621100000000000000000002";
+const messages = [
+  { id: "621100000000000000000003", at: now, severity: "urgent", title: "Shipment needs attention",
+    body: "A tracking update is overdue.", path: "/admin/manual-fulfilment", read: false, delivery: "inbox" },
+  { id: cursor, at: now, severity: "info", title: "Morning report", body: "Four orders received.",
+    path: "//example.org/invalid", read: true, delivery: "inbox" },
+  { id: "621100000000000000000001", at: now, severity: "recovered", title: "Inventory restored",
+    body: "Stock updates resumed.", path: "/admin/automatic-brand-importer", read: false, delivery: "sent" },
+];
+const email = { emailEnabled: false, urgentOnly: true, emailAvailable: true };
+const inboxWrites = [];
 const writes = [];
 const receipts = [];
 const downloads = [];
@@ -193,6 +207,33 @@ try {
     }
     if (!/^(operations|purchasing)/.test(path)) return send({ products: [], orders: [], brands: [] });
     assert.equal(req.headers().authorization, "Bearer demo-admin");
+    if (path === "operations/founder/read" || path === "operations/founder/settings") {
+      assert.equal(req.method(), "POST");
+      const body = req.postDataJSON();
+      inboxWrites.push(body);
+      if (path.endsWith("/read")) {
+        messages.forEach((message) => { if (body.all || body.id === message.id) message.read = true; });
+      } else Object.assign(email, body);
+      return send({ settings: email });
+    }
+    if (path === "operations/founder") {
+      assert.equal(req.method(), "GET");
+      const older = url.searchParams.get("before");
+      if (older) assert.equal(older, cursor);
+      return send({
+        messages: older ? messages.slice(2) : messages.slice(0, 2), health: {lastSuccess: now},
+        settings: email, nextBefore: older ? null : cursor, unread: messages.filter((item) => !item.read).length,
+      });
+    }
+    if (path === "operations/performance") return send({
+      status: "degraded", lastCheckAt: now, asOf: now,
+      checks: [
+        { name: "home", label: "Home", intervalMinutes: 1, checkedAt: now, ms: 480, status: "ok", uptimePct: 99.9 },
+        { name: "search", label: "Search", intervalMinutes: 5, checkedAt: now, ms: 520, status: "slow", uptimePct: 100 },
+      ],
+      field: [{ device: "mobile", metric: "CLS", p75: 0.03, samples: 8, target: 0.1 }],
+      apis: [{ name: "Search", p75: 610, samples: 12, target: 400 }],
+    });
     if (req.method() !== "GET") {
       const body = req.postDataJSON();
       if (path === "operations/ledger/1/expenses") {
@@ -366,7 +407,7 @@ try {
   await capturePanel("teams-mobile", 390);
   await panel.getByText(/Show more/).click();
   await panel.getByText(/Show more/).click();
-  assert.equal(await panel.locator("summary").count(), 16);
+  assert.equal(await panel.locator("summary").count(), 19);
   await panel.getByText("No recent signal", { exact: true }).waitFor();
   for (const head of heads) {
     await filter.selectOption({ label: head.department });
@@ -379,6 +420,43 @@ try {
   await capture("desktop", 1440);
   await capture("mobile", 390);
   assert.equal(reviews, 0);
+  const inbox = page.locator("#ops-founder");
+  const speed = page.locator("#ops-speed");
+  await inbox.getByText("2 unread", { exact: true }).waitFor();
+  await click("Messages and email settings");
+  await click("Speed and availability");
+  await speed.getByText("Review Search", { exact: true }).waitFor();
+  await speed.getByText("Over target", { exact: true }).waitFor();
+  await speed.getByText("0.03", { exact: true }).waitFor();
+  await speed.getByText("99.9% passed", { exact: true }).waitFor();
+  assert.deepEqual(await inbox.locator("a").evaluateAll(links => links.map(a => a.getAttribute("href"))),
+    ["/notifications", "/admin/manual-fulfilment"]);
+  const preference = inbox.getByLabel("Founder email updates");
+  assert.equal(await preference.inputValue(), "off");
+  assert.deepEqual(inboxWrites, []);
+  for (const width of [390, 1366]) {
+    await page.setViewportSize({width, height: 1350});
+    await page.locator(".ops-updates").screenshot({ path: output + "/updates-" + engine.name() + "-" + width + ".png" });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  }
+  await page.setViewportSize({ width: 390, height: 840 });
+  await button("Mark as read").click();
+  await inbox.getByText("1 unread", { exact: true }).waitFor();
+  await button("Older messages").click();
+  await inbox.getByRole("heading", {name: "Inventory restored"}).waitFor();
+  await button("Mark all as read").click();
+  await inbox.getByText("0 unread", { exact: true }).waitFor();
+  await button("Newer messages").click();
+  await inbox.getByRole("heading", {name: "Morning report"}).waitFor();
+  await preference.selectOption("urgent");
+  assert.equal(inboxWrites.length, 2);
+  await button("Save email preference").click();
+  await inbox.getByText("Email preference saved.", {exact:true}).waitFor();
+  await inbox.getByRole("heading", {name: "Morning report"}).waitFor();
+  assert.equal(await preference.inputValue(), "urgent");
+  assert.deepEqual(inboxWrites, [{id: messages[0].id}, {all: true}, {emailEnabled: true, urgentOnly: true}]);
+  await click("Messages and email settings");
+  await click("Speed and availability");
   await click("Catalogue review and suggestions");
   await page.getByText("Suggestion · Joggers").waitFor();
   assert.equal(reviews, 1);
@@ -512,7 +590,7 @@ try {
   console.log(
     "PASS",
     engine.name(),
-    "department cases/heads, evidence link, late or absent assignments, mobile/desktop reports, comparisons, 9 pm briefing, Excel/PDF downloads, checkout sample, role signals, catalogue review on demand, receipts, approval, spending limits, independent stop, no writes on navigation",
+    "founder inbox, channel preference, speed and availability, department cases/heads, evidence link, late or absent assignments, mobile/desktop reports, comparisons, 9 pm briefing, Excel/PDF downloads, checkout sample, role signals, catalogue review on demand, receipts, approval, spending limits, independent stop, no writes on navigation",
   );
 } finally {
   await browser?.close();

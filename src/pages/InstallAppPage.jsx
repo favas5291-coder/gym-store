@@ -1,3 +1,4 @@
+import InboxInvitation from "../components/InboxInvitation.jsx";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDownToLine, ArrowUpRight, Check, Smartphone } from "lucide-react";
@@ -38,6 +39,7 @@ export default function InstallAppPage() {
           : <p className="install-app-hint">Add GymDrobe using your browser menu. Instructions are below.</p>}
       {message && !installed && <p role="status" className="install-app-message">{message}</p>}
       {updateReady && <div className="install-app-update"><p>A new version is ready. Updating will reload this page.</p><button className="install-app-primary" type="button" onClick={update}>Update GymDrobe</button></div>}
+      <InboxInvitation/>
       <Link className="install-app-shop" to="/shop">Explore the collection <ArrowUpRight size={16} aria-hidden="true" /></Link>
     </div>
     <aside className="install-app-card" aria-label="Installation instructions">

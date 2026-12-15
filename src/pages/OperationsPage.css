@@ -601,3 +601,69 @@
     width: 100%;
   }
 }
+
+/* Admin inbox and performance checks */
+.ops-page .ops-updates {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+.ops-updates .ops-card {
+  margin: 0;
+  padding-bottom: 8px;
+}
+.ops-updates h2,
+.ops-updates .ops-update-panel summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ops-updates .ops-update-panel summary {
+  justify-content: space-between;
+}
+.ops-updates .ops-update-panel summary::-webkit-details-marker {
+  display: none;
+}
+.ops-update-panel[open] {
+  padding-bottom: 14px;
+}
+.ops-update-panel[open] summary svg {
+  transform: rotate(180deg);
+}
+.ops-updates .ops-message {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-block: 10px;
+}
+.ops-updates .ops-message[data-unread="true"] {
+  border-left: 4px solid var(--ink);
+  background: #f6faf8;
+}
+.ops-updates .ops-message h3,
+.ops-updates .ops-setup form {
+  margin-top: 7px;
+}
+.ops-message p {
+  white-space: pre-line;
+}
+.ops-updates small {
+  display: block;
+  color: #4c625e;
+  font-size: 13px;
+  font-weight: 450;
+}
+.ops-updates dd {
+  text-align: right;
+}
+.ops-updates .ops-outline {
+  font-size: 14px;
+  padding: 8px 12px;
+}
+@media (max-width: 780px) {
+  .ops-page .ops-updates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

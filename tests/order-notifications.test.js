@@ -130,3 +130,26 @@ test("unconfigured native builds exclude Firebase and iOS push requires an expli
   assert.throws(() => nativePushConfig(config, { VITE_PUSH_ENABLED: "true" }, "android", { project_info: { project_id: "fixture" }, client: [{ client_info: { android_client_info: { package_name: "wrong.app" } } }] }));
   assert.ok(nativePushConfig(config, { VITE_PUSH_ENABLED: "true", VITE_APNS_ENVIRONMENT: "sandbox" }, "ios").includePlugins.includes("@capacitor/push-notifications"));
 });
+
+test("check platform readiness before requesting permission and revoke a disabled device", async () => {
+  const calls = [];
+  const api = notificationApi("fixture-jwt", { request: async (url) => {
+    calls.push(new URL(url, "http://localhost"));
+    return { ok: true, json: async () => ({ success: true }) };
+  } });
+  await api.read("ios", "sandbox");
+  assert.equal(calls[0].search, "?platform=ios&environment=sandbox");
+  const saved = { owner: userId, installationId: crypto.randomUUID(), binding: crypto.randomUUID(),
+    claimAt: now - 1000000, optedIn: true, registered: true, device: "a".repeat(64) };
+  const f = fixture({ permission: "denied", saved });
+  await f.start();
+  assert.equal(f.record.optedIn, false);
+  assert.equal(f.calls.filter(value => value.disable).length, 1);
+  assert.equal(f.calls.includes("permission"), false);
+  await f.dispose();
+  const cleanup = fixture({ available: false, saved: { ...saved, optedIn: false, pendingDisable: true } });
+  await cleanup.start();
+  assert.equal(cleanup.record.pendingDisable, false);
+  assert.equal(cleanup.calls.filter(value => value.disable).length, 1);
+  await cleanup.dispose();
+});

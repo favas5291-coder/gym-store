@@ -132,6 +132,9 @@ try {
         "support-" + engine.name() + ".png",
       ),
     });
+  // The final UI refresh can still be in route.fetch when the assertion
+  // resolves. Drain routed requests before the browser tears down cookies.
+  await context.unrouteAll({ behavior: "wait" });
   assert.deepEqual(errors, []);
   console.log(
     "PASS mobile customer tracking and automatic scoped support on " +

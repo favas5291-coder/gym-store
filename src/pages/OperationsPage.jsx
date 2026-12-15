@@ -12,6 +12,7 @@ import {
   purchaseStatus,
   purchasingPolicy,
 } from "../utils/operations.js";
+import { FounderInbox, PerformanceReport } from "./OperationsUpdates.jsx";
 import "./OperationsPage.css";
 
 const base =
@@ -565,6 +566,8 @@ function CaseAction({ item }) {
   const evidence = item.state === "evidence" && item.id?.startsWith("mrp:") && item.connection;
   const importer = item.tool === "importer" || (item.tool === "listing" && item.connection) || evidence;
   const source = item.connection ? "?source=" + encodeURIComponent(item.connection) : "";
+  if (item.tool === "speed") return <a href="#ops-speed">Review speed checks ↑</a>;
+  if (item.tool === "founder") return <a href="#ops-founder">Review messages ↑</a>;
   const path = importer
     ? tools.research + source + (evidence ? "&missingEvidence=1" : "")
     : tools[item.tool];
@@ -1006,6 +1009,8 @@ function Workforce({ data }) {
               Last activity · {time(r.lastWork)}
             </p>
             {r.action && <p><strong>{r.action}</strong></p>}
+            {r.id === "founder" && <a href="#ops-founder">Review messages ↑</a>}
+            {r.id === "speed" && <a href="#ops-speed">Review site speed ↑</a>}
             {r.id === "supervision" && <a href="#ops-supervisor">Review checks ↑</a>}
             {r.id === "quality" && <a href="#ops-quality">Review checkout sample ↑</a>}
             {tools[r.id] && (
@@ -1353,6 +1358,49 @@ function Spending({ refresh }) {
   );
 }
 
+function OfficeUpdates({ token, revision }) {
+  const [cursors, setCursors] = useState([]);
+  const [change, refresh] = useState(0);
+  const [outcome, setOutcome] = useState({});
+  const sending = useRef(null);
+  const before = cursors[cursors.length - 1];
+  const inbox = useReport("operations/founder?limit=6" + (before ? "&before=" + encodeURIComponent(before) : ""),
+    revision + "/" + change);
+  const speed = useReport("operations/performance", revision);
+  useEffect(() => () => sending.current?.abort(), []);
+
+  async function update(action, body) {
+    if (sending.current) return;
+    const controller = new AbortController();
+    sending.current = controller;
+    const timer = setTimeout(() => controller.abort(), 20000);
+    setOutcome({ busy: true });
+    try {
+      await request(token, "operations/founder/" + action, controller.signal, "POST", body);
+      setOutcome({ message: action === "settings" ? "Email preference saved." : "Read status updated." });
+      refresh((n) => n + 1);
+    } catch {
+      setOutcome({ error: "Couldn’t confirm the change. Refresh operations to check the saved status." });
+    } finally {
+      clearTimeout(timer);
+      sending.current = null;
+    }
+  }
+
+  function navigate(cursor) {
+    setOutcome({});
+    setCursors((list) => cursor ? list.concat(cursor) : list.slice(0, -1));
+  }
+
+  return (
+    <div className="ops-updates">
+      <FounderInbox report={inbox} time={time} update={update}
+        outcome={outcome} navigate={navigate} hasNewer={Boolean(before)} />
+      <PerformanceReport report={speed} time={time} />
+    </div>
+  );
+}
+
 function Snapshot({ data }) {
   return (
     <div className="ops-strip">
@@ -1410,7 +1458,7 @@ function greeting(name) {
 }
 
 export default function OperationsPage() {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const [period, setPeriod] = useState("today");
   const [revision, refresh] = useState(0);
   const { data, error } = useReport("operations?period=" + period, revision);
@@ -1455,6 +1503,7 @@ export default function OperationsPage() {
         <ReadState error={error || Boolean(data)} name="business overview" />
       )}
       <Spending refresh={revision} />
+      {token && <OfficeUpdates key={user?.id || user?._id} token={token} revision={revision} />}
       {ready && <DepartmentCases dispatch={data.dispatch} asOf={data.asOf} />}
       <Supervisor revision={revision} report={supervisor} />
       {ready && (

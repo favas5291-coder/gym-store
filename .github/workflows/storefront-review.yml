@@ -65,6 +65,8 @@ jobs:
         env:
           GYMDROBE_SHOPPING_BACKEND_DIR: .qa-shopping-backend
         run: node tests/order-push-browser.mjs
+      - name: Customer consent and inbox in a controlled browser
+        run: node tests/customer-inbox-browser.mjs
       - name: Shared navigation and photo-search UX contracts
         run: node tests/photo-search-browser.mjs
       - name: Account dashboard before and after, responsive and account regression checks
@@ -98,7 +100,9 @@ jobs:
         if: always()
         with:
           name: order-notification-review
-          path: test-results/notifications/
+          path: |
+            test-results/notifications/
+            test-results/customer-inbox/
           retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()

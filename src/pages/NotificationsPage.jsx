@@ -1,3 +1,4 @@
+import CustomerInbox from "../components/CustomerInbox.jsx";
 import { Link } from "react-router-dom";
 import { useShoppingTools } from "../context/ShoppingToolsContext.jsx";
 import { useCatalog } from "../context/CatalogContext.jsx";
@@ -13,14 +14,15 @@ export default function NotificationsPage() {
   const items = watchChanges(watches, products);
   return (
     <div className="page narrow">
+      <CustomerInbox products={products} alerts={alerts} watches={watches} />
       <OrderNotificationSettings />
       <div className="page-heading">
-        <h1>Price & stock watches</h1>
+        <h2>Price & stock watches</h2>
       </div>
       <p className="notice">
         Watches compare the current catalogue with the price and stock when you
         saved a product. Stock alerts check your chosen size and colour while
-        you browse GymDrobe on this device. No email or push messages are sent.
+        you browse GymDrobe on this device. Product alerts in your inbox are separate. Manage them above.
       </p>
       {alerts.map(w => (
         <article className="bag-item" key={watchKey(w)}>

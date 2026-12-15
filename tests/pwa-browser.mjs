@@ -215,14 +215,15 @@ try {
         const held = new Promise(resolve => { window.releaseCampaignDecode = resolve; });
         HTMLImageElement.prototype.decode = function () {
           const decoded = decode.call(this);
-          return this.matches("#app .department-tile:first-child img")
+          return this.matches("#app .department-tile:first-child img, #home-boot-shell nav img")
             ? decoded.then(() => held)
             : decoded;
         };
       });
       await home.page.goto(origin, { waitUntil: "domcontentloaded" });
       const tile = home.page.locator('#app .department-tile[href="/shop?gender=Women"]');
-      await home.page.locator("#gymdrobe-opening").waitFor({state: "detached"});
+      await home.page.locator("#gymdrobe-opening").waitFor({state: "detached", timeout: 2500});
+      assert.equal(await home.page.locator("#home-boot-shell").evaluate(el => el.inert), false);
       const shellInput = home.page.locator("[data-boot-search] input");
       await shellInput.fill("black gym tee");
       await home.page.evaluate(() => window.releaseCampaignDecode());

@@ -15,7 +15,80 @@ import {
   trackPageView,
 } from "../utils/analytics.js";
 
+const speedKey = "gymdrobe-speed-consent-v1";
+const api = (import.meta.env.VITE_API_URL || "").trim().replace(/\/+$/, "");
+const endpoint = /^https:\/\/[^/?#]+\/api$/.test(api) ? api + "/performance/vitals" : "";
+const privateMode = typeof navigator === "undefined" || navigator.globalPrivacyControl || navigator.doNotTrack === "1";
+let disabledHere = false;
+
+function speedAllowed() {
+  try {
+    return !privateMode && !disabledHere && localStorage.getItem(speedKey) === "yes";
+  } catch {
+    return false;
+  }
+}
+
+// Start only with permission saved before this visit. If the customer
+// opts in now, we never transmit timing entries from before that choice.
+const landing = typeof window === "undefined" ? "" : window.location.pathname;
+const firstGroup = landing === "/shop" && new URLSearchParams(window.location.search).has("search");
+let activeVisit = Boolean(endpoint && landing && speedAllowed() &&
+  document.visibilityState === "visible" && Math.random() < 0.1);
+if (activeVisit) {
+  import("../utils/storefrontVitals.js").then(({ observeStorefront }) => {
+    if (!activeVisit || window.location.pathname !== landing) return;
+    observeStorefront({ browser: window, endpoint, allowed: speedAllowed, send: fetch });
+  }).catch(() => {});
+}
+
 export default function AnalyticsController() {
+  const { pathname, search } = useLocation();
+  const [speed, setSpeed] = useState(speedAllowed);
+  const [problem, setProblem] = useState(false);
+  const searchPage = pathname === "/shop" && new URLSearchParams(search).has("search");
+  useEffect(() => {
+    if (activeVisit && (pathname !== landing || searchPage !== firstGroup)) {
+      activeVisit = false;
+      window.dispatchEvent(new Event("gymdrobe-document-end"));
+    }
+  }, [pathname, searchPage]);
+  useEffect(() => {
+    const sync = () => setSpeed(speedAllowed());
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+  function setSharing(value) {
+    disabledHere = !value;
+    try {
+      localStorage.setItem(speedKey, value ? "yes" : "no");
+      setProblem(false);
+    } catch {
+      disabledHere = true;
+      setProblem(true);
+    }
+    setSpeed(speedAllowed());
+    window.dispatchEvent(new Event("gymdrobe-speed-change"));
+  }
+  return <>
+    <AnalyticsPreferences />
+    {endpoint && !privateMode && /^\/(?:shop|account|help)?\/?$/.test(pathname) && (
+      <details style={{ padding: "14px 20px", maxWidth: 720, margin: "0 auto" }}>
+        <summary style={{ cursor: "pointer" }}>Page speed preferences</summary>
+        <p>Help GymDrobe spot slow pages. We sample 1 in 10 visits after you opt in.
+          Reports include timings, page type and screen size group. We leave out
+          product names, search terms, order details and account identifiers.</p>
+        <label style={{ display: "flex", gap: 8, alignItems: "center", minHeight: 44 }}>
+          <input type="checkbox" checked={speed} onChange={e => setSharing(e.target.checked)} />
+          Share page speed measurements from this device
+        </label>
+        {problem && <p role="status">Sharing is off for this visit. Your browser couldn’t save the choice.</p>}
+      </details>
+    )}
+  </>;
+}
+
+function AnalyticsPreferences() {
   const { pathname } = useLocation();
 
   const [preference, setPreference] =

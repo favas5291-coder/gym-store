@@ -8,7 +8,7 @@ import {
   mark,
   selections,
 } from "../services/shoppingReminders.js";
-export default function ShoppingReminder({ view }) {
+export default function ShoppingReminder({ view, manage = false }) {
   const { user, token } = useAuth(),
     { cart } = useStore();
   const [expanded, show] = useState(false),
@@ -48,7 +48,7 @@ export default function ShoppingReminder({ view }) {
     try {
       if (token || (await import("../utils/guestCheckout.js")).guestAccess())
         setEnabled((await api("preference", token)).enabled);
-    } catch {}
+    } catch { if (manage) note("Unable to check your reminder settings. Try again."); }
   }
   async function submit(e) {
     e.preventDefault();
@@ -84,7 +84,7 @@ export default function ShoppingReminder({ view }) {
     <section aria-label="Shopping reminder" className="shopping-reminder">
       {!expanded ? (
         <button type="button" onClick={begin}>
-          {availability && availability.delay !== 60
+          {manage ? "Manage shopping reminders" : availability && availability.delay !== 60
             ? "Remind me in " + availability.delay + " minutes"
             : "Remind me in 1 hour"}
         </button>
@@ -99,7 +99,7 @@ export default function ShoppingReminder({ view }) {
               {availability.delay}-minute inactivity delay.
             </p>
           )}
-          {!challenge ? (
+          {manage && enabled ? <p>Shopping reminders are enabled. Stop them below to change your choice.</p> : !challenge ? (
             <>
               <label>
                 Channel{" "}
@@ -151,9 +151,9 @@ export default function ShoppingReminder({ view }) {
               />
             </label>
           )}
-          <button disabled={busy}>
+          {!(manage && enabled) && <button disabled={busy}>
             {challenge ? "Verify and enable" : "Send verification code"}
-          </button>{" "}
+          </button>}{" "}
           <button
             type="button"
             onClick={() => {

@@ -305,6 +305,7 @@
         const logo = screen.querySelector("img");
         const firstVisit = root.hasAttribute("data-opening-active");
         let opening = firstVisit;
+        let interactionDeadline;
         let marked = false;
         let frame;
         app.inert = true;
@@ -318,6 +319,7 @@
         function uncover() {
           if (!opening) return;
           opening = false;
+          clearTimeout(interactionDeadline);
           screen.remove();
           delete root.dataset.openingActive;
           shell.inert = false;
@@ -392,9 +394,13 @@
           check();
         }, Math.max(0, 6000 - (performance.now() - Number(root.dataset.homeBoot))));
 
-        // The static links and search work before React loads. Show them as soon
-        // as their lead photo settles, including a failed photo on a poor connection.
-        if (opening) shell.querySelector("nav img").decode().then(uncover, uncover);
+        // A slow hero download must not block the static search or shop links.
+        // Retain the independent six second reload action for bundle failures.
+        if (opening) {
+          interactionDeadline = setTimeout(uncover,
+            Math.max(0, 900 - (performance.now() - Number(root.dataset.homeBoot))));
+          shell.querySelector("nav img").decode().then(uncover, uncover);
+        }
         if (opening) logo.decode().then(() => {
           if (!opening) return;
           document.addEventListener("visibilitychange", visible);

@@ -989,6 +989,7 @@ async function application({
 
       Link: "Link",
       AddressForm: "AddressForm",
+      InboxInvitation: "InboxInvitation",
       EmptyState: "EmptyState",
       ProductImage: "ProductImage",
       CouponBox: "CouponBox",

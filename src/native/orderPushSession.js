@@ -55,19 +55,20 @@ export function createOrderPushSession({ userId, plugin, api, storage, platform,
   async function refresh() {
     if (!active) return;
     try {
-      const settings = await api.read();
-      if (!active) return;
-      if (!settings.available) { emit("unavailable", "Order notifications are not available yet."); return; }
       if (record?.pendingDisable) {
         await disableBinding(record);
         if (!active) return;
         save({ ...record, pendingDisable: false });
       }
+      const settings = await api.read(platform, environment);
+      if (!active) return;
+      if (!settings.available) { emit("unavailable", "Order notifications are not available yet."); return; }
       if (!record?.optedIn) { emit("off", "Order updates are off for this device."); return; }
       const owned = settings.devices.some(device => device._id === record.device && device.binding === record.binding && device.enabled);
       if (record.registered && !owned) { save({ ...record, optedIn: false, registered: false }); emit("off", "Order updates are off. Choose them again for this account."); return; }
       const permission = await plugin.checkPermissions();
       if (!active) return;
+      if (permission.receive === "denied" && record?.optedIn) await disable();
       if (permission.receive !== "granted") { emit("denied", "Allow notifications in your phone’s settings, then retry."); return; }
       await register(); // Restoration never requests permission.
     } catch { emit("error", "Notification settings could not load. Your shopping session is still available."); }
@@ -76,7 +77,7 @@ export function createOrderPushSession({ userId, plugin, api, storage, platform,
     if (!active || busy) return;
     busy = true;
     try {
-      const settings = await api.read();
+      const settings = await api.read(platform, environment);
       if (!active) return;
       if (!settings.available) { emit("unavailable", "Order notifications are not available yet."); return; }
       let permission = await plugin.checkPermissions();

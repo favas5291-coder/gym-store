@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { productPhotoAttributes, productGridSizes } from "../utils/responsiveProductImage.js";
 import { blendPhotoFrame } from "../utils/productPhotoFrame.js";
 
@@ -184,7 +184,7 @@ function ProductImageContent({
 
   const source = sources[index];
 
-  const responsive = productPhotoAttributes(source, sizes);
+  const responsive = useMemo(() => productPhotoAttributes(source, sizes), [source, sizes]);
   const [failedPreview, setFailedPreview] = useState("");
   const attributes = failedResponsive === source
     ? { src: failedPreview === source ? source : responsive.src }
