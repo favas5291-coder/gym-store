@@ -44,13 +44,15 @@
   outline:2px solid #59745c;outline-offset:-2px;
 }
 .address-form .gd-address-hint {
-  margin:6px 0 0;color:#697369;font-size:11px;line-height:1.45;
+  margin:0;color:#52665d;font-size:12px;line-height:1.4;
 }
-.address-form .gd-address-locality-reopen {
-  display:block;width:100%;min-height:36px;margin:3px 0 0;padding:4px 0;
-  border:0;background:transparent;color:#375e44;text-align:left;
-  font-size:12px;line-height:1.4;cursor:pointer;
+.address-form .gd-address-country {
+  position:absolute;top:0;right:0;color:#52665d;font-size:12px;
 }
+.address-form .field-pincode .gd-address-input-wrap input {
+  font-variant-numeric:tabular-nums;letter-spacing:0.08em;
+}
+.address-form .gd-address-input-wrap input { scroll-margin-block: 112px; }
 @media(max-width:700px){
   .address-form .gd-address-suggestions {max-width:100%;}
   .address-form .gd-address-location .gd-address-input-wrap input {font-size:16px;}
@@ -61,6 +63,6 @@
 
 /* Saved-address dialogs and checkout have different inherited input rules.
    Always use a real 16px font for iOS Safari so focus never triggers page zoom. */
-#app .premium-storefront .address-form .gd-address-location .gd-address-input-wrap input {
+#app .premium-storefront .address-form .gd-address-input-wrap input {
   font-size: 16px !important;
 }

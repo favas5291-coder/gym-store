@@ -5,6 +5,8 @@ export const EMPTY_ADDRESS = {
   phone: "",
   addressLine: "",
   landmark: "",
+  locality: "",
+  district: "",
   city: "",
   state: "",
   pincode: "",

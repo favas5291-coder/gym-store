@@ -20,6 +20,8 @@ export function checkoutAddress(value = {}) {
     "phone",
     "addressLine",
     "landmark",
+    "locality",
+    "district",
     "city",
     "state",
     "pincode",
@@ -29,11 +31,37 @@ export function checkoutAddress(value = {}) {
   }
 
   result.email = result.email.toLowerCase();
-  result.phone = result.phone.replace(/\D/g, "");
+  result.phone = result.phone.replace(/\D/g, "").replace(/^91(?=[6-9]\d{9}$)/, "");
   result.pincode = result.pincode.replace(/\D/g, "");
   result.label ||= "Home";
 
   return result;
+}
+
+// Shipping identity is independent of database ID and default preference.
+export function addressIdentity(value) {
+  return JSON.stringify(Object.values(checkoutAddress(value)).map(
+    part => part.replace(/\s+/g, " ").toLowerCase(),
+  ));
+}
+
+export function savedDeliveryAddresses(rows, profile) {
+  const choices = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!row || typeof row !== "object") continue;
+    const address = checkoutAddress({
+      ...row,
+      fullName: row.fullName || row.name || profile?.name,
+      email: row.email || profile?.email,
+      phone: row.phone || profile?.phone,
+      addressLine: row.addressLine || row.address,
+    });
+    const key = addressIdentity(address);
+    if (!choices.has(key) || row.isDefault) {
+      choices.set(key, { ...address, isDefault: Boolean(row.isDefault) });
+    }
+  }
+  return [...choices.values()].sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
 }
 
 export function checkoutAddressErrors(value) {
@@ -44,6 +72,8 @@ export function checkoutAddressErrors(value) {
     email: 150,
     addressLine: 200,
     landmark: 150,
+    locality: 100,
+    district: 100,
     city: 100,
     state: 100,
     label: 30,
@@ -86,6 +116,10 @@ export function checkoutFingerprint(
   payload,
   priceRows = [],
 ) {
+  // Retain retry compatibility with attempts saved before these optional fields.
+  const shippingAddress = checkoutAddress(payload.shippingAddress);
+  if (!shippingAddress.locality) delete shippingAddress.locality;
+  if (!shippingAddress.district) delete shippingAddress.district;
   return JSON.stringify({
     source: payload.source,
     paymentMethod: payload.paymentMethod,
@@ -102,9 +136,7 @@ export function checkoutFingerprint(
     coupon: payload.coupon || null,
     deliveryMethod: payload.deliveryMethod,
 
-    shippingAddress: checkoutAddress(
-      payload.shippingAddress,
-    ),
+    shippingAddress,
 
     giftMessage: payload.giftMessage || "",
     orderNote: payload.orderNote || "",

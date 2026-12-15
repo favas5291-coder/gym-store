@@ -419,9 +419,13 @@ try{
   await dialog.getByRole('option',{name:'Kerala'}).click();
   assert.equal(await state.inputValue(),'Kerala');
   await dialog.getByLabel('Pincode',{exact:true}).fill('673585');
+  const locality=dialog.getByRole('combobox',{name:/Locality/});
+  await locality.fill('Kodu');
   await dialog.getByText('Koduvally',{exact:true}).waitFor({timeout:12000});
   await dialog.getByRole('option',{name:/Koduvally.*Kozhikode/}).click();
-  assert.equal(await city.inputValue(),'Koduvally');
+  assert.equal(await locality.inputValue(),'Koduvally');
+  assert.equal(await city.inputValue(),'Kozhikode');
+  assert.equal(await dialog.getByLabel('District',{exact:true}).inputValue(),'Kozhikode');
   assert.equal(await state.inputValue(),'Kerala');
   assert.equal(await city.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=16),true);
   assert.ok(await dialog.getByRole('button',{name:'Update address',exact:true}).isEnabled());

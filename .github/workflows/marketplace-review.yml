@@ -54,6 +54,14 @@ jobs:
           PYMIRROR
           npm install --ignore-scripts --no-audit --no-fund --no-save --package-lock=false playwright@1.62.1 2>&1 | tee test-results/marketplace/tooling.log
           npx playwright install --with-deps chromium webkit 2>&1 | tee -a test-results/marketplace/tooling.log
+      - name: Check PIN checkout and administrator payment status with synthetic data
+        env:
+          VITE_API_URL: http://127.0.0.1:4277/api
+        run: |
+          node_modules/.bin/vite build
+          node tests/pin-checkout-browser.mjs
+          PIN_ENGINE=webkit PIN_WIDTHS=390 PIN_ARTIFACTS=test-results/pin-webkit node tests/pin-checkout-browser.mjs
+          node tests/admin-payment-health-browser.mjs
       - name: Start disposable replica set
         run: |
           docker run --detach --name gymdrobe-marketplace-browser -p 127.0.0.1:27018:27017 mongo:8.0 --replSet rs0 --bind_ip_all
@@ -92,6 +100,8 @@ jobs:
           name: marketplace-browser-review
           path: |
             test-results/marketplace/
+            test-results/pin-checkout/
+            test-results/pin-webkit/
             test-results/operations/
             test-results/partner/
             test-results/reminders/

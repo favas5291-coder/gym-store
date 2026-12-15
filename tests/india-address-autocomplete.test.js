@@ -4,7 +4,7 @@ import {
   INDIAN_STATES, CITY_SEEDS, matchCities, matchStates, validIndianState
 } from "../src/data/indiaLocations.js";
 import {
-  normalizePostOfficeResponse, lookupIndianPincode, searchIndianPostOffices
+  normalizePostOfficeResponse, lookupIndianPincode, searchIndianPostOffices, postalAutofill
 } from "../src/services/indiaPostalLookup.js";
 import { routeForPath } from "../src/utils/routePrefetch.js";
 
@@ -70,4 +70,65 @@ test("only safe lazy routes are eligible for intent prefetch",()=>{
   assert.equal(routeForPath("/checkout"),"checkout");
   assert.equal(routeForPath("/admin"),"");
   assert.equal(routeForPath("/api/orders"),"");
+});
+
+test("PIN completion requires unambiguous postal evidence and respects prior edits", () => {
+  const rows = normalizePostOfficeResponse([{Status: "Success", PostOffice: [
+    {Name: "Narikkuni", District: "Kozhikode", State: "Kerala", Pincode: "673585"},
+    {Name: "Parannur", District: "Kozhikode", State: "Kerala", Pincode: "673585"},
+  ]}]);
+  assert.deepEqual(postalAutofill(rows, {}), {state: "Kerala", district: "Kozhikode"});
+  assert.deepEqual(postalAutofill([rows[1]], {state: "Goa", city: "My town"}, new Set(["district"])), {
+    locality: "Parannur"
+  });
+  const explicit = {...rows[0], city: "Test town"};
+  assert.deepEqual(postalAutofill([explicit], {}), {
+    city: "Test town", state: "Kerala", district: "Kozhikode", locality: "Narikkuni"
+  });
+  assert.deepEqual(postalAutofill([explicit], {locality: "My locality", state: "Kerala"}, new Set(["city", "district"])), {});
+});
+
+test("cross-PIN entries, malformed rows and sensitive search strings cannot populate the form", async t => {
+  const called = t.mock.method(globalThis, "fetch", async () => ({
+    ok: true,
+    json: async () => [{Status: "Success", PostOffice: [
+      null, {Name: "Elsewhere", State: "Delhi", Pincode: "110001"},
+      {Name: "Test", State: "Delhi", Country: "Other", Pincode: "110002"},
+      {Name: "Office", State: "Delhi", District: "NA", Pincode: "110002"}
+    ]}]
+  }));
+  const rows = await lookupIndianPincode("110002");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].locality, "Office");
+  assert.equal(rows[0].district, "");
+  assert.deepEqual(await searchIndianPostOffices("somebody@example.com"), []);
+  assert.deepEqual(await searchIndianPostOffices("1234567890"), []);
+  assert.equal(called.mock.callCount(), 1);
+  assert.equal(called.mock.calls[0].arguments[1].referrerPolicy, "no-referrer");
+});
+
+test("an aborted lookup can be retried and cannot cache stale results", async t => {
+  const cancelled = new AbortController();
+  const called = t.mock.method(globalThis, "fetch", async () => {
+    cancelled.abort();
+    return {
+      ok: true, json: async () => [{Status: "Success", PostOffice: [
+        {Name: "Central", State: "Delhi", Pincode: "110003"}
+      ]}]
+    };
+  });
+  await assert.rejects(lookupIndianPincode("110003", {signal: cancelled.signal}), {name: "AbortError"});
+  assert.equal((await lookupIndianPincode("110003")).length, 1);
+  assert.equal(called.mock.callCount(), 2);
+});
+
+test("a district alone cannot fill a city unless the block and state-specific city directory agree", () => {
+  const base = {Name: "Eravannur", State: "Kerala", District: "Kozhikode", Block: "Kozhikode", Pincode: "673585"};
+  const rows = normalizePostOfficeResponse([{Status: "Success", PostOffice: [
+    base, {...base, Name: "Different block", Block: "Other"}, {...base, Name: "Different state", State: "Goa"}
+  ]}]);
+  assert.equal(postalAutofill([rows[0]], {}).city, "Kozhikode");
+  assert.equal(postalAutofill([rows[1]], {}).city, undefined);
+  assert.equal(postalAutofill([rows[2]], {}).city, undefined);
+  assert.equal(postalAutofill(rows, {}).city, undefined);
 });
