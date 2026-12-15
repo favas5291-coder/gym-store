@@ -1,5 +1,6 @@
 import MrpAutomation from "./MrpAutomation";
 import SalesReadiness from "./SalesReadiness";
+import CatalogueScan from "./CatalogueScan";
 import MissingEvidence from "./MissingEvidence";
 import { orderableOffer } from "../utils/productPurchase";
 import { useState, useEffect, useMemo } from "react";
@@ -186,6 +187,7 @@ export default function ImportRepair({
     [verified, verify] = useState(null),
     [approval, approve] = useState(""),
     [profitEnabled, allowProfit] = useState(form.ceilingProfit !== "");
+  const [snapshot, setSnapshot] = useState(null);
   const [reply, setReply] = useState("none");
   const [changed, edited] = useState(() => !!read(key).source);
   const back = () => {
@@ -206,7 +208,9 @@ export default function ImportRepair({
   const connectionRequired = latest?.status === "connection-required";
   const revision = latest?._id + "-" + latest?.status;
   useEffect(() => {
-    if (active && (latest.mode !== "sync" || scanning)) {
+    // The live scan has lightweight checkpoints. Rebuilding a catalogue
+    // preview on each batch would compete with the worker for the database.
+    if (active) {
       preview(null);
       return;
     }
@@ -222,6 +226,7 @@ export default function ImportRepair({
         );
         if (abort.signal.aborted) return;
         preview(data);
+        setSnapshot(data.salesReadiness || null);
         const available = new Set(data.rows.filter(eligible).map((r) => r.key));
         pick((selected) => selected.filter((key) => available.has(key)));
         notice((old) =>
@@ -522,6 +527,7 @@ export default function ImportRepair({
     if (task === "mrp-setup") return scroll(reviewReply ? "supplier-request" : priceSetup);
     scroll(task);
   };
+  const readiness = active ? snapshot : plan?.salesReadiness;
   const found = (active ? null : plan?.catalogue?.found) ?? detail.total;
   const published = active ? detail.counts.active :
     (plan?.published ?? detail.counts.active) + rows.filter(r => r.catalogueOnly).length;
@@ -603,22 +609,31 @@ export default function ImportRepair({
           </div>
         ))}
       </div>
+      {detail.scan && <CatalogueScan scan={detail.scan} pages={scanning ? job : null} stage={job?.stage} />}
+      {!error && readiness && (
+        <SalesReadiness report={readiness} task={task} paused={source.paused} checking={active}
+          openPrices={evidenceTask && !locked ? () => scroll("prices") : null}
+          draft={changed || source.mrpDraftStatus === "complete"}
+          reviewReply={reviewReply} previewPending={previewPending} />
+      )}
       <div id="publish-action" aria-live="polite">
         {job && (
           <div className="pub-job" role="status">
-            <div>
-              <strong>{job.stage}</strong>
-              <span>
-                {job.checked}
-                {job.expected && " of " + job.expected} checked
-                {job.percent != null && " · " + job.percent + "%"}
-              </span>
-            </div>
-            <progress
-              aria-label={scanning ? "Catalogue pages checked" : "Products checked"}
-              value={job.expected ? job.checked : undefined}
-              max={job.expected || 1}
-            />
+            {!detail.scan && (<>
+              <div>
+                <strong>{job.stage}</strong>
+                <span>
+                  {job.checked}
+                  {job.expected && " of " + job.expected} checked
+                  {job.percent != null && " · " + job.percent + "%"}
+                </span>
+              </div>
+              <progress
+                aria-label={scanning ? "Catalogue pages checked" : "Products checked"}
+                value={job.expected ? job.checked : undefined}
+                max={job.expected || 1}
+              />
+            </>)}
             <span>
               {latest.mode === "activate" ? (
                 <ActivationCounts job={latest} />
@@ -660,7 +675,7 @@ export default function ImportRepair({
           <p role="status">{visibility.offline ? "Store visibility could not be checked." : `${published - visibility.count} active listings still need a store visibility check.`}</p>
         )}
         {error && <p role="alert">{error}</p>}
-        {reason && (
+        {reason && !(evidenceTask && plan?.salesReadiness?.missingVariants > 0) && (
           <div className="pub-prompt">
             {evidenceTask && <h3>Waiting for official MRP evidence</h3>}
             <strong>{reason}</strong>
@@ -773,11 +788,6 @@ export default function ImportRepair({
           <Link to={store}>View Products on Store →</Link>
         )}
       </div>
-      {!active && !error && plan?.salesReadiness && (
-        <SalesReadiness report={plan.salesReadiness} task={task} paused={source.paused}
-          draft={changed || source.mrpDraftStatus === "complete"}
-          reviewReply={reviewReply} previewPending={previewPending} />
-      )}
       <details id="brand-advanced">
         <summary>Advanced Settings</summary>
         <Link className="pub-operations" to={"/admin/operations?brand=" + encodeURIComponent(source.id)}>

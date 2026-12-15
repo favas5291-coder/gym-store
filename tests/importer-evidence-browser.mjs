@@ -36,6 +36,9 @@ const salesReadiness = {
 let browser, empty = false;
 const violations = [];
 const jobs = [], activationRequests = [];
+let detailReads = 0, progressReads = 0;
+const scan = { id:"run1", active:true, mode:"activate", state:"queued", inspectedProducts:0,
+  inspectedVariants:0, expectedProducts:4, errors:0 };
 try {
   await server.listen();
   browser = await chromium.launch({executablePath:process.env.GYMDROBE_CHROMIUM_PATH});
@@ -53,7 +56,17 @@ try {
     if (path.startsWith("/supplier-request/") && req.method() !== "GET") violations.push(path);
     if (path === "/api/auth/me") return send({user:{id:"demo", role:"admin",name:"Test Admin"}});
     if (path === "") return send({sources:[source]});
-    if (path === "/brand1") return send({source, jobs, events:[], total:4, counts:{active:1}});
+    if (path === "/brand1") {
+      detailReads++;
+      return send({source, jobs, events:[], total:rows.length, counts:{active:1},scan:jobs.length ? scan : null});
+    }
+    if (path === "/repair/progress") {
+      progressReads++;
+      assert.equal(req.method(),"GET");
+      assert.equal(url.searchParams.get("source"),source.id);
+      assert.equal(req.headers().authorization,"Bearer test-admin");
+      return send({scan,job:jobs[0],revision:source.revision});
+    }
     if (path === "/repair/preview") return send({rows,ready:true,published:1,candidates:0,salesReadiness,
       catalogueAlerts:[{id:"manual1", name:"Test leggings 2", reason:"Same name on another listing."}]});
     if (path === "/repair/activate") {
@@ -131,6 +144,7 @@ try {
   await page.getByRole("button", {name:/Go to live verification/}).click();
   assert.equal(activationRequests.length, 0);
   await activate.click();
+  await report.getByText(/Previous snapshot/).waitFor();
   const running = page.getByRole("button", {name:"Verifying and activating eligible products…"});
   await running.waitFor();
   assert.equal(await running.isDisabled(),true);
@@ -138,6 +152,13 @@ try {
   await page.reload();
   await running.waitFor();
   assert.equal(await activate.count(),0);
+  const loaded = detailReads;
+  await page.getByText("Queued",{exact:true}).first().waitFor();
+  Object.assign(scan,{state:"running",inspectedProducts:2,inspectedVariants:2,elapsedMs:5000,productsPerMinute:24});
+  await page.locator(".pub-scan").getByText("Running · 50%").waitFor();
+  assert.equal(loaded,detailReads);
+  assert.ok(progressReads > 0);
+  Object.assign(scan,{active:false,state:"completed",complete:true,inspectedProducts:4,inspectedVariants:4});
   Object.assign(jobs[0],{active:false,status:"needs-review",discovered:4,published:0,
     activatedVariants:0,review:3,updatedAt:salesReadiness.asOf});
   salesReadiness.shoppableVariants = null;
@@ -150,6 +171,44 @@ try {
   await page.reload();
   await report.waitFor();
   assert.equal(await activate.count(),0);
+  // A complete scan can leave 1,318 variants awaiting official evidence.
+  // This is a synthetic visual regression fixture, never a live measurement.
+  source.awaitingPublication = false;
+  source.name = "Activewear · Test catalogue";
+  rows.length = products.length = 0;
+  for (let i = 0; i < 90; i++) {
+    const id = "demo" + i;
+    const name = "Test product " + i;
+    const variants = Array.from({length:i === 0 ? 7 : i < 34 ? 14 : i < 89 ? 15 : 31},
+      (_,j) => ({sku:id + "-" + j, key:"v_" + id + "-" + j}));
+    rows.push({name, productId:id, key:"p_" + i, variants, published:i===0, catalogueOnly:i!==0,
+      stock:i < 34 ? "in" : i < 89 ? "partial" : "out", issues:i ? ["Supply verified MRP"] : []});
+    products.push({id,_id:id,name,isActive:true,catalogueOnly:i!==0,price:499,stock:1,sizes:[],colors:[]});
+  }
+  Object.assign(salesReadiness,{visible:90,paused:89,inStockRestricted:88,verifiedVariants:7,
+    totalVariants:1325,shoppableVariants:7,missingVariants:1318,missingProducts:89,
+    reasons:[{label:"Verified MRP needed",count:89}],
+    pageOutcomes:{missing:90,evidence:0,failed:0,conflict:0,unrecorded:0}});
+  Object.assign(scan,{mode:"sync",inspectedProducts:90,expectedProducts:90,inspectedVariants:1325,
+    activatedProducts:0,activatedVariants:0,elapsedMs:45000,productsPerMinute:120,lastSuccess:salesReadiness.asOf,nextRun:"2026-12-15T12:00:00Z"});
+  Object.assign(jobs[0],{mode:"sync",discovered:90,expected:90,review:89});
+  await page.goto(origin + "/admin/automatic-brand-importer?source=brand1");
+  await report.getByText(/7 of 1,325 variants verified/).waitFor();
+  await page.locator(".pub-scan").getByText("Completed · 100%").waitFor();
+  assert.equal(await report.locator("progress").count(),0);
+  assert.match(await report.innerText(),/1,318 variants awaiting MRP across 89 products/);
+  assert.match(await report.innerText(),/Shoppable variants · 7/);
+  for (const width of [390,1440]) {
+    await page.setViewportSize({width,height:960});
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),false);
+    if (process.env.IMPORTER_PROOF) {
+      await page.evaluate(() => window.scrollTo({top:0,behavior:"instant"}));
+      await page.waitForFunction(() => window.scrollY === 0);
+      await page.screenshot({fullPage:true,path:process.env.IMPORTER_PROOF + "/verification-" + width + ".png"});
+    }
+  }
+  await report.getByRole("button",{name:/Connect official prices/}).click();
+  assert.equal(await page.locator("#prices").evaluate(el => el.open),true);
   assert.deepEqual(activationRequests,[{source:"brand1",revision:1}]);
   assert.deepEqual(violations,[]);
   console.log("PASS importer stock, CSV round trip, preview-only draft, live activation, reload, held variants, approval gating, 390/1440");

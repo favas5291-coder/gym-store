@@ -624,6 +624,9 @@ function AssignedCase({ item, asOf }) {
       {item.escalated && !resolved && <p>Current stage · {caseStatuses[item.state] || "Unknown"}</p>}
       <p>Impact · {number(item.impact)} &nbsp; Attempts · {number(item.attempts)} &nbsp; Checks · {number(item.checks)} &nbsp; Reopened · {number(item.reopens)}</p>
       <p>Opened {time(item.openedAt)} · Last seen {time(item.lastSeen)}</p>
+      {item.observedAt && <p>Last observation · {time(item.observedAt)}</p>}
+      {item.lastAttempt && <p>Last recovery check · {time(item.lastAttempt)}</p>}
+      {!resolved && item.nextTry && <p>Next checkout retry eligible · {time(item.nextTry)}</p>}
     </details>
   );
 }

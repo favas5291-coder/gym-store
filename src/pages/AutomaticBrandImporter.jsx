@@ -2,7 +2,8 @@ import { importProblems, listingProgress } from "../utils/brandPublication";
 import ImportRepair, { ActivationCounts } from "../components/ImportRepair";
 import PriceRule from "../components/PriceRule";
 import { priceMethods } from "../utils/smartPrice";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { updateProgress } from "../utils/scanProgress";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getSuppliers } from "../services/supplierApi";
@@ -729,11 +730,26 @@ export default function AutomaticBrandImporter() {
       });
     return () => c.abort();
   }, [token]);
+  // Explicit actions supersede pending background reads. A slow response
+  // for the previous job must never undo a fresh activation or brand switch.
+  const current = useRef(null);
+  const [pollError, setPollError] = useState("");
   const refresh = useCallback(
     async (signal) => {
       if (!id) return;
-      const data = await request(token, "/" + id, "GET", null, signal);
-      if (!signal?.aborted) setDetail(data);
+      const snapshot = { loading: true };
+      current.current = snapshot;
+      try {
+        const data = await request(token, "/" + id, "GET", null, signal);
+        if (!signal?.aborted && current.current === snapshot) {
+          snapshot.detail = data;
+          snapshot.loadedAt = Date.now();
+          setDetail(data);
+          setPollError("");
+        }
+      } finally {
+        snapshot.loading = false;
+      }
     },
     [token, id],
   );
@@ -741,22 +757,38 @@ export default function AutomaticBrandImporter() {
     const c = new AbortController();
     setDetail(null);
     setReport(null);
+    setPollError("");
+    current.current = null;
     if (!id) return;
     let timer;
     async function poll() {
+      const snapshot = current.current;
+      const previous = snapshot?.detail;
       try {
-        await refresh(c.signal);
-      } catch (e) {
-        if (!c.signal.aborted) setMessage(e.message);
+        if (previous?.scan && Date.now() - snapshot.loadedAt < 60000) {
+          const data = await request(token, "/repair/progress?source=" + encodeURIComponent(id),
+            "GET", null, c.signal);
+          if (c.signal.aborted || snapshot !== current.current) return;
+          const next = updateProgress(previous, data);
+          if (next) {
+            snapshot.detail = next;
+            setDetail(next);
+            setPollError("");
+          } else await refresh(c.signal);
+        } else if (!snapshot?.loading) await refresh(c.signal);
+      } catch {
+        if (!c.signal.aborted) setPollError("Could not refresh the catalogue. Retrying automatically.");
+      } finally {
+        if (!c.signal.aborted) timer = setTimeout(poll, current.current?.detail?.scan?.active ? 3000 : 4000);
       }
-      if (!c.signal.aborted) timer = setTimeout(poll, 4000);
     }
     poll();
     return () => {
       clearTimeout(timer);
       c.abort();
+      current.current = null;
     };
-  }, [refresh]);
+  }, [refresh, token, id]);
   async function run(fn) {
     setMessage("");
     setBusy(true);
@@ -785,6 +817,7 @@ export default function AutomaticBrandImporter() {
         </p>
       )}
       {message && <p role="alert">{message}</p>}
+      {pollError && <p role="alert">{pollError}</p>}
       {sources == null && !message && <p role="status">Loading brands…</p>}
       {!!sources?.length && (
         <label className="pi-brand-picker">

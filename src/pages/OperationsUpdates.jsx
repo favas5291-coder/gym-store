@@ -47,6 +47,7 @@ function EmailChoice({ settings, busy, update }) {
 
 function Message({ item, busy, update, time }) {
   const [label, state] = severity[item.severity] || severity.info;
+  const brand = /^\/admin\/automatic-brand-importer\?source=[a-f0-9]{24}$/.test(item.path);
   return (
     <li className="ops-message" data-unread={!item.read}>
       <div className="ops-flex">
@@ -57,7 +58,9 @@ function Message({ item, busy, update, time }) {
       <p>{item.body}</p>
       <div className="ops-flex">
         <small>{delivery[item.delivery] || "Delivery unknown"}</small>
-        {destinations.has(item.path) && <Link to={item.path}>Open {item.path === "/admin/operations" ? "operations" : "details"} →</Link>}
+        {(destinations.has(item.path) || brand) && <Link to={item.path}>
+          Open {brand ? "brand" : item.path === "/admin/operations" ? "operations" : "details"} →
+        </Link>}
         {!item.read && (
           <button className="ops-outline" type="button" disabled={busy}
             onClick={() => update("read", { id: item.id })}>Mark as read</button>

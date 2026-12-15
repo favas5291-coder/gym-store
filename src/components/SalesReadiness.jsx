@@ -10,7 +10,7 @@ function Measures({ rows }) {
   );
 }
 
-export default function SalesReadiness({ report, task, draft, paused, reviewReply, previewPending }) {
+export default function SalesReadiness({ report, task, draft, paused, checking, openPrices, reviewReply, previewPending }) {
   if (!report) return null;
   const coverage = evidence(report);
   const pages = report.pageOutcomes;
@@ -22,17 +22,27 @@ export default function SalesReadiness({ report, task, draft, paused, reviewRepl
     <section className="pub-readiness" aria-labelledby="sales-readiness-heading">
       <div className="pub-ready-head">
         <h3 id="sales-readiness-heading">Sales readiness</h3>
-        <small>Live snapshot · {stamp(report.asOf)}</small>
+        <small>{checking ? "Previous snapshot" : "Live snapshot"} · {stamp(report.asOf)}</small>
       </div>
-      <p><strong>Official MRPs</strong> · {coverage.title}</p>
-      {coverage.showBar && (
-        <progress aria-label="Variants with verified MRPs under current rules"
-          max={report.totalVariants} value={report.verifiedVariants} />
-      )}
-      <small>{coverage.missing}</small>
-      <p><strong>Shoppable variants</strong> · {count(report.shoppableVariants)}</p>
-      {draft && <p className="pub-ready-draft">Preview changes are separate. These figures use the approved settings.</p>}
-      {next && <p className="pub-ready-next"><strong>Next step</strong> · {next}</p>}
+      <div className="pub-ready-values">
+        <p><strong>Official MRPs</strong> · {coverage.title}</p>
+        <p><strong>Shoppable variants</strong> · {count(report.shoppableVariants)}</p>
+      </div>
+      {report.missingVariants > 0 ? (
+        <div className="pub-needed">
+          <div className="pub-ready-head">
+            <h4>{openPrices ? "Waiting for official MRP evidence" : "Missing official MRPs"}</h4>
+            <small>Pricing lead</small>
+          </div>
+          <p>{coverage.missing}</p>
+          {next && <p>{next}</p>}
+          {openPrices && <button type="button" onClick={openPrices}>Connect official prices →</button>}
+        </div>
+      ) : <>
+        <small>{coverage.missing}</small>
+        {next && <p className="pub-ready-next"><strong>Next step</strong> · {next}</p>}
+      </>}
+      {draft && <small className="pub-ready-draft">Figures use saved settings. Preview changes stay separate.</small>}
       <details>
         <summary>Ordering restrictions and recovery</summary>
         <div className="pub-ready-sections">
