@@ -5,7 +5,7 @@ import { createServer } from "vite";
 import { readSheet } from "../src/utils/supplierSheet.js";
 
 // Controlled local importer. No connection to supplier, store or payment systems.
-const port = 49719;
+const port = 19719;
 const origin = "http://127.0.0.1:" + port;
 process.env.VITE_API_URL = origin + "/api";
 const server = await createServer({ logLevel: "error",

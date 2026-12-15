@@ -4,7 +4,7 @@ import { mkdir } from "node:fs/promises";
 import { createServer } from "vite";
 import { chromium, webkit } from "playwright";
 
-const port = 49317;
+const port = 19317;
 const root = "http://127.0.0.1:" + port;
 process.env.VITE_API_URL = root + "/api";
 process.env.VITE_API_FALLBACK = "false";
