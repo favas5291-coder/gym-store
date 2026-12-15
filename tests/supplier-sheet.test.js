@@ -141,3 +141,26 @@ test("the request preview reads only the server export, preserving exact identif
   assert.equal(evidenceRows(csv + "1199", 3), null);
   assert.equal(evidenceRows(csv.replace("INR", "USD"), 3), null);
 });
+
+test("barcode evidence is searchable and must agree with the exact variant on import", async () => {
+  const csv = [
+    "Brand,Product ID,Variant ID,SKU,Product,Colour,Size,URL,Barcode,Currency,MRP",
+    "Example,p_123,v_789,B,Shirt,Black,S,,,INR,",
+    "Example,p_123,v_456,A,Shirt,Black,M,,00012345600012,INR,",
+  ].join("\r\n");
+  const options = evidenceRows(csv, 2);
+  assert.equal(options[0].barcode, "");
+  assert.equal(options[1].barcode, "00012345600012");
+  assert.equal(filterEvidence(options, "black 00012345600012", "M")[0].variantId, "v_456");
+  assert.equal(evidenceRows(csv.replace("00012345600012", "=1+2"), 2), null);
+  assert.equal(evidenceRows(csv.replace("Barcode", "Price"), 2), null);
+  const catalogue = [{ ...rows[0], variants: [
+    { ...rows[0].variants[0], barcode: "00012345600012" }, rows[0].variants[1],
+  ] }];
+  const upload = value => readSheet({ name:"prices.csv", text: async () => value + "1199" }, catalogue);
+  assert.equal(await upload(csv), "v_456,1199");
+  await assert.rejects(upload(csv.replace("00012345600012", "12345600012")), /Unmatched/);
+  assert.throws(() => matchRows([
+    ["Variant ID","Barcode","EAN","MRP"], ["v_456","00012345600012","12345600012",1199],
+  ], catalogue), /Unmatched/);
+});

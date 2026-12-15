@@ -110,14 +110,14 @@ export function matchRows(data, rows) {
       .replace(/[^a-z0-9]/g, ""),
   );
   const col = (...keys) => names.findIndex((k) => keys.includes(k));
+  const barcodeCols = names.flatMap((name, i) => ["barcode", "gtin", "ean"].includes(name) ? [i] : []);
   const amount = col("mrp", "mrpinr", "maximumretailprice", "verifiedmrp"),
-    barcode = col("barcode", "gtin", "ean"),
     url = col("url", "producturl", "canonicalurl"),
     currency = col("currency"),
     pid = col("productid", "productkey"),
     vid = col("variantid"),
     sku = col("sku", "variantsku", "productsku");
-  if (amount < 0 || Math.max(pid, vid, sku, barcode, url) < 0)
+  if (amount < 0 || (!barcodeCols.length && Math.max(pid, vid, sku, url) < 0))
     throw Error(
       "Include MRP and a product ID, variant ID, SKU, barcode or product URL column.",
     );
@@ -152,9 +152,10 @@ export function matchRows(data, rows) {
   data.slice(1).forEach((row, i) => {
     const raw = code(row[amount]);
     if (!raw) return;
+    const codes = barcodeCols.map(j => code(row[j])).filter(Boolean);
     const p = code(row[pid]).replace(/^p_/, ""),
       v = code(row[vid]).replace(/^v_/, ""),
-      b = code(row[barcode]),
+      b = codes[0],
       u = code(row[url]),
       s = code(row[sku]).toUpperCase();
     const target = v
@@ -173,7 +174,7 @@ export function matchRows(data, rows) {
       !target ||
       !/^([pv]_[A-Za-z0-9_:/-]{1,180})$/.test(target.id) ||
       (u && (!target.url || canonical(u) !== target.url)) ||
-      (b && target.barcode !== b) ||
+      codes.some(value => target.barcode !== value) ||
       (code(row[currency]) && code(row[currency]) !== "INR") ||
       (p && target.p !== "p_" + p) ||
       (s && target.sku !== s)
@@ -197,15 +198,20 @@ export function evidenceRows(csv, count) {
       count < 1 || count > 50000) return null;
   const { data, errors } = Papa.parse(csv, { delimiter: ",", skipEmptyLines: true });
   const [header, ...lines] = data;
-  if (errors.length || lines.length !== count ||
-      header?.join("|") !== "Brand|Product ID|Variant ID|SKU|Product|Colour|Size|URL|Currency|MRP")
+  const barcodeColumn = header?.[8] === "Barcode";
+  const expected = ["Brand", "Product ID", "Variant ID", "SKU", "Product",
+    "Colour", "Size", "URL", ...(barcodeColumn ? ["Barcode"] : []), "Currency", "MRP"];
+  if (errors.length || lines.length !== count || header?.length !== expected.length ||
+      expected.some((name, i) => header[i] !== name))
     return null;
   const result = [];
   for (const row of lines) {
-    const [, productId, variantId, sku, name, colour, size, , currency, mrp] = row;
-    if (row.length !== 10 || currency !== "INR" || mrp !== "" || !productId) return null;
-    result.push({ productId, variantId, sku, name, colour, size,
-      search: [name, colour, sku, productId, variantId].join(" ").toLowerCase() });
+    const [, productId, variantId, sku, name, colour, size] = row;
+    const barcode = barcodeColumn ? row[8] : "";
+    if (row.length !== expected.length || row.at(-2) !== "INR" || row.at(-1) !== "" ||
+        !productId || (barcode && !/^(?:\d{8}|\d{12,14})$/.test(barcode))) return null;
+    result.push({ productId, variantId, sku, name, colour, size, barcode,
+      search: [name, colour, sku, productId, variantId, barcode].join(" ").toLowerCase() });
   }
   return result;
 }

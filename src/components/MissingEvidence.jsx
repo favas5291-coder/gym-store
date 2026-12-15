@@ -27,7 +27,7 @@ function EvidenceFinder({ packet }) {
       const rows = evidenceRows(packet.csv, packet.count);
       if (!rows) throw Error();
       const sizes = [...new Set(rows.map(row => row.size).filter(Boolean))];
-      setIndex({ rows, sizes, filterEvidence });
+      setIndex({ rows, sizes, filterEvidence, hasBarcodes: rows.some(row => row.barcode) });
     }).catch(() => { if (!cancelled) setIndex({ error: true }); });
     return () => { cancelled = true; };
   }, [open, index, packet]);
@@ -40,7 +40,7 @@ function EvidenceFinder({ packet }) {
       !index ? <p role="status">Reading the request…</p> : <>
         <p>This request uses the saved MRP settings. Draft edits stay separate. Filters only change this view.</p>
         <div className="pub-find-fields">
-          <label>Product, colour, SKU or ID
+          <label>{index.hasBarcodes ? "Product, colour, SKU, ID or barcode" : "Product, colour, SKU or ID"}
             <input type="search" value={query} autoComplete="off" maxLength={120}
               onChange={event => { setQuery(event.target.value); setStart(0); }} />
           </label>
@@ -59,6 +59,7 @@ function EvidenceFinder({ packet }) {
             <strong>{row.name || row.productId}</strong>
             <div>{[row.colour, row.size].filter(Boolean).join(" · ")}</div>
             <small>{row.sku ? "SKU " + row.sku + " · " : ""}{row.variantId || row.productId}</small>
+            {row.barcode && <div><small>Barcode {row.barcode}</small></div>}
           </li>)}
         </ul>
         {results.length > limit && <div className="pub-find-nav">
@@ -89,7 +90,7 @@ export default function MissingEvidence({ sourceId, token, request, deepLink, op
     const abort = new AbortController();
     setPacket(null);
     setError("");
-    request(token, "/supplier-request/" + encodeURIComponent(sourceId) + "/missing-evidence",
+    request(token, "/supplier-request/" + encodeURIComponent(sourceId) + "/missing-evidence?barcodes=1",
       "GET", null, abort.signal).then(data => {
       if (abort.signal.aborted) return;
       if (data?.success !== true || !Number.isSafeInteger(data.count) || data.count < 0 ||

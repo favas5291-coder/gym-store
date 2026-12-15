@@ -12,6 +12,7 @@ const server = await createServer({ logLevel: "error",
   server: { host: "127.0.0.1", port, strictPort: true } });
 const source = { id:"brand1", name:"Fixture Activewear", brand:"Fixture Activewear",
   priceMode:"smart99", pricingBasis:"retail", currency:"INR", releaseWhenReady:true,
+  contentApproved:true, repairEnabled:true, mrpDraftStatus:"complete", mrpAutomation:{mode:"auto"},
   autoPublish:true, showPending:true, syncStock:true, syncPrice:true, revision:1 };
 const rows = ["in","out","partial","unknown"].map((stock,i) => ({
   key:"p_" + i, productId:"item" + i, name:"Test leggings " + i, url:"https://example.test/p/" + i,
@@ -27,13 +28,14 @@ const packet = { csv, filename:"fixture.csv", draft:"Please confirm current Indi
   products:1, excluded:2, warnings:["Two variant identities need review."] };
 const salesReadiness = {
   asOf:"2026-12-15T11:55:00.000Z",visible:4,shoppable:1,soldOut:0,paused:3,
-  inStockRestricted:1,verifiedVariants:1,totalVariants:4,missingVariants:3,missingProducts:3,
+  inStockRestricted:1,verifiedVariants:1,shoppableVariants:1,totalVariants:4,missingVariants:3,missingProducts:3,
   reasons:[{label:"MRP evidence required",count:3}],
   pageOutcomes:{evidence:1,missing:1,conflict:0,failed:0,unrecorded:2},
   recovered:{today:0,week:1,month:2},autoRelease:true,nextCheck:null,
 };
 let browser, empty = false;
 const violations = [];
+const jobs = [], activationRequests = [];
 try {
   await server.listen();
   browser = await chromium.launch({executablePath:process.env.GYMDROBE_CHROMIUM_PATH});
@@ -51,8 +53,18 @@ try {
     if (path.startsWith("/supplier-request/") && req.method() !== "GET") violations.push(path);
     if (path === "/api/auth/me") return send({user:{id:"demo", role:"admin",name:"Test Admin"}});
     if (path === "") return send({sources:[source]});
-    if (path === "/brand1") return send({source, jobs:[], events:[], total:4, counts:{active:1}});
-    if (path === "/repair/preview") return send({rows,ready:true,published:1,candidates:0,salesReadiness});
+    if (path === "/brand1") return send({source, jobs, events:[], total:4, counts:{active:1}});
+    if (path === "/repair/preview") return send({rows,ready:true,published:1,candidates:0,salesReadiness,
+      catalogueAlerts:[{id:"manual1", name:"Test leggings 2", reason:"Same name on another listing."}]});
+    if (path === "/repair/activate") {
+      assert.equal(req.method(), "POST");
+      assert.equal(req.headers().authorization, "Bearer test-admin");
+      activationRequests.push(req.postDataJSON());
+      jobs.push({_id:"run1", active:true, status:"queued", mode:"activate", existingOnly:true, issues:[],
+        discovered:0, expected:4, published:0, activatedVariants:0, review:0, failed:0});
+      return send({job:"run1",scheduled:true,joined:false});
+    }
+    if (path === "/repair/verify" || path === "/repair/apply") violations.push(path);
     if (path.endsWith("/missing-evidence")) {
       assert.equal(req.headers().authorization, "Bearer test-admin");
       return send(empty ? { count:0, warnings:["No exportable variants."] } : packet);
@@ -87,6 +99,7 @@ try {
   assert.equal(await download("Download supplier draft (TXT)"),packet.draft);
   const report = page.getByRole("region",{name:"Sales readiness"});
   assert.match(await report.innerText(),/1 of 4 variants verified/);
+  assert.match(await report.innerText(),/Shoppable variants · 1/);
   await report.locator("summary").click();
   const metric = label => report.locator("dl > div").filter({has:page.getByText(label,{exact:true})}).locator("dd").innerText();
   assert.equal(await metric("MRP evidence required"),"3");
@@ -110,8 +123,36 @@ try {
   await page.getByText("No exportable variants.").waitFor();
   assert.equal(await page.locator(".pub-find").count(), 0);
   assert.equal(await page.locator("#evidence-files [download], #evidence-files button:has-text('Download')").count(),0);
+  const activate = page.getByRole("button", {name:"Verify and Activate Eligible Products", exact:true});
+  await page.locator("#brand-advanced > summary").click();
+  await page.getByText("Settings preview",{exact:true}).waitFor();
+  await page.getByText("Review manual listings outside this import (1)").click();
+  await page.getByText(/A matching brand or name alone/).waitFor();
+  await page.getByRole("button", {name:/Go to live verification/}).click();
+  assert.equal(activationRequests.length, 0);
+  await activate.click();
+  const running = page.getByRole("button", {name:"Verifying and activating eligible products…"});
+  await running.waitFor();
+  assert.equal(await running.isDisabled(),true);
+  assert.equal(await activate.count(),0);
+  await page.reload();
+  await running.waitFor();
+  assert.equal(await activate.count(),0);
+  Object.assign(jobs[0],{active:false,status:"needs-review",discovered:4,published:0,
+    activatedVariants:0,review:3,updatedAt:salesReadiness.asOf});
+  salesReadiness.shoppableVariants = null;
+  await page.getByText("Last live check · Needs review").waitFor();
+  assert.match(await page.locator(".pub-activation-result").innerText(),
+    /Newly activated products · 0 · Newly shoppable variants · 0 · Held for review · 3/);
+  await report.getByText(/Shoppable variants · Unknown/).waitFor();
+  await activate.waitFor();
+  source.awaitingPublication = true;
+  await page.reload();
+  await report.waitFor();
+  assert.equal(await activate.count(),0);
+  assert.deepEqual(activationRequests,[{source:"brand1",revision:1}]);
   assert.deepEqual(violations,[]);
-  console.log("PASS deep-linked importer, separate stock, warnings, CSV round trip, draft, empty state, 390/1440");
+  console.log("PASS importer stock, CSV round trip, preview-only draft, live activation, reload, held variants, approval gating, 390/1440");
 } finally {
   await browser?.close();
   await server.close();

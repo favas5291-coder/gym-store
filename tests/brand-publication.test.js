@@ -1,12 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  canActivateListings,
   importProblems,
   observedStock,
   listingProgress,
   primaryAction,
   publicationAction,
 } from "../src/utils/brandPublication.js";
+
+test("live activation relies on saved permissions independently of MRP previews", () => {
+  const saved = {
+    id: "brand", revision: 0, autoPublish: true, releaseWhenReady: true,
+    repairEnabled: true, contentApproved: true, syncStock: true, syncPrice: true,
+  };
+  assert.equal(canActivateListings(saved), true);
+  assert.equal(canActivateListings({ ...saved, mrpDraftStatus: "complete" }), true);
+  assert.equal(canActivateListings({ ...saved, revision: -1 }), false);
+  assert.equal(canActivateListings({ ...saved, contentApproved: "false" }), false);
+  for (const key of Object.keys(saved)) {
+    assert.equal(canActivateListings({ ...saved, [key]: undefined }), false, key);
+  }
+  for (const key of ["paused", "awaitingPublication"]) {
+    assert.equal(canActivateListings({ ...saved, [key]: true, mrpDraftStatus: "complete" }), false, key);
+  }
+});
+
+test("activation progress distinguishes a live job from a preview scan", () => {
+  const job = { mode: "activate", existingOnly: true, expected: 90, discovered: 0, status: "queued" };
+  assert.equal(listingProgress(job, {}).stage, "Queued");
+  assert.deepEqual(listingProgress({ ...job, status: "running", discovered: 9 }, {}), {
+    label: "Verifying and activating eligible products…",
+    checked: 9, expected: 90, percent: 10, stage: "Checking prices and stock on approved listings",
+  });
+});
 
 const blocked = { published: false, issues: ["Supply verified MRP"] };
 test("supplier inventory includes preview products independently of ordering holds", () => {

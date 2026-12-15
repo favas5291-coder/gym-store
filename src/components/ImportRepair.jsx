@@ -6,12 +6,14 @@ import { useState, useEffect, useMemo } from "react";
 import SupplierRequest from "./SupplierRequest";
 import "./BrandConsole.css";
 import {
+  canActivateListings,
   importProblems,
   observedStock,
   listingProgress,
   primaryAction,
   publicationAction,
 } from "../utils/brandPublication";
+import { count, stamp } from "../utils/salesReadiness";
 import { useCatalog } from "../context/CatalogContext";
 import { clearPublicProductReads } from "../services/productApi";
 import { Link } from "react-router-dom";
@@ -107,6 +109,36 @@ function scroll(id) {
     el.scrollIntoView({ block: "center" });
   }
 }
+
+export function ActivationCounts({ job }) {
+  return (
+    <span>
+      Newly activated products · {count(job.published)}{" · "}
+      Newly shoppable variants · {count(job.activatedVariants)}{" · "}
+      Held for review · {count(job.review)}{" · "}
+      Failed checks · {count(job.failed)}
+      {job.outOfScope > 0 && <> · Outside approved scope · {count(job.outOfScope)}</>}
+    </span>
+  );
+}
+
+function ActivationReceipt({ job }) {
+  const result = {
+    completed: "Completed",
+    "needs-review": "Needs review",
+    partial: "Partially completed",
+    failed: "Failed",
+  }[job.status] || "Check status in Advanced Settings";
+  return (
+    <div className="pub-activation-result" role="status">
+      <strong>Last live check · {result}</strong>
+      <small>{stamp(job.updatedAt)} · Source products reviewed · {count(job.discovered)}</small>
+      <ActivationCounts job={job} />
+      {job.scanError && <small>{job.scanError}</small>}
+    </div>
+  );
+}
+
 export default function ImportRepair({
   source,
   request,
@@ -166,6 +198,7 @@ export default function ImportRepair({
     active = latest?.active,
     locked = busy || active || source.paused;
   const scanning = active && latest.discoveryMethod === "sitemap";
+  const lastActivation = detail.jobs.find(job => job.mode === "activate");
   const outcome = latest && ["publish", "import", "sync"].includes(latest.mode)
     ? latest
     : null;
@@ -322,6 +355,22 @@ export default function ImportRepair({
       done?.();
       await refresh();
     });
+  const activateEligible = () => {
+    if (locked || !canActivateListings(source)) return;
+    action(async () => {
+      // Never attach edits, supplier uploads, selected rows or publication
+      // permissions to a check of previously approved listings.
+      const result = await request(token, "/repair/activate", "POST", {
+        source: source.id,
+        revision: source.revision,
+      });
+      if (!result?.success || !result.scheduled || !result.job)
+        throw Error("Could not confirm the live check. Refresh to check its status.");
+      approve("");
+      verify(null);
+      await refresh();
+    });
+  };
   const canActivate =
     source.mrpDraftStatus === "complete" &&
     plan?.published > 0 &&
@@ -476,6 +525,8 @@ export default function ImportRepair({
   const found = (active ? null : plan?.catalogue?.found) ?? detail.total;
   const published = active ? detail.counts.active :
     (plan?.published ?? detail.counts.active) + rows.filter(r => r.catalogueOnly).length;
+  const showActivation = !active && canActivateListings(source) &&
+    (plan?.salesReadiness?.visible ?? published) > 0;
   const waiting = Math.max(0, found - (visibility?.count ?? published));
   const openGroup = (g) => {
     select(g.title);
@@ -569,7 +620,9 @@ export default function ImportRepair({
               max={job.expected || 1}
             />
             <span>
-              {latest.mode === "prepare" ? (
+              {latest.mode === "activate" ? (
+                <ActivationCounts job={latest} />
+              ) : latest.mode === "prepare" ? (
                 <>
                   {latest.mrpVerified ?? 0} verified · {latest.mrpMissing ?? 0}{" "}
                   missing MRP
@@ -594,7 +647,8 @@ export default function ImportRepair({
             )}
           </div>
         )}
-        {!active && problems && (
+        {!active && lastActivation && <ActivationReceipt job={lastActivation} />}
+        {!active && latest?.mode !== "activate" && problems && (
           <small className="pub-problems" role="status">Last check · {problems}</small>
         )}
         {!active && outcome?.mode === "publish" && !connectionRequired && (
@@ -611,6 +665,18 @@ export default function ImportRepair({
             {evidenceTask && <h3>Waiting for official MRP evidence</h3>}
             <strong>{reason}</strong>
             {hint && <small>{hint}</small>}
+          </div>
+        )}
+        {showActivation && (
+          <div className="pub-live" id="live-verification">
+            <button type="button" className="pub-primary" disabled={locked}
+              aria-describedby="live-verification-scope" onClick={activateEligible}>
+              Verify and Activate Eligible Products
+            </button>
+            <small id="live-verification-scope">
+              Recheck stock, prices and official MRPs for approved listings using saved settings.
+              Eligible variants can go on sale immediately. Drafts and unpublished products stay unchanged.
+            </small>
           </div>
         )}
         {task === "publish" && !operation.selected && plan.ready && (
@@ -807,6 +873,7 @@ export default function ImportRepair({
             plan={plan}
             locked={locked}
             verify={verifyAll}
+            showActivation={showActivation}
             go={scroll}
           />
         )}
@@ -828,12 +895,12 @@ export default function ImportRepair({
         {plan?.catalogueAlerts?.length > 0 && (
           <details className="pub-warnings">
             <summary>
-              Review possible catalogue mismatches (
+              Review manual listings outside this import (
               {plan.catalogueAlerts.length})
             </summary>
             <p>
-              Check these listings before making changes. No products were
-              merged or removed.
+              A matching brand or name alone doesn’t prove two products are duplicates.
+              Compare the product IDs, colours and sizes before linking. Manual listings stay unchanged.
             </p>
             {plan.catalogueAlerts.map((item, i) => (
               <p key={item.id + "-" + i}>
