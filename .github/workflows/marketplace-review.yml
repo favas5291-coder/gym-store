@@ -62,6 +62,7 @@ jobs:
           node tests/pin-checkout-browser.mjs
           PIN_ENGINE=webkit PIN_WIDTHS=390 PIN_ARTIFACTS=test-results/pin-webkit node tests/pin-checkout-browser.mjs
           node tests/admin-payment-health-browser.mjs
+          IMPORTER_PROOF=test-results/marketplace/importer node tests/importer-evidence-browser.mjs
       - name: Start disposable replica set
         run: |
           docker run --detach --name gymdrobe-marketplace-browser -p 127.0.0.1:27018:27017 mongo:8.0 --replSet rs0 --bind_ip_all
