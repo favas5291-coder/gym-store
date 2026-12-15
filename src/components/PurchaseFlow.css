@@ -87,3 +87,24 @@
 #app .premium-storefront .product-options > :is(.quantity-line, p:not(.tax-note)) {
   margin-block: 4px;
 }
+#app .premium-storefront .product-options .quantity-line .gd-option-stock {
+  font-size: 13px;
+  color: #105345;
+  line-height: 1.5;
+  font-weight: 600;
+}
+#app .premium-storefront .product-options .product-primary-actions .button:not(.secondary):enabled {
+  background: #0e483d;
+  border-color: #0e483d;
+}
+#app .premium-storefront .product-options .product-primary-actions .button:not(.secondary):enabled:hover {
+  background: #082e27;
+}
+#app .premium-storefront .product-options .gd-alternate-option {
+  min-height: 46px;
+  height: auto;
+  padding: 12px;
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

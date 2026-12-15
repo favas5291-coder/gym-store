@@ -1,0 +1,59 @@
+.gd-help {
+  overflow-wrap: anywhere;
+}
+.gd-help .page-heading,
+.gd-help .panel-heading,
+.gd-help-tools,
+.gd-help-tools [role="group"],
+.gd-help-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+}
+.gd-help-tools {
+  justify-content: space-between;
+  border-radius: 16px;
+  padding: 12px;
+  margin-bottom: 24px;
+  background: #f6f5ee;
+}
+.gd-help-tools [role="group"] {
+  gap: 4px;
+}
+.gd-help-tools button {
+  padding: 8px 12px;
+  min-height: 44px;
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  background: transparent;
+  color: #12493e;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.gd-help-tools button[aria-pressed="true"] {
+  background: #12493e;
+  color: white;
+}
+.gd-help .text-link {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  background: transparent;
+  border: 0;
+  padding: 0 4px;
+  cursor: pointer;
+  color: #12493e;
+}
+.gd-help #help-contact, .gd-help #help-message {
+  scroll-margin-block: 180px;
+}
+.gd-help .faq-list summary {
+  padding-block: 12px;
+  line-height: 1.5;
+}
+.gd-help .button {
+  white-space: normal;
+  max-width: 100%;
+}

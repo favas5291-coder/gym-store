@@ -37,7 +37,7 @@ try {
     await page.goto(fixture.url + "/product/" + product.id + "?colour=Black");
     const panel = page.locator(".product-options");
     const button = name => panel.getByRole("button",{name,exact:true});
-    const add = button("Add to Cart");
+    const add = button("Add to Bag");
     const buy = button("Buy Now");
     await add.waitFor();
     await panel.locator(".sizes").scrollIntoViewIfNeeded();
@@ -60,7 +60,9 @@ try {
     await button("Colour White").click();
     assert.ok(await buy.isDisabled());
     assert.doesNotMatch(await panel.locator(".detail-price").innerText(),/₹/);
-    await button("Colour Black").click();
+    await button("See available options in Black").click();
+    assert.equal(await button("Colour Black").getAttribute("aria-pressed"), "true");
+    assert.equal(await panel.locator(".sizes [aria-pressed=true]").count(), 0);
     await button("Size L").click();
     await add.click();
     await page.getByText("✓ Added to your bag").waitFor();

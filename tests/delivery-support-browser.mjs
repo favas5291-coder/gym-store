@@ -95,6 +95,25 @@ try {
   await page.goto(f.url + "/help?order=" + order.orderNumber, {
     waitUntil: "domcontentloaded",
   });
+  // Localised self-service does not send anything until the customer submits.
+  const help = page.locator(".gd-help");
+  await help.getByRole("button", { name: "हिन्दी" }).click();
+  await help.locator("#help-search").fill("रिफ़ंड");
+  const refund = help.locator("details").filter({ hasText: "मेरे रिफ़ंड" });
+  await refund.locator("summary").click();
+  await refund.locator("button").click();
+  assert.equal(await help.locator("#help-topic").inputValue(), "Payment question");
+  assert.equal(await help.locator("#help-order").inputValue(), order.orderNumber);
+  assert.match(await help.locator("#help-subject").inputValue(), /रिफ़ंड/);
+  await help.getByRole("button", { name: "മലയാളം" }).click();
+  await help.getByRole("heading", { name: "എങ്ങനെ സഹായിക്കാം?" }).waitFor();
+  assert.equal(await help.locator("#help-search").inputValue(), "");
+  await help.locator("details").first().locator("summary").click();
+  await help.locator("details").first().locator("button").click();
+  assert.equal(await help.locator("#help-topic").inputValue(), "Delivery");
+  assert.match(await help.locator("#help-subject").inputValue(), /എവിടെയാണ്/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await help.getByRole("button", { name: "English" }).click();
   await page.locator("#help-subject").fill("Shipping");
   await page.locator("#help-message").fill("Where is my order?");
   await page

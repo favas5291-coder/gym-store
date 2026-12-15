@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { soldSizes, canAlert, validWatches, watchKey } from "../src/utils/availabilityWatch.js";
+import { defaultPurchaseColor, orderableOffer } from "../src/utils/productPurchase.js";
 
 const selection = { id: "trackpants", color: "Black", size: "S", name: "Test item" };
 const product = {
@@ -46,4 +47,31 @@ test("watch identifiers are scoped to colour, size and product", () => {
   assert.equal(new Set(rows.map(watchKey)).size, 3);
   assert.deepEqual(validWatches([null, {}, ...rows, {...selection,id:"../private"}]), rows);
   assert.deepEqual(validWatches(null), []);
+});
+
+test("a stocked colour without a matching price cannot hide an orderable colour", () => {
+  const limited = {
+    ...product,
+    variants: {},
+    stock: 0,
+    availabilityOptions: [
+      { size: "S", color: "Black", available: false, remaining: 0 },
+      { size: "M", color: "Black", available: true, remaining: 1 },
+      { size: "M", color: "Blue", available: true, remaining: 1 },
+    ],
+    variantPrices: [
+      { size: "S", color: "Black", customerUnitAmount: 79900 },
+      { size: "M", color: "Blue", customerUnitAmount: 89900 },
+    ],
+  };
+  assert.equal(defaultPurchaseColor(limited), "Blue");
+  assert.equal(orderableOffer(limited, ["Black"]), null);
+  assert.deepEqual(orderableOffer(limited), { price: 899, color: "Blue", size: "M", available: true });
+  for (const hold of [
+    { catalogueOnly: true }, { purchasable: false }, { purchaseEligible: false },
+    { delivery: { available: false } }, { isActive: false }, { price: null },
+    { stockStatus: "out-of-stock" },
+  ]) {
+    assert.equal(orderableOffer({ ...limited, ...hold }), null);
+  }
 });

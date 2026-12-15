@@ -1,10 +1,12 @@
 import {
+  firstOptions,
   getVariantStock,
   getDiscountedPrice,
 } from "./cartUtils.js";
 
 import { optionLabels } from "./productInformation.js";
 import { marketplaceVariantPrice } from "./productPricing.js";
+import { catalogueOffer } from "./catalogueOffer.js";
 
 // Matches the current checkout backend.
 export const MAX_PURCHASE_QUANTITY = 99;
@@ -162,6 +164,19 @@ export function purchaseState(
     quantityValid,
     priceAvailable,
   };
+}
+
+// A stock signal alone can refer to a size with no approved retail price.
+// Use the same exact selection check as Buy Now, including product holds.
+export function orderableOffer(product, colors) {
+  if (!product || product.catalogueOnly) return null;
+  const offer = catalogueOffer(product, colors);
+  return offer?.available && purchaseState(product, offer.size, offer.color, 1).canBuy
+    ? offer : null;
+}
+
+export function defaultPurchaseColor(product) {
+  return orderableOffer(product)?.color ?? firstOptions(product).selectedColor;
 }
 
 export function purchaseKey(

@@ -1,4 +1,6 @@
 import { previewStatus } from "../utils/previewStatus.js";
+import { soldSizes } from "../utils/availabilityWatch.js";
+import { orderableOffer, purchaseState } from "../utils/productPurchase.js";
 import BrandPrice, { useDeadline } from "./BrandPrice.jsx";
 import {
   useCallback,
@@ -33,7 +35,6 @@ import {
   ProductImage,
   productPath,
   priceDetails,
-  inStock,
   money,
 } from "./StorefrontShared.jsx";
 
@@ -91,6 +92,9 @@ export default function ProductCard({
     item.colors.includes(item.selectedColor)
       ? item.selectedColor
       : firstOptions(item).selectedColor);
+  // Keep the exact offer in links to its detail page. Quick add should
+  // ask for a size before putting a multi-size product straight in the bag.
+  const initialQuickSize = item.sizes?.length > 1 ? item.selectedSize : offer?.size;
 
   const changeQuickColor = useCallback(
     (color, size) => {
@@ -123,7 +127,7 @@ export default function ProductCard({
     setQuickColor({
       id: item.id,
       color: initialQuickColor,
-      size: offer?.size,
+      size: initialQuickSize,
     });
 
     setQuick(true);
@@ -138,7 +142,15 @@ export default function ProductCard({
 
   useDeadline(item.previewStatus?.expires);
   useDeadline(item.previewStatus?.retailUntil);
-  const available = !item.catalogueOnly && (offer ? offer.available : item.variantPrices?.length ? false : inStock(item));
+  const available = offer
+    ? offer.available && purchaseState(item, offer.size, offer.color, 1).canBuy
+    : !!orderableOffer(item, [initialQuickColor || null]);
+  const alternative = !available && initialQuickColor && item.colors?.length > 1
+    ? orderableOffer(item, item.colors.filter(value => value !== initialQuickColor))
+    : null;
+  const sold = !item.catalogueOnly && !available && !alternative &&
+    (item.stockStatus === "out-of-stock" ||
+      soldSizes(item, initialQuickColor).length === (item.sizes?.length || 1));
   const price = priceDetails(offer ? { ...item, selectedColor: offer.color, selectedSize: offer.size } : item);
 
   const {
@@ -174,7 +186,7 @@ export default function ProductCard({
       : initialQuickColor;
   const quickSelection = {
     selectedColor: quickSelectedColor,
-    selectedSize: quickColor?.id === item.id ? quickColor.size : offer?.size,
+    selectedSize: quickColor?.id === item.id ? quickColor.size : initialQuickSize,
   };
 
   return (
@@ -220,7 +232,7 @@ export default function ProductCard({
           <HeartIcon size={19} strokeWidth={1.7} fill={saved ? "currentColor" : "none"} aria-hidden="true" />
         </IconButton>
 
-        {!available && !item.catalogueOnly && (
+        {sold && (
           <span className="gm-stock-label">
             OUT OF STOCK
           </span>
@@ -284,7 +296,8 @@ export default function ProductCard({
         >
           {item.catalogueOnly
             ? previewStatus(item, initialQuickColor).stock
-            : available ? "In stock" : "Out of stock"}
+            : available ? "In stock" : alternative ? "Other colours available"
+            : sold ? "Out of stock" : "Temporarily unavailable"}
         </p>
 
         {Array.isArray(item.colors) && item.colors.length > 0 && <div className="card-colors" role="group" aria-label={`${item.name} colours`}>
@@ -301,6 +314,9 @@ export default function ProductCard({
               aria-label={`Quick add ${item.name}`}
               onClick={openQuick}
             >Quick add</PremiumButton>
+          ) : alternative ? (
+            <PremiumButton variant="outline" className="button full"
+              to={productPath(item.id, { selectedColor: alternative.color })}>See {alternative.color}</PremiumButton>
           ) : (
             <PremiumButton variant="outline" className="button full" to={path}>View product</PremiumButton>
           )}

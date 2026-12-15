@@ -744,6 +744,8 @@ function Checkout({ auth, mode }) {
 
       statusRequest.current
         ?.controller.abort();
+      // A remount must start a fresh recovery check, never reuse an aborted one.
+      statusRequest.current = null;
     };
   }, []);
 

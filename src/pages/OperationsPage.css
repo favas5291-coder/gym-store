@@ -351,3 +351,136 @@
 .ops-recovery .ops-setup .ops-entry {
   background: white;
 }
+.ops-strip dd.ops-previous {
+  display: block;
+  font-weight: 450;
+  color: #bee1d3;
+  font-size: 13px;
+  line-height: 1.4;
+  margin-top: 7px;
+}
+.ops-page .ops-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.ops-page .ops-shortcuts a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 15px;
+  background: #f6f8f4;
+  border: 1px solid #e3ebe3;
+  border-radius: 13px;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 15px;
+}
+.ops-page .ops-shortcuts svg {
+  flex-shrink: 0;
+}
+.ops-page .ops-shortcuts a.ops-notice {
+  color: #874410;
+  background: #fff7ea;
+  border-color: #f6e6c9;
+}
+.ops-page .ops-shortcuts a:hover {
+  border-color: currentColor;
+}
+.ops-shortcuts small,
+.ops-roles summary small {
+  display: block;
+  margin-top: 2px;
+  font-weight: 450;
+  color: #4c625e;
+}
+.ops-roles summary small {
+  padding-left: 15px;
+}
+.ops-roles {
+  align-items: start;
+}
+.ops-page .ops-workload {
+  color: var(--ink);
+  margin: 14px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f6f8f4;
+}
+.ops-insights {
+  padding: 4px 16px 12px;
+  margin: 14px 0;
+  border-radius: 12px;
+  background: #f6f8f4;
+}
+.ops-insights ul {
+  color: #4c625e;
+  padding-left: 16px;
+  margin: 6px 0;
+  font-size: 14px;
+}
+.ops-insights li + li {
+  margin-top: 6px;
+}
+.ops-page .ops-entry .ops-insights {
+  background: white;
+}
+.ops-page .ops-recovery .ops-incidents li {
+  font-size: 14px;
+}
+@media (max-width: 900px) {
+  .ops-page .ops-shortcuts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .ops-page .ops-shortcuts {
+    gap: 7px;
+  }
+  .ops-page .ops-shortcuts a {
+    padding: 12px 9px;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .ops-page .ops-shortcuts svg {
+    width: 16px;
+  }
+  .ops-page .ops-shortcuts small,
+  .ops-strip dd.ops-previous {
+    font-size: 12px;
+  }
+  .ops-page .ops-greeting {
+    font-size: 12px;
+  }
+  .ops-page .ops-controls button[aria-pressed] {
+    font-size: 12px;
+    line-height: 1.1;
+    padding: 4px;
+  }
+}
+
+.ops-page .ops-comparison {
+  width: 100%;
+  table-layout: fixed;
+  font-size: 14px;
+  border-collapse: collapse;
+}
+.ops-comparison :is(td, th) {
+  padding: 10px 2px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+.ops-comparison th:first-child {
+  text-align: left;
+}
+.ops-comparison td:last-child {
+  color: #4c625e;
+}
+@media (max-width: 370px) {
+  .ops-strip dt {
+    min-height: 2.95em;
+  }
+  .ops-page .ops-shortcuts svg {
+    display: none;
+  }
+}

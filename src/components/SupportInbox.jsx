@@ -4,17 +4,22 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { supportRequest } from "../services/supportApi.js";
 
-function formatDate(value) {
+function formatDate(value, language) {
   if (!value) return "Not recorded";
 
   const date = new Date(value);
 
   return Number.isNaN(date.getTime())
     ? "Not recorded"
-    : date.toLocaleString("en-IN");
+    : date.toLocaleString(language + "-IN");
 }
 
-function InboxWorkspace({ token, admin, revision }) {
+function InboxWorkspace({ token, admin, revision, t, topics, language }) {
+  const statusLabel = (value) => ({
+    open: t("open", "खुला", "തുറന്നിരിക്കുന്നു"),
+    resolved: t("resolved", "हल हो गया", "പരിഹരിച്ചു"),
+    waiting: t("waiting", "जवाब का इंतज़ार है", "മറുപടി കാത്തിരിക്കുന്നു"),
+  }[value] || value);
   const prefix = admin ? "/admin/tickets" : "";
 
   const [items, setItems] = useState([]);
@@ -326,11 +331,11 @@ function InboxWorkspace({ token, admin, revision }) {
   return (
     <section
       aria-label={
-        admin ? "Customer support inbox" : "Your support requests"
+        admin ? "Customer support inbox" : t("Your support requests", "आपके सहायता अनुरोध", "നിങ്ങളുടെ സഹായ അപേക്ഷകൾ")
       }
     >
       <div className="panel-heading">
-        <h2>{admin ? "Customer requests" : "Your requests"}</h2>
+        <h2>{admin ? "Customer requests" : t("Your requests", "आपके अनुरोध", "നിങ്ങളുടെ അപേക്ഷകൾ")}</h2>
 
         <button
           type="button"
@@ -338,7 +343,7 @@ function InboxWorkspace({ token, admin, revision }) {
           disabled={loading || detailLoading || busy}
           onClick={refreshInbox}
         >
-          Refresh inbox and conversation
+          {t("Refresh inbox and conversation", "अनुरोध और बातचीत रीफ़्रेश करें", "അപേക്ഷകളും സംഭാഷണവും പുതുക്കുക")}
         </button>
       </div>
 
@@ -363,14 +368,14 @@ function InboxWorkspace({ token, admin, revision }) {
         </div>
       )}
 
-      {loading && <p role="status">Loading requests…</p>}
+      {loading && <p role="status">{t("Loading requests…", "अनुरोध लोड हो रहे हैं…", "അപേക്ഷകൾ തുറക്കുന്നു…")}</p>}
 
       {error && (
         <p className="field-error" role="alert">{error}</p>
       )}
 
       {!loading && !error && !items.length && (
-        <p>No requests in this view.</p>
+        <p>{t("No requests in this view.", "यहाँ कोई अनुरोध नहीं है।", "ഇവിടെ അപേക്ഷകളൊന്നുമില്ല.")}</p>
       )}
 
       {!loading && !error && (
@@ -380,12 +385,12 @@ function InboxWorkspace({ token, admin, revision }) {
               <div className="panel-heading">
                 <h3>{item.subject}</h3>
                 <span className="status-pill">
-                  {admin && item.priority === "review" && item.status === "open" ? "Specialist review" : item.status}
+                  {admin && item.priority === "review" && item.status === "open" ? "Specialist review" : statusLabel(item.status)}
                 </span>
               </div>
 
               <p>
-                {item.category} · {formatDate(item.updatedAt)}
+                {topics[item.category] || item.category} · {formatDate(item.updatedAt, language)}
               </p>
 
               {admin && <p>{item.email}</p>}
@@ -404,8 +409,8 @@ function InboxWorkspace({ token, admin, revision }) {
                 }}
               >
                 {selected === item.id
-                  ? "Refresh this conversation"
-                  : "Open conversation"}
+                  ? t("Refresh this conversation", "यह बातचीत रीफ़्रेश करें", "ഈ സംഭാഷണം പുതുക്കുക")
+                  : t("Open conversation", "बातचीत खोलें", "സംഭാഷണം തുറക്കുക")}
               </button>
             </article>
           ))}
@@ -419,10 +424,10 @@ function InboxWorkspace({ token, admin, revision }) {
           disabled={loading || busy || page <= 1}
           onClick={() => setPage((value) => value - 1)}
         >
-          Previous
+          {t("Previous", "पिछला", "മുൻപത്തെ പേജ്")}
         </button>
 
-        <span>Page {page} of {pages}</span>
+        <span>{t(`Page ${page} of ${pages}`, `पृष्ठ ${page} / ${pages}`, `പേജ് ${page} / ${pages}`)}</span>
 
         <button
           type="button"
@@ -430,14 +435,14 @@ function InboxWorkspace({ token, admin, revision }) {
           disabled={loading || busy || page >= pages}
           onClick={() => setPage((value) => value + 1)}
         >
-          Next
+          {t("Next", "अगला", "അടുത്ത പേജ്")}
         </button>
       </div>
 
       {selected && (
         <section
           className="panel"
-          aria-label="Selected conversation"
+          aria-label={t("Selected conversation", "चुनी गई बातचीत", "തിരഞ്ഞെടുത്ത സംഭാഷണം")}
           aria-busy={busy || detailLoading}
         >
           <div className="purchase-actions">
@@ -447,7 +452,7 @@ function InboxWorkspace({ token, admin, revision }) {
               disabled={busy}
               onClick={() => chooseConversation("")}
             >
-              Close conversation
+              {t("Close conversation", "बातचीत बंद करें", "സംഭാഷണം അടയ്ക്കുക")}
             </button>
 
             <button
@@ -458,21 +463,21 @@ function InboxWorkspace({ token, admin, revision }) {
                 setDetailRevision((value) => value + 1)
               }
             >
-              Refresh conversation
+              {t("Refresh conversation", "बातचीत रीफ़्रेश करें", "സംഭാഷണം പുതുക്കുക")}
             </button>
           </div>
 
           {detailLoading && (
-            <p role="status">Loading conversation…</p>
+            <p role="status">{t("Loading conversation…", "बातचीत लोड हो रही है…", "സംഭാഷണം തുറക്കുന്നു…")}</p>
           )}
 
           {detailError && (
             <div className="field-error" role="alert">
               <p>{detailError}</p>
               <p>
-                Refresh to check whether your message was saved.
-                Retrying the same unchanged reply uses its original
-                request ID to avoid duplicates.
+                {t("Refresh to check whether your message was saved. Retrying the same unchanged reply uses its original request ID to avoid duplicates.",
+                  "रीफ़्रेश करके देखें कि संदेश सेव हुआ है या नहीं। ज़रूरत हो तो बिना बदलाव के वही संदेश भेजें।",
+                  "സന്ദേശം ലഭിച്ചോ എന്ന് പുതുക്കി നോക്കുക. ആവശ്യമെങ്കിൽ മാറ്റം വരുത്താതെ വീണ്ടും അയയ്ക്കുക.")}
               </p>
             </div>
           )}
@@ -480,12 +485,12 @@ function InboxWorkspace({ token, admin, revision }) {
           {ticket && ticket.id === selected && (
             <>
               <h3>{ticket.subject}</h3>
-              <p className="order-id">Ticket: {ticket.id}</p>
-              <p>Status: {ticket.status}</p>
+              <p className="order-id">{t("Ticket", "टिकट", "ടിക്കറ്റ്")} · {ticket.id}</p>
+              <p>{t("Status", "स्थिति", "നില")} · {statusLabel(ticket.status)}</p>
 
               {ticket.orderId && (
                 <p>
-                  Order:{" "}
+                  {t("Order", "ऑर्डर", "ഓർഡർ")} ·{" "}
                   <Link
                     to={
                       admin
@@ -499,7 +504,7 @@ function InboxWorkspace({ token, admin, revision }) {
               )}
 
               {ticket.productId && (
-                <p>Product reference: {ticket.productId}</p>
+                <p>{t("Product reference", "उत्पाद", "ഉൽപ്പന്നം")} · {ticket.productId}</p>
               )}
 
               {ticket.messages.map((message) => (
@@ -511,10 +516,11 @@ function InboxWorkspace({ token, admin, revision }) {
                 >
                   <strong>
                     {message.by === "store"
-                      ? message.automatic ? "Automated guidance" : "GymDrobe support"
+                      ? message.automatic ? t("Automated guidance", "स्वचालित सहायता", "സ്വയമേവ നൽകിയ നിർദ്ദേശങ്ങൾ")
+                        : t("GymDrobe support", "GymDrobe सहायता", "GymDrobe സഹായം")
                       : admin
                         ? "Customer"
-                        : "You"}
+                        : t("You", "आप", "നിങ്ങൾ")}
                   </strong>
 
                   <p
@@ -526,7 +532,7 @@ function InboxWorkspace({ token, admin, revision }) {
                     {message.text}
                   </p>
 
-                  <small>{formatDate(message.createdAt)}</small>
+                  <small>{formatDate(message.createdAt, language)}</small>
                 </div>
               ))}
 
@@ -539,8 +545,8 @@ function InboxWorkspace({ token, admin, revision }) {
                 <div className="field">
                   <label htmlFor="support-reply">
                     {ticket.status === "resolved"
-                      ? "Reply to reopen this conversation"
-                      : "Reply"}
+                      ? t("Reply to reopen this conversation", "बातचीत फिर से खोलने के लिए जवाब दें", "സംഭാഷണം വീണ്ടും തുറക്കാൻ മറുപടി നൽകുക")
+                      : t("Reply", "जवाब", "മറുപടി")}
                   </label>
 
                   <textarea
@@ -562,7 +568,7 @@ function InboxWorkspace({ token, admin, revision }) {
                   type="submit"
                   disabled={busy || detailLoading}
                 >
-                  {busy ? "Saving…" : "Send reply"}
+                  {busy ? t("Saving…", "सेव हो रहा है…", "സേവ് ചെയ്യുന്നു…") : t("Send reply", "जवाब भेजें", "മറുപടി അയയ്ക്കുക")}
                 </button>
               </form>
 
@@ -596,6 +602,9 @@ function InboxWorkspace({ token, admin, revision }) {
 export default function SupportInbox({
   admin = false,
   revision = 0,
+  language = "en",
+  t = (english) => english,
+  topics = {},
 }) {
   const {
     token,
@@ -606,7 +615,7 @@ export default function SupportInbox({
   } = useAuth();
 
   if (loading) {
-    return <p role="status">Checking your session…</p>;
+    return <p role="status">{t("Checking your session…", "सत्र की जाँच हो रही है…", "സെഷൻ പരിശോധിക്കുന്നു…")}</p>;
   }
 
   if (authError) {
@@ -618,7 +627,7 @@ export default function SupportInbox({
           className="button secondary"
           onClick={retrySession}
         >
-          Retry session
+          {t("Retry session", "फिर से कोशिश करें", "വീണ്ടും ശ്രമിക്കുക")}
         </button>
       </section>
     );
@@ -638,6 +647,9 @@ export default function SupportInbox({
       token={token}
       admin={admin}
       revision={revision}
+      t={t}
+      topics={topics}
+      language={language}
     />
   );
 }

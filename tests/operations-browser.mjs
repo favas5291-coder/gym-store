@@ -21,6 +21,8 @@ const finance = {
   sales: 489900,
   received: 350000,
   purchases: 295000,
+  estimatedOutstandingCosts: 50000,
+  gateway: 1800,
   refunds: 0,
   shipping: 6000,
   expenses: null,
@@ -39,6 +41,9 @@ const counts = {
   visible: 48,
   missingMRP: 6,
   restocked: 6,
+  partial: 4, sold: 6, discontinued: 0, unknown: 0, awaiting: 6,
+  priceConflicts: 0, offers: 8, stockSignals: 1,
+  paid: 2, shipped: 1, awaitingConfirmation: 1,
   orders: 4,
   delivered: 1,
   purchased: 3,
@@ -84,16 +89,25 @@ const roles = [
   "Delivery",
   "Customer support",
   "Finance",
+  "Checkout quality",
+  "Operations supervision",
+  "Payments",
 ].map((name, i) => ({
   name,
   id: name.toLowerCase().split(" ").pop(),
-  status: ["Active", "Processing", "Active", "Active", "Off", "Active", "Needs review", "Active"][i],
+  status: ["Active", "Processing", "Active", "Active", "Off", "Waiting", "Needs review", "Active", "Needs review", "Active", "Needs review"][i],
+  department: ["Catalogue", "Catalogue", "Commerce", "Commerce", "Fulfilment", "Fulfilment",
+    "Service", "Finance", "Quality", "Operations", "Finance"][i],
+  cadence: "Every 30 minutes",
+  action: "Review checkout readiness.",
   heartbeat: now,
   lastWork: now,
   detail: "Test report",
 }));
 const writes = [];
 const receipts = [];
+const downloads = [];
+let invalidExport = false;
 let unavailable = false,
   reviews = 0;
 const clientErrors = [];
@@ -166,11 +180,21 @@ try {
     }
     if (path === "operations/supervisor") return send({
       stale: false,
+      quality: {
+        checkedAt: now, checked: 20, eligible: 17, held: 2, defects: 1,
+        examples: [{ productId: "123", name: "Test leggings", reason: "Size missing" }],
+      },
       responses: { requests: 68, meanResponseMs: 107, slowResponses: 1, serverErrors: 0 },
       recent: [{
         checkedAt: now, elapsedMs: 47, requeued: 1, cleared: ["Technical maintenance"],
-        issues: [{ code: "uncertain", count: 1, since: now, owner: "Purchasing",
-          tool: "purchasing", message: "Unconfirmed purchases. Check supplier records before reordering." }],
+        issues: [
+          { code: "uncertain", count: 1, since: now, owner: "Purchasing",
+            tool: "purchasing", message: "Unconfirmed purchases. Check supplier records before reordering." },
+          { code: "payments", count: 1, since: now, owner: "Payments",
+            tool: "health", message: "Check payment authentication." },
+          { code: "quality", count: 1, since: now, owner: "Checkout quality",
+            tool: "health", message: "Inspect the latest checkout sample." },
+        ],
       }],
     });
     if (path === "operations/ledger/1/history") return send({ revisions: [] });
@@ -190,7 +214,21 @@ try {
         ],
       });
     if (path === "operations/daily")
-      return send({ reports: [{ day: "2026-12-12", counts, finance, recordedAt: now }] });
+      return send({
+        reports: [{ day: "2026-12-12", counts, finance, recordedAt: now }],
+        latestBriefing: { day: "2026-12-13", counts, finance, recordedAt: now, until: now,
+          priorities: ["Check invoices."], topProduct: { name: "Basic tank", units: 2 } },
+      });
+    if (path === "operations/export") {
+      const format = url.searchParams.get("format");
+      downloads.push([url.searchParams.get("period"), format]);
+      assert.equal(req.url().includes("demo-admin"), false);
+      return route.fulfill({
+        contentType: invalidExport ? "text/html" : format === "pdf" ? "application/pdf"
+          : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        body: "Controlled report fixture",
+      });
+    }
     if (unavailable) return route.fulfill({ status: 503, json: { success: false } });
     const period = url.searchParams.get("period");
     return send({
@@ -198,14 +236,22 @@ try {
       since: now,
       period,
       roles,
-      counts: { ...counts, orders: period === "today" ? 4 : 7 },
+      counts: { ...counts, orders: period === "today" ? 4 : period === "year" ? 42 : 7 },
       finance,
+      topBrand: { name: "Field Studio", units: 4 },
+      lossProduct: { name: "Test tank", orders: 1 },
+      priorities: ["Reconcile payments."],
+      comparison: { counts: { orders: 3, delivered: 2 }, finance: { received: 230000, realizedContribution: 12400 },
+        since: now, until: now },
     });
   });
   await mkdir(output, { recursive: true });
   const capture = async (name, width) => {
     await page.setViewportSize({ width, height: width === 390 ? 840 : 1060 });
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    if (name !== "brand") await page.screenshot({
+      path: output + "/operations-fixture-" + engine.name() + "-" + name + "-viewport.png",
+    });
     await page.screenshot({
       path: output + "/operations-fixture-" + engine.name() + "-" + name + ".png",
       fullPage: true,
@@ -232,6 +278,16 @@ try {
   await page.getByText("No longer flagged · Technical maintenance").waitFor();
   await page.getByText("107", { exact: true }).waitFor();
   await click("Catalogue speed and check history");
+  assert.equal(await page.locator("#ops-quality a").getAttribute("href"), "/product/123");
+  await page.getByText("Size missing", { exact: true }).waitFor();
+  assert.equal(await page.locator(".ops-shortcuts a").last().getAttribute("href"), "/admin/automatic-brand-importer");
+  await page.getByText("Active roles · 6 of 11", { exact: true }).waitFor();
+  assert.equal(await page.getByText("Check Razorpay →", { exact: true }).getAttribute("href"), "/admin#payment-health");
+  assert.equal(await page.getByText("Check examples ↓", { exact: true }).getAttribute("href"), "#ops-quality");
+  await page.getByText("Previous · ₹2,300", { exact: true }).waitFor();
+  await page.locator(".ops-roles summary", { hasText: "Checkout quality" }).click();
+  await page.locator(".ops-roles details[open]").getByText("Review checkout readiness.").waitFor();
+  await page.locator(".ops-roles summary", { hasText: "Checkout quality" }).click();
   await capture("desktop", 1440);
   await capture("mobile", 390);
   assert.equal(reviews, 0);
@@ -243,6 +299,29 @@ try {
     "/admin/automatic-brand-importer?source=b1",
   );
   await click("Catalogue review and suggestions");
+  await click("This year");
+  await page.locator(".ops-strip dd", { hasText: "42" }).first().waitFor();
+  await page.getByText("Field Studio · 4", { exact: true }).waitFor();
+  await page.getByText(/Test tank · 1 single-product/).waitFor();
+  await page.locator('.ops-shortcuts a[href="#ops-business"]').click();
+  await page.waitForFunction(() => {
+    const y = document.getElementById("ops-business").getBoundingClientRect().top;
+    return y >= 0 && y < window.innerHeight;
+  });
+  await click("Compare with the previous period");
+  const realized = page.locator(".ops-comparison tr", { hasText: "Realized contribution" });
+  assert.deepEqual(await realized.locator("td").allTextContents(), ["Unconfirmed", "₹124"]);
+  await click("Compare with the previous period");
+  const getFile = async (group, label, name) => {
+    const file = page.waitForEvent("download");
+    await page.getByRole("group", { name: group }).getByRole("button", { name: label }).click();
+    assert.equal((await file).suggestedFilename(), name);
+  };
+  await getFile("Download report", "Excel", "GymDrobe-year.xlsx");
+  invalidExport = true;
+  await button("PDF").click();
+  await page.getByText(/Download failed/).waitFor();
+  invalidExport = false;
   await click("This week");
   await page.locator(".ops-strip dd", { hasText: "7" }).first().waitFor();
   await click("Order ledger · latest 25");
@@ -279,6 +358,10 @@ try {
   ]);
   await click("Daily reports");
   await page.getByText(/2026-12-12/).waitFor();
+  await page.getByText(/9 pm IST briefing · 2026-12-13/).click();
+  await page.getByText("Check invoices.", { exact: true }).waitFor();
+  await getFile("Download briefing", "PDF", "GymDrobe-briefing.pdf");
+  assert.deepEqual(downloads, [["year", "xlsx"], ["year", "pdf"], ["briefing", "pdf"]]);
   await click("Supplier connections and spending limits");
   await page.getByLabel("Connected brand").selectOption("b2");
   assert.ok(await button("Test connection").isDisabled());
@@ -337,7 +420,7 @@ try {
   console.log(
     "PASS",
     engine.name(),
-    "mobile/desktop reports, catalogue review on demand, receipts, approval, spending limits, independent stop, no writes on navigation",
+    "mobile/desktop reports, comparisons, 9 pm briefing, Excel/PDF downloads, checkout sample, role signals, catalogue review on demand, receipts, approval, spending limits, independent stop, no writes on navigation",
   );
 } finally {
   await browser?.close();

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { expenseReceipt, purchasingPolicy, formatPaise, purchaseStatus } from "../src/utils/operations.js";
+import { expenseReceipt, purchasingPolicy, formatPaise, purchaseStatus, fetchReport, roleStatus } from "../src/utils/operations.js";
 
 const draft = {
   perOrderPaise: "999.01",
@@ -68,4 +68,39 @@ test("recording expenses requires an eligible order, reference, explicit amounts
   assert.throws(() =>
     expenseReceipt({ ...draft, reimbursementPaise: "530.01" }, { ...entry, returned: true }),
   );
+});
+
+test("active roles require a recorded server signal", () => {
+  for (const status of ["Active", "Processing"]) {
+    assert.equal(roleStatus({ status }), "No recent signal");
+    assert.equal(roleStatus({ status, heartbeat: "bad value" }), "No recent signal");
+    assert.equal(roleStatus({ status, heartbeat: new Date().toISOString() }), status);
+  }
+  assert.equal(roleStatus({ status: "Off" }), "Off");
+  assert.equal(roleStatus({}), "Unknown");
+});
+
+test("admin report requests validate input and reject missing, empty or mismatched files", async (t) => {
+  const get = t.mock.method(globalThis, "fetch");
+  const args = ["https://example.test/admin/", "demo-admin", "year", "pdf"];
+  await assert.rejects(fetchReport(args[0], null, "year", "pdf"));
+  await assert.rejects(fetchReport(args[0], args[1], "today", "html"));
+  await assert.rejects(fetchReport(args[0], args[1], "../", "pdf"));
+  assert.equal(get.mock.callCount(), 0);
+  const headers = { "content-type": "application/pdf" };
+  for (const response of [
+    new Response("Not allowed", { status: 403, headers }),
+    new Response("<html/>", { status: 200 }),
+    new Response("", { headers }),
+  ]) {
+    get.mock.mockImplementationOnce(async () => response);
+    await assert.rejects(fetchReport(...args));
+  }
+  get.mock.mockImplementationOnce(async () => new Response("%PDF-1.4", { headers }));
+  assert.equal(await (await fetchReport(...args)).text(), "%PDF-1.4");
+  const [url, settings] = get.mock.calls.at(-1).arguments;
+  assert.equal(url, args[0] + "operations/export?period=year&format=pdf");
+  assert.equal(settings.headers.Authorization, "Bearer demo-admin");
+  assert.equal(settings.redirect, "error");
+  assert.equal(settings.cache, "no-store");
 });
