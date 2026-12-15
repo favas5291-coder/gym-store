@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 function save(text, filename, mime) {
@@ -8,6 +8,65 @@ function save(text, filename, mime) {
   link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+// Load the spreadsheet reader only on demand. Search stays in memory
+// and operates on the same snapshot as the download button.
+function EvidenceFinder({ packet }) {
+  const [open, setOpen] = useState(false);
+  const [index, setIndex] = useState(null);
+  const [query, setQuery] = useState("");
+  const [size, setSize] = useState("");
+  const [start, setStart] = useState(0);
+  const limit = 5;
+  useEffect(() => {
+    if (!open || index) return;
+    let cancelled = false;
+    import("../utils/supplierSheet").then(({ evidenceRows, filterEvidence }) => {
+      if (cancelled) return;
+      const rows = evidenceRows(packet.csv, packet.count);
+      if (!rows) throw Error();
+      const sizes = [...new Set(rows.map(row => row.size).filter(Boolean))];
+      setIndex({ rows, sizes, filterEvidence });
+    }).catch(() => { if (!cancelled) setIndex({ error: true }); });
+    return () => { cancelled = true; };
+  }, [open, index, packet]);
+  const results = useMemo(() => index?.rows ? index.filterEvidence(index.rows, query, size) : [],
+    [index, query, size]);
+  const end = Math.min(results.length, start + limit);
+  return <details className="pub-find" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Find a variant in this request</summary>
+    {open && (index?.error ? <p role="alert">Preview unavailable. Download the CSV to review the request.</p> :
+      !index ? <p role="status">Reading the request…</p> : <>
+        <p>This request uses the saved MRP settings. Draft edits stay separate. Filters only change this view.</p>
+        <div className="pub-find-fields">
+          <label>Product, colour, SKU or ID
+            <input type="search" value={query} autoComplete="off" maxLength={120}
+              onChange={event => { setQuery(event.target.value); setStart(0); }} />
+          </label>
+          {index.sizes.length > 0 && <label>Exact size
+            <select value={size} onChange={event => { setSize(event.target.value); setStart(0); }}>
+              <option value="">All sizes</option>
+              {index.sizes.map(value => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>}
+        </div>
+        <p role="status">{results.length
+          ? (results.length === 1 ? "1 matching option" : (start + 1) + "–" + end + " of " + results.length + " matching options")
+          : "No matching options in this file. Check the filters or review any exclusions below."}</p>
+        <ul>{results.slice(start, end).map((row, i) =>
+          <li key={start + i}>
+            <strong>{row.name || row.productId}</strong>
+            <div>{[row.colour, row.size].filter(Boolean).join(" · ")}</div>
+            <small>{row.sku ? "SKU " + row.sku + " · " : ""}{row.variantId || row.productId}</small>
+          </li>)}
+        </ul>
+        {results.length > limit && <div className="pub-find-nav">
+          <button type="button" disabled={!start} onClick={() => setStart(start - limit)}>Previous options</button>
+          <button type="button" disabled={end >= results.length} onClick={() => setStart(end)}>Next options</button>
+        </div>}
+      </>)}
+  </details>;
 }
 
 // This is a read-only export. Preparing a document never creates a supplier
@@ -52,6 +111,7 @@ export default function MissingEvidence({ sourceId, token, request, deepLink, op
         : !packet ? <p role="status">Preparing the current variant list…</p> : <>
           {packet.count > 0 ? <>
             <p><b>{packet.count}</b> {packet.count === 1 ? "variant" : "variants"} across <b>{packet.products}</b> {packet.products === 1 ? "product" : "products"}</p>
+            <EvidenceFinder packet={packet} />
             <button type="button" onClick={() => save(packet.csv, packet.filename, "text/csv")}>Download missing MRPs (CSV)</button>
             <details>
               <summary>Review supplier draft</summary>

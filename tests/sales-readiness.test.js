@@ -30,3 +30,14 @@ test("an existing review or approval takes precedence over suggesting another up
   assert.match(nextStep(live, "activate"), /review and save/i);
   assert.equal(nextStep({paused: 0, missingVariants: 0}, "store"), null);
 });
+
+test("completed page checks and incomplete probes require different next steps", () => {
+  const missing = { missing:90, evidence:0, failed:0, conflict:0, unrecorded:0 };
+  const advise = (changes = {}) => nextStep({missingVariants:1318, pageOutcomes:{...missing,...changes}}, "mrp-setup");
+  assert.match(advise(), /one official India price list/);
+  assert.match(advise({failed:1}), /retry/);
+  assert.match(advise({unrecorded:1}), /unknown/);
+  assert.match(advise({conflict:1,failed:1}), /conflicting MRPs/);
+  for (const changes of [{missing:0}, {failed:undefined}, {evidence:1}])
+    assert.doesNotMatch(advise(changes), /no explicit MRP/);
+});

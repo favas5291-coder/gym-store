@@ -267,3 +267,27 @@
   font-weight: 650;
 }
 .pub-ready-sections h4:not(:first-child) { margin: 16px 0 4px; }
+
+.pub-find { font-size: 14px; color: #26463e; }
+.pub-find-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(112px, 22%);
+  gap: 10px;
+}
+.pub-find-fields label { min-width: 0; }
+.pub-find-fields :is(input,select) {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+  margin-top: 4px;
+}
+.pub-find ul { list-style: none; margin: 0; padding: 0; }
+.pub-find li { padding: 10px 0; border-top: 1px solid #d7e2da; }
+.pub-find li small { font-variant-numeric: tabular-nums; }
+.pub-find-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.pub-find-nav button { flex: 1 1 120px; }
+@media (max-width: 600px) {
+  .pub-find-fields { grid-template-columns: minmax(0, 1fr); }
+}

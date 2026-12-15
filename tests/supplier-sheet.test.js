@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { template, matchRows, readSheet } from "../src/utils/supplierSheet.js";
+import { template, matchRows, readSheet, evidenceRows, filterEvidence } from "../src/utils/supplierSheet.js";
 const rows = [
   {
     key: "p_123",
@@ -119,4 +119,25 @@ test("match supplier barcodes and normalized product links but refuse conflictin
       catalogue,
     ),
   );
+});
+
+test("the request preview reads only the server export, preserving exact identifiers, colour and size", () => {
+  const csv = [
+    "Brand,Product ID,Variant ID,SKU,Product,Colour,Size,URL,Currency,MRP",
+    'Fixture,p_5,v_0002,000123,"Bold Arc, Oversized",Black,XS,https://example.org/shirt,INR,',
+    "Fixture,p_5,v_0003,000124,Bold Arc,Black,S,,INR,",
+    "Fixture,p_6,v_0004,000125,Bold Arc,Blue,S,,INR,",
+  ].join("\r\n");
+  const options = evidenceRows(csv, 3);
+  assert.equal(options.length, 3);
+  assert.equal(filterEvidence(options, "bold BLACK", "S")[0].variantId, "v_0003");
+  assert.equal(filterEvidence(options, "black", "S").length, 1);
+  assert.equal(filterEvidence(options, "v_0002", "")[0].sku, "000123");
+  assert.equal(filterEvidence(options, "000123", "XS")[0].name, "Bold Arc, Oversized");
+  assert.equal(filterEvidence(options, "blue", "XS").length, 0);
+  assert.equal(filterEvidence(options, "example.org", "").length, 0);
+  assert.equal(evidenceRows(csv, 4), null);
+  assert.equal(evidenceRows(csv.replace("SKU", "Price"), 3), null);
+  assert.equal(evidenceRows(csv + "1199", 3), null);
+  assert.equal(evidenceRows(csv.replace("INR", "USD"), 3), null);
 });
