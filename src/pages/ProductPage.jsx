@@ -121,13 +121,16 @@ function MoreInformation({ near, product, products }) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState(null);
   useEffect(() => {
-    if (!near && !attempt) return;
     let active = true;
-    import("../components/ProductExtras.jsx").then(
+    const reveal = () => import("../components/ProductExtras.jsx").then(
       module => { if (active) setResult({ Panel: module.default }); },
       () => { if (active) setResult({ failed: true }); },
     );
-    return () => { active = false; };
+    // Also make the review form reachable by find-in-page, keyboard and
+    // assistive software without first having to scroll a placeholder.
+    const timer = near || attempt ? null : window.setTimeout(reveal, 3500);
+    if (timer === null) reveal();
+    return () => { active = false; window.clearTimeout(timer); };
   }, [near, attempt]);
 
   const Panel = result?.Panel;

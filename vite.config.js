@@ -82,6 +82,23 @@ function publicCatalogueStartup(env, mode) {
             early.body = response.then(reply => reply.json()).then(data => {
               early.receivedAt = Date.now();
               early.data = data;
+              // Start a plain local lead photo before React is ready. Variant
+              // galleries and responsive remote images have their own hints.
+              try {
+                const item = data?.product || data?.products?.[0];
+                const direct = location.pathname === "/shop" || location.pathname.startsWith("/product/");
+                if (direct && !location.search && !location.hash && data?.success &&
+                    item?.isActive !== false && !Object.keys(item?.colorImages || {}).length &&
+                    !Object.keys(item?.colorGalleries || {}).length && typeof item?.image === "string" &&
+                    /^\\/(assets|media|images)\\/[a-z0-9_/-]+\\.(webp|avif|jpe?g|png)$/i.test(item.image)) {
+                  const link = document.createElement("link");
+                  link.rel = "preload";
+                  link.as = "image";
+                  link.fetchPriority = "high";
+                  link.href = item.image;
+                  document.head.append(link);
+                }
+              } catch { /* A hint must never interfere with catalogue loading. */ }
               return data;
             }).catch(() => null);
           }
