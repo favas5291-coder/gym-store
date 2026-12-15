@@ -1,9 +1,12 @@
 import MrpAutomation from "./MrpAutomation";
+import MissingEvidence from "./MissingEvidence";
+import { orderableOffer } from "../utils/productPurchase";
 import { useState, useEffect, useMemo } from "react";
 import SupplierRequest from "./SupplierRequest";
 import "./BrandConsole.css";
 import {
   importProblems,
+  observedStock,
   listingProgress,
   primaryAction,
   publicationAction,
@@ -70,7 +73,7 @@ const gate = (issue) =>
   ];
 const eligible = (r) => !r.published && !r.issues.length;
 const state = (r) =>
-  r.catalogueOnly ? "Verification pending" : r.published ? "Published" : r.issues.length ? "Attention" : "Ready";
+  r.catalogueOnly ? "Ordering paused" : r.published ? "Published" : r.issues.length ? "Attention" : "Ready";
 const label = (r) =>
   r.stock === "out"
     ? "Out of stock"
@@ -111,6 +114,7 @@ export default function ImportRepair({
   busy,
   run,
   detail,
+  evidenceLink,
   user,
   children,
 }) {
@@ -207,8 +211,7 @@ export default function ImportRepair({
                 job: revision,
                 count: seen.length,
                 previews: seen.filter(p => p.catalogueOnly).length,
-                available: seen.filter(p => !p.catalogueOnly && p.stockStatus !== "out-of-stock" &&
-                  (p.stock > 0 || p.availabilityOptions?.some(v => v.available && v.remaining === 1))).length,
+                available: seen.filter(p => orderableOffer(p)).length,
                 sold: seen.filter(p => !p.catalogueOnly && p.stockStatus === "out-of-stock").length,
                 total: ids.size,
               });
@@ -363,6 +366,7 @@ export default function ImportRepair({
       await refresh();
     });
   const rows = useMemo(() => plan?.rows || [], [plan]);
+  const stock = useMemo(() => observedStock(rows), [rows]);
   const groups = useMemo(() => {
     const groups = new Map();
     for (const row of rows)
@@ -448,6 +452,9 @@ export default function ImportRepair({
   const priceSetup = source.mrpAutomation ? "mrp-setup" : "prices";
   const reviewReply = task === "mrp-setup" && reply === "received" &&
     !previewPending && (!issue || issue.title === "Verified MRP needed");
+  const evidenceTask = task === "mrp-setup" && !previewPending && !reviewReply &&
+    missing > 0 && issue?.title === "Verified MRP needed";
+  const showEvidence = evidenceTask || evidenceLink;
   const proceed = () => {
     if (task === "reload") {
       verify(null);
@@ -513,9 +520,16 @@ export default function ImportRepair({
       {!active && visibility && !visibility.offline && (
         <div className="pub-totals">
           <div><b>{visibility.available}</b>Shoppable</div>
-          <div><b>{visibility.sold}</b>Sold out</div>
-          <div><b>{visibility.previews}</b>Verifying</div>
+          <div><b>{visibility.sold}</b>Store sold out</div>
+          <div><b>{visibility.count - visibility.available - visibility.sold}</b>Ordering paused</div>
         </div>
+      )}
+      {!active && rows.length > 0 && (
+        <p className="pub-stock-note">
+          <strong>Last brand stock report</strong> · {stock.in} in stock · {stock.partial} partly sold out · {stock.out} sold out · {stock.unknown} unknown.
+          {" "}The brand reports stock even for preview listings. The store counts those listings as paused.
+          {source.stale && " This report needs a refresh."}
+        </p>
       )}
       <div className="pub-switches">
         {[
@@ -593,6 +607,7 @@ export default function ImportRepair({
         {error && <p role="alert">{error}</p>}
         {reason && (
           <div className="pub-prompt">
+            {evidenceTask && <h3>Waiting for official MRP evidence</h3>}
             <strong>{reason}</strong>
             {hint && <small>{hint}</small>}
           </div>
@@ -664,7 +679,9 @@ export default function ImportRepair({
             )}
           </>
         )}
-        {task === "store" || task === "supplier" ? (
+        {showEvidence && <MissingEvidence sourceId={source.id} token={token} request={request}
+          deepLink={evidenceLink} openPrices={() => scroll("prices")} />}
+        {evidenceTask ? null : task === "store" || task === "supplier" ? (
           <Link
             className="pub-primary"
             to={task === "store" ? store : "/admin/suppliers"}
@@ -680,7 +697,7 @@ export default function ImportRepair({
             {caption}
           </button>
         )}
-        {!locked && !error && missing > 0 && (task !== "mrp-setup" || reviewReply || source.mrpAutomation) && (
+        {!showEvidence && !locked && !error && missing > 0 && (task !== "mrp-setup" || reviewReply || source.mrpAutomation) && (
           <button className="pub-prices" onClick={() => scroll("prices")}>
             {source.mrpAutomation ? "Upload or connect a supplier price list" : "Upload a supplier price list"}
           </button>

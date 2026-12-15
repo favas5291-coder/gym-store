@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Activity, ArrowUpRight, CirclePause, Download, FileChartColumn, ListChecks, Plus, RefreshCw, ShieldCheck } from "lucide-react";
+import { Activity, ArrowUpRight, ChevronDown, CirclePause, Download, FileChartColumn, ListChecks, Plus, RefreshCw, ShieldCheck } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
 import {
   costs,
@@ -409,6 +409,10 @@ function DailyReport({ report, briefing = false }) {
             ["Repaired", report.counts.repaired],
             ["Supervisor checks", report.counts.checks],
             ["Checks with issues", report.counts.flaggedChecks],
+            ["Department cases opened", report.counts.caseOpened],
+            ["Verified fixes", report.counts.caseVerified],
+            ["Cases reopened", report.counts.caseReopened],
+            ["Cases escalated", report.counts.caseEscalated],
             ["Issue groups cleared", report.counts.clearedGroups],
             ["Sync schedules restored", report.counts.schedulesRestored],
             ["Buying restored", report.counts.purchaseRecovered],
@@ -546,6 +550,166 @@ const tools = {
   payments: "/admin#payment-health",
   returns: "/admin/returns",
 };
+
+const caseStatuses = {
+  assigned: "Assigned",
+  working: "In progress",
+  evidence: "Awaiting evidence",
+  review: "Needs review",
+  verifying: "Verifying",
+  resolved: "Resolved",
+};
+
+function CaseAction({ item }) {
+  if (item.state === "resolved") return null;
+  const evidence = item.state === "evidence" && item.id?.startsWith("mrp:") && item.connection;
+  const importer = item.tool === "importer" || (item.tool === "listing" && item.connection) || evidence;
+  const source = item.connection ? "?source=" + encodeURIComponent(item.connection) : "";
+  const path = importer
+    ? tools.research + source + (evidence ? "&missingEvidence=1" : "")
+    : tools[item.tool];
+  if (typeof path === "string") {
+    return (
+      <Link to={path}>
+        {evidence ? "Review missing MRPs" : importer ? "Open importer" : "Open tools"}
+        <ArrowUpRight size={16} aria-hidden="true" />
+      </Link>
+    );
+  }
+  const quality = item.tool === "quality" || item.department === "Checkout" || item.department === "Quality assurance";
+  return <a href={quality ? "#ops-quality" : "#ops-supervisor"}>Review checks ↓</a>;
+}
+
+function TeamDetails({ item }) {
+  return (
+    <div className="ops-assignment">
+      <p><strong>Lead</strong> · {item.lead || "Unassigned"}</p>
+      <p><strong>Backup</strong> · {item.backup || "Unassigned"}</p>
+      <p><strong>Assigned specialists</strong> · {item.specialists?.join(", ") || "No assignments recorded"}</p>
+    </div>
+  );
+}
+
+function AssignedCase({ item, asOf }) {
+  const resolved = item.state === "resolved";
+  const overdue = !resolved && Date.parse(item.dueAt) <= Date.parse(asOf);
+  const waiting = item.state === "evidence" && item.id?.startsWith("mrp:");
+  return (
+    <details className="ops-assigned">
+      <summary>
+        <span>
+          <strong>{item.brand ? item.brand + " · " : ""}{item.department}</strong>
+          <span className="ops-reason">{waiting ? "Waiting for official MRP evidence" : item.reason}</span>
+          <small>
+            {item.owner || "Unassigned"} · {resolved
+              ? "Verified " + time(item.verifiedAt)
+              : item.dueAt ? (overdue ? "Overdue since " : "Due ") + time(item.dueAt) : "No deadline recorded"}
+          </small>
+        </span>
+        <span className="ops-tag" data-state={resolved ? "Active" : overdue || item.escalated ? "Failed" : ""}>
+          {item.escalated && !resolved ? "Escalated" : caseStatuses[item.state] || "Unknown"}
+        </span>
+        <ChevronDown size={17} aria-hidden="true" />
+      </summary>
+      {!resolved && (
+        <div className="ops-next ops-flex">
+          <p><strong>Next</strong> · {item.action || "No action recorded"}</p>
+          <CaseAction item={item} />
+        </div>
+      )}
+      <TeamDetails item={item} />
+      {item.escalated && !resolved && <p>Current stage · {caseStatuses[item.state] || "Unknown"}</p>}
+      <p>Impact · {number(item.impact)} &nbsp; Attempts · {number(item.attempts)} &nbsp; Checks · {number(item.checks)} &nbsp; Reopened · {number(item.reopens)}</p>
+      <p>Opened {time(item.openedAt)} · Last seen {time(item.lastSeen)}</p>
+    </details>
+  );
+}
+
+function DepartmentHead({ head, stale }) {
+  const status = stale ? "Last known" : roleStatus({ status: head.status, heartbeat: head.lastWork });
+  return (
+    <details className="ops-assigned">
+      <summary>
+        <span>
+          <strong>{head.department}</strong>
+          <span className="ops-reason">{head.lead}</span>
+          <small>Open · {number(head.open)} &nbsp; Overdue · {number(head.overdue)} &nbsp; Verified in 24h · {number(head.verified24h)}</small>
+        </span>
+        <span className="ops-tag" data-state={status}>{status}</span>
+        <ChevronDown size={17} aria-hidden="true" />
+      </summary>
+      <div className="ops-next"><p><strong>Next</strong> · {head.action || "No action recorded"}</p></div>
+      <TeamDetails item={head} />
+      <p>Last successful check · {time(head.lastWork)}</p>
+    </details>
+  );
+}
+
+function DepartmentCases({ dispatch, asOf }) {
+  const [view, setView] = useState("Open");
+  const [department, selectDepartment] = useState("");
+  const [limit, setLimit] = useState(5);
+  if (!Array.isArray(dispatch?.heads) || !Array.isArray(dispatch?.cases)) {
+    return (
+      <section className="ops-card" id="ops-departments">
+        <h2>Department cases</h2>
+        <p>Case assignments unavailable. <a href="#ops-health">Check worker signals ↓</a></p>
+      </section>
+    );
+  }
+  const age = Date.parse(asOf) - Date.parse(dispatch.asOf);
+  // A snapshot older than two three-minute supervisor checks may be misleading.
+  const stale = dispatch.stale || !Number.isFinite(age) || age > 6 * 60000;
+  const selected = (item) => !department || item.department === department;
+  const heads = dispatch.heads.filter(selected);
+  const cases = dispatch.cases.filter((item) =>
+    selected(item) && (view === "Resolved") === (item.state === "resolved"));
+  const items = view === "Teams" ? heads : cases;
+  return (
+    <section id="ops-departments" className="ops-card" aria-labelledby="ops-case-title">
+      <div className="ops-flex">
+        <h2 id="ops-case-title">Department cases</h2>
+        <small>Last review · {time(dispatch.asOf)}</small>
+      </div>
+      {stale && <p role="alert">Updates overdue. These are the last recorded assignments.</p>}
+      <dl className="ops-case-counts" aria-label="All departments">
+        {[
+          ["Open", dispatch.open], ["Overdue", dispatch.overdue],
+          ["Verified in 24h", dispatch.verified24h], ["Reopened in 24h", dispatch.reopened24h],
+        ].map(([label, count]) => (
+          <div key={label}><dt>{label}</dt><dd>{number(count)}</dd></div>
+        ))}
+      </dl>
+      <div className="ops-flex ops-filters">
+        <div className="ops-controls">
+          <div role="group" aria-label="Show department cases">
+            {["Open", "Resolved", "Teams"].map((option) => (
+              <button key={option} type="button" aria-pressed={option === view}
+                onClick={() => { setView(option); setLimit(5); }}>
+                {option}
+              </button>
+            ))}
+          </div>
+        </div>
+        <select aria-label="Filter by department" value={department}
+          onChange={(event) => { selectDepartment(event.target.value); setLimit(5); }}>
+          <option value="">All departments</option>
+          {dispatch.heads.map((head) => <option key={head.id}>{head.department}</option>)}
+        </select>
+      </div>
+      {view === "Teams" && <p>Specialists are listed by assignment. <a href="#ops-health">Check worker signals ↓</a></p>}
+      {!items.length && <p>No {view === "Teams" ? "teams" : view.toLowerCase() + " cases"} in this report.</p>}
+      {items.slice(0, limit).map((item) => view === "Teams"
+        ? <DepartmentHead head={item} stale={stale} key={item.id} />
+        : <AssignedCase item={item} asOf={asOf} key={item.id} />)}
+      {limit < items.length && (
+        <button className="ops-outline" type="button" onClick={() => setLimit((n) => n + 10)}>
+          Show more · {number(items.length - limit)} remaining
+        </button>
+      )}
+    </section>
+  );
+}
 
 function CatalogueReview() {
   // Suggestions are calculated on demand and discarded when the panel closes.
@@ -1220,7 +1384,7 @@ function Shortcuts({ data, supervisor }) {
         <ListChecks size={20} aria-hidden="true" />
         <span>Needs attention<small>Issue groups · {issues}</small></span>
       </a>
-      <a href="#ops-health">
+      <a href="#ops-departments">
         <Activity size={20} aria-hidden="true" />
         <span>Departments<small>Active roles · {number(active)} of {number(data.roles.length)}</small></span>
       </a>
@@ -1291,6 +1455,7 @@ export default function OperationsPage() {
         <ReadState error={error || Boolean(data)} name="business overview" />
       )}
       <Spending refresh={revision} />
+      {ready && <DepartmentCases dispatch={data.dispatch} asOf={data.asOf} />}
       <Supervisor revision={revision} report={supervisor} />
       {ready && (
         <>

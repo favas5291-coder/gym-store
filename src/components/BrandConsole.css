@@ -1,3 +1,33 @@
+.pub-evidence {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  scroll-margin-top: 100px;
+}
+.pub-evidence #evidence-files {
+  border: 1px solid #cfddd6;
+  background: white;
+  padding: 16px;
+  border-radius: 10px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.pub-evidence #evidence-files > * { min-width: 0; margin: 0; }
+.pub-evidence #evidence-files pre { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pub-evidence #evidence-files :is(button, summary) {
+  min-height: 44px;
+  white-space: normal;
+  cursor: pointer;
+}
+.publication .pub-stock-note {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #39564c;
+  margin: 0 0 16px;
+}
 .publication .pub-totals {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   background: #fff;

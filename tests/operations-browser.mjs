@@ -44,6 +44,7 @@ const counts = {
   partial: 4, sold: 6, discontinued: 0, unknown: 0, awaiting: 6,
   priceConflicts: 0, offers: 8, stockSignals: 1,
   paid: 2, shipped: 1, awaitingConfirmation: 1,
+  caseOpened: 8, caseVerified: 7, caseReopened: 1, caseEscalated: 2,
   orders: 4,
   delivered: 1,
   purchased: 3,
@@ -104,6 +105,49 @@ const roles = [
   lastWork: now,
   detail: "Test report",
 }));
+const heads = [
+  ["pricing", "Pricing and MRP", "Pricing lead"],
+  ["checkout", "Checkout", "Checkout lead"],
+  ["inventory", "Inventory", "Stock lead"],
+  ["support", "Customer care", "Support lead"],
+  ["finance", "Finance", "Finance lead"],
+  ["security", "Security", "Security lead"],
+  ["supervision", "Operations", "Operations director"],
+  ["research", "Catalogue", "Catalogue lead"],
+  ["listing", "Merchandising", "Merchandising lead"],
+  ["payments", "Payments", "Payments lead"],
+  ["purchasing", "Purchasing", "Fulfilment lead"],
+  ["delivery", "Logistics", "Logistics lead"],
+  ["performance", "Engineering", "Reliability lead"],
+  ["reminders", "Retention", "Retention lead"],
+  ["quality", "Quality assurance", "QA lead"],
+  ["reporting", "Reporting", "Reporting lead"],
+].map(([id, department, lead], index) => ({
+  id, department, lead,
+  backup: "Operations director",
+  specialists: index ? ["Independent verification"] : ["Official sources", "Variant matching", "Independent verification"],
+  open: index < 2 ? 1 : 0,
+  overdue: index === 1 ? 1 : 0,
+  verified24h: index === 2 ? 1 : 0,
+  status: ["Needs review", "Needs review", "Active", "Not configured", "Active", "No recent signal"][index] || "Waiting",
+  lastWork: index === 3 || index >= 5 ? null : now,
+  action: index ? "Review latest checks" : "Collect official price evidence",
+}));
+const cases = [
+  { id: "mrp:b1", brand: "Motion Supply", connection: "b1", tool: "importer", state: "evidence",
+    reason: "Verified MRP missing", action: "Review six missing variant prices before contacting the supplier.",
+    impact: 6, dueAt: new Date(Date.now() + 86400000).toISOString() },
+  { id: "quality", tool: "quality", state: "working", reason: "Size selector needs review",
+    dueAt: new Date(Date.now() - 3600000).toISOString(), escalated: true, impact: 1 },
+  { id: "stock", brand: "Field Studio", tool: "inventory", state: "resolved", verifiedAt: now,
+    reason: "Inventory checks resumed", impact: 12 },
+].map((item, i) => ({
+  department: heads[i].department, owner: i === 1 ? heads[i].backup : heads[i].lead,
+  backup: heads[i].backup, lead: heads[i].lead, specialists: heads[i].specialists,
+  openedAt: new Date(Date.now() - 172800000).toISOString(), lastSeen: now,
+  attempts: 1, checks: 2, reopens: 0, ...item,
+}));
+const dispatch = { asOf: now, heads, cases, open: 2, overdue: 1, verified24h: 1, reopened24h: 0 };
 const writes = [];
 const receipts = [];
 const downloads = [];
@@ -235,6 +279,8 @@ try {
       asOf: now,
       since: now,
       period,
+      dispatch: period === "year" ? null : period === "week"
+        ? { ...dispatch, asOf: new Date(Date.now() - 3600000).toISOString() } : dispatch,
       roles,
       counts: { ...counts, orders: period === "today" ? 4 : period === "year" ? 42 : 7 },
       finance,
@@ -288,6 +334,48 @@ try {
   await page.locator(".ops-roles summary", { hasText: "Checkout quality" }).click();
   await page.locator(".ops-roles details[open]").getByText("Review checkout readiness.").waitFor();
   await page.locator(".ops-roles summary", { hasText: "Checkout quality" }).click();
+  const panel = page.locator("#ops-departments");
+  const teamView = (name) => panel.getByRole("button", { name, exact: true }).click();
+  const filter = panel.getByLabel("Filter by department");
+  const capturePanel = async (name, width) => {
+    await page.setViewportSize({ width, height: 2150 });
+    await panel.evaluate((node) => node.scrollIntoView({ behavior: "instant", block: "center" }));
+    await panel.screenshot({ path: output + "/ops-" + engine.name() + "-" + name + ".png" });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  };
+  await page.locator('.ops-shortcuts a[href="#ops-departments"]').click();
+  await panel.getByText("Waiting for official MRP evidence").click();
+  assert.equal(await panel.getByRole("link", { name: "Review missing MRPs" }).getAttribute("href"),
+    "/admin/automatic-brand-importer?source=b1&missingEvidence=1");
+  await panel.getByText("Escalated").waitFor();
+  await capturePanel("cases-desktop", 1440);
+  await capturePanel("cases-mobile", 390);
+  await filter.selectOption({ label: "Pricing and MRP" });
+  assert.equal(await panel.locator("summary").count(), 1);
+  await teamView("Resolved");
+  await panel.getByText("No resolved cases in this report.").waitFor();
+  await filter.selectOption("");
+  await panel.getByText("Inventory checks resumed").waitFor();
+  assert.equal(await panel.locator(".ops-assigned a").count(), 0);
+  await teamView("Teams");
+  assert.equal(await panel.locator("summary").count(), 5);
+  await panel.getByText("Not configured").waitFor();
+  await panel.locator("summary", { hasText: "Pricing lead" }).click();
+  await panel.getByText(/Official sources, Variant matching/).waitFor();
+  await capturePanel("teams-desktop", 1440);
+  await capturePanel("teams-mobile", 390);
+  await panel.getByText(/Show more/).click();
+  await panel.getByText(/Show more/).click();
+  assert.equal(await panel.locator("summary").count(), 16);
+  await panel.getByText("No recent signal", { exact: true }).waitFor();
+  for (const head of heads) {
+    await filter.selectOption({ label: head.department });
+    assert.equal(await panel.locator("summary").count(), 1);
+    await panel.locator("summary").getByText(head.lead, { exact: true }).waitFor();
+  }
+  await filter.selectOption("");
+  await teamView("Open");
+  await page.setViewportSize({ width: 390, height: 840 });
   await capture("desktop", 1440);
   await capture("mobile", 390);
   assert.equal(reviews, 0);
@@ -300,6 +388,7 @@ try {
   );
   await click("Catalogue review and suggestions");
   await click("This year");
+  await panel.getByText(/Case assignments unavailable/).waitFor();
   await page.locator(".ops-strip dd", { hasText: "42" }).first().waitFor();
   await page.getByText("Field Studio · 4", { exact: true }).waitFor();
   await page.getByText(/Test tank · 1 single-product/).waitFor();
@@ -323,6 +412,7 @@ try {
   await page.getByText(/Download failed/).waitFor();
   invalidExport = false;
   await click("This week");
+  await panel.getByText(/Updates overdue/).waitFor();
   await page.locator(".ops-strip dd", { hasText: "7" }).first().waitFor();
   await click("Order ledger · latest 25");
   await page.locator(".ops-entry summary", { hasText: "GD-721" }).click();
@@ -360,6 +450,8 @@ try {
   await page.getByText(/2026-12-12/).waitFor();
   await page.getByText(/9 pm IST briefing · 2026-12-13/).click();
   await page.getByText("Check invoices.", { exact: true }).waitFor();
+  await page.getByText("Verified fixes", { exact: true }).first().waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await getFile("Download briefing", "PDF", "GymDrobe-briefing.pdf");
   assert.deepEqual(downloads, [["year", "xlsx"], ["year", "pdf"], ["briefing", "pdf"]]);
   await click("Supplier connections and spending limits");
@@ -420,7 +512,7 @@ try {
   console.log(
     "PASS",
     engine.name(),
-    "mobile/desktop reports, comparisons, 9 pm briefing, Excel/PDF downloads, checkout sample, role signals, catalogue review on demand, receipts, approval, spending limits, independent stop, no writes on navigation",
+    "department cases/heads, evidence link, late or absent assignments, mobile/desktop reports, comparisons, 9 pm briefing, Excel/PDF downloads, checkout sample, role signals, catalogue review on demand, receipts, approval, spending limits, independent stop, no writes on navigation",
   );
 } finally {
   await browser?.close();

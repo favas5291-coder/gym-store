@@ -484,3 +484,120 @@
     display: none;
   }
 }
+
+/* Department assignments and case history */
+.ops-page .ops-case-counts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 18px 0;
+  padding: 15px 0;
+  border-radius: 12px;
+  background: #eff5ef;
+}
+.ops-case-counts div {
+  padding-inline: 18px;
+  border-left: 1px solid #d4e1d8;
+}
+.ops-case-counts div:first-child {
+  border-left: 0;
+}
+.ops-case-counts dt,
+#ops-departments small {
+  color: #4c625e;
+  font-size: 13px;
+  font-weight: 450;
+}
+.ops-case-counts dd {
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 700;
+}
+.ops-page .ops-filters {
+  padding-bottom: 13px;
+}
+.ops-page .ops-filters select {
+  width: min(100%, 285px);
+}
+.ops-page .ops-assigned {
+  margin: 0;
+}
+.ops-assigned[open] {
+  padding-bottom: 12px;
+}
+.ops-assigned > summary {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto 18px;
+  gap: 14px;
+  line-height: 1.42;
+}
+.ops-assigned > summary::-webkit-details-marker {
+  display: none;
+}
+.ops-assigned > summary:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ops-assigned[open] > summary svg {
+  transform: rotate(180deg);
+}
+.ops-assigned .ops-reason {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  margin-block: 3px;
+}
+.ops-next {
+  padding: 8px 14px;
+  border-radius: 9px;
+  background: #faf7ee;
+}
+.ops-next p {
+  flex: 1 1 260px;
+}
+.ops-assignment {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 24px;
+  margin-top: 6px;
+}
+.ops-assignment p {
+  margin-block: 3px;
+}
+.ops-next a {
+  min-height: 42px;
+}
+@media (max-width: 730px) {
+  .ops-page .ops-filters select {
+    width: 100%;
+  }
+  .ops-page .ops-case-counts {
+    margin: 12px 0;
+    grid-template-columns: 1fr 1fr;
+    row-gap: 12px;
+  }
+  .ops-case-counts div {
+    padding-inline: 13px;
+  }
+  .ops-case-counts div:nth-child(odd) {
+    border: 0;
+  }
+  .ops-case-counts dd {
+    font-size: 22px;
+  }
+  .ops-assigned > summary {
+    grid-template-columns: 1fr 18px;
+    gap: 8px;
+  }
+  .ops-assigned > summary .ops-tag {
+    grid-column: 1;
+    justify-self: start;
+  }
+  .ops-assigned > summary svg {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .ops-next a {
+    width: 100%;
+  }
+}

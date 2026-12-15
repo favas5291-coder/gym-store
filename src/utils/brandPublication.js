@@ -1,3 +1,14 @@
+// Count previous supplier observations independently of public ordering holds.
+// A product with only some sold sizes belongs to the partial bucket once.
+export function observedStock(rows) {
+  const counts = { in: 0, out: 0, partial: 0, unknown: 0 };
+  for (const row of rows) {
+    const state = ["in", "out", "partial"].includes(row.stock) ? row.stock : "unknown";
+    counts[state]++;
+  }
+  return counts;
+}
+
 // Only an unexpired server preview can authorize changes. Never use a job's
 // incremental counters to decide how many listings are still waiting.
 export function publicationAction(plan, form, selected = [], approval = "", approveWaiting = false) {
@@ -120,7 +131,7 @@ export function primaryAction({
       why,
       syncPrice === false
         ? "Price sync is off. Supply one verified price list for the brand."
-        : "GymDrobe automatically rechecks supported official product pages for explicit MRPs. You can also supply one verified price list for the brand.",
+        : "GymDrobe automatically rechecks supported official product pages when scheduled. A completed scan alone cannot confirm a missing MRP.",
     ];
   }
   if (issue)
@@ -134,7 +145,7 @@ export function primaryAction({
   const allVisible = verified && !verified.offline &&
     verified.count === verified.total && verified.total === plan.rows.length;
   if (!changed && allVisible && verified.previews)
-    return ["store", "View Products on Store", verified.previews + " visible while checks continue. Ordering is off until verification passes."];
+    return ["store", "View Products on Store", verified.previews + " visible with ordering paused. Review the blockers in Advanced Settings."];
   if (waiting)
     return [
       "product-review",
