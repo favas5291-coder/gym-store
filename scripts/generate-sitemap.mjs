@@ -173,7 +173,7 @@ async function writeAtomically(filename, contents) {
   }
 }
 
-export // The hosting service can take longer than one request to start. This read
+// The hosting service can take longer than one request to start. This read
 // is idempotent. Never substitute an empty or stale catalogue on failure.
 export async function readCatalogue(api, request = fetch, wait = ms =>
   new Promise(resolve => setTimeout(resolve, ms))) {
@@ -209,7 +209,7 @@ export async function readCatalogue(api, request = fetch, wait = ms =>
   }
 }
 
-async function main() {
+export async function main() {
   // Stop if the script is not inside the frontend root's scripts folder.
   try {
     await Promise.all([
