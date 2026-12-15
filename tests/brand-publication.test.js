@@ -2,12 +2,21 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   importProblems,
+  observedStock,
   listingProgress,
   primaryAction,
   publicationAction,
 } from "../src/utils/brandPublication.js";
 
 const blocked = { published: false, issues: ["Supply verified MRP"] };
+test("supplier inventory includes preview products independently of ordering holds", () => {
+  assert.deepEqual(observedStock([
+    { ...blocked, stock: "in" },
+    { ...blocked, stock: "out" },
+    { stock: "partial", published: true },
+    { ...blocked, stock: "unknown" }, { stock: null },
+  ]), { in: 1, out: 1, partial: 1, unknown: 2 });
+});
 const published = { published: true, issues: [] };
 const preview = {
   token: "current",

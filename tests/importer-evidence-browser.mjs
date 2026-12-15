@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright";
+import { createServer } from "vite";
+import { readSheet } from "../src/utils/supplierSheet.js";
+
+// Controlled local importer. No connection to supplier, store or payment systems.
+const port = 49719;
+const origin = "http://127.0.0.1:" + port;
+process.env.VITE_API_URL = origin + "/api";
+const server = await createServer({ logLevel: "error",
+  server: { host: "127.0.0.1", port, strictPort: true } });
+const source = { id:"brand1", name:"Fixture Activewear", brand:"Fixture Activewear",
+  priceMode:"smart99", pricingBasis:"retail", currency:"INR", releaseWhenReady:true,
+  autoPublish:true, showPending:true, syncStock:true, syncPrice:true, revision:1 };
+const rows = ["in","out","partial","unknown"].map((stock,i) => ({
+  key:"p_" + i, productId:"item" + i, name:"Test leggings " + i, url:"https://example.test/p/" + i,
+  published:i===0, catalogueOnly:i!==0, stock, issues:i ? ["Supply verified MRP"] : [],
+  variants:[{key:"v_" + i, sku:"SKU" + i, color:"Lavender", size:"M"}],
+}));
+const products = rows.map(({productId:id,name,catalogueOnly}) => ({
+  id, _id:id, name, isActive:true, catalogueOnly, price:1199, stock:1, sizes:[], colors:[], category:"Leggings",
+}));
+const csv = "Brand,Product ID,Variant ID,SKU,Product,Colour,Size,URL,Currency,MRP\r\n" +
+  "Fixture,p_1,v_1,SKU1,Test leggings 1,Lavender,M,https://example.test/p/1,INR,";
+const packet = { csv, filename:"fixture.csv", draft:"Please confirm current Indian MRPs.", count:1,
+  products:1, excluded:2, warnings:["Two variant identities need review."] };
+let browser, empty = false;
+const violations = [];
+try {
+  await server.listen();
+  browser = await chromium.launch({executablePath:process.env.GYMDROBE_CHROMIUM_PATH});
+  const page = await browser.newPage({ serviceWorkers:"block" });
+  page.setDefaultTimeout(18000);
+  page.on("pageerror", e => { console.error(e.message); violations.push(e.message); });
+  await page.addInitScript(() => localStorage.setItem("gymdrobe-auth-token","test-admin"));
+  await page.route("**/*", route => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.origin !== origin) return route.abort();
+    if (!url.pathname.startsWith("/api/")) return route.continue();
+    const send = obj => route.fulfill({json:{success:true,...obj}});
+    const path = url.pathname.replace("/api/admin/partner-imports", "");
+    if (path.startsWith("/supplier-request/") && req.method() !== "GET") violations.push(path);
+    if (path === "/api/auth/me") return send({user:{id:"demo", role:"admin",name:"Test Admin"}});
+    if (path === "") return send({sources:[source]});
+    if (path === "/brand1") return send({source, jobs:[], events:[], total:4, counts:{active:1}});
+    if (path === "/repair/preview") return send({rows,ready:true,published:1,candidates:0});
+    if (path.endsWith("/missing-evidence")) {
+      assert.equal(req.headers().authorization, "Bearer test-admin");
+      return send(empty ? { count:0, warnings:["No exportable variants."] } : packet);
+    }
+    return send({products});
+  });
+  await page.goto(origin + "/admin/automatic-brand-importer?source=brand1&missingEvidence=1");
+  await page.getByText("Waiting for official MRP evidence", {exact:true}).waitFor();
+  await page.getByText(packet.warnings[0]).waitFor();
+  assert.match(await page.locator(".pub-stock-note").innerText(), /1 in stock · 1 partly sold out · 1 sold out · 1 unknown/);
+  assert.equal(await page.locator(".pub-evidence a").getAttribute("href"), "/admin/operations?brand=brand1");
+  const download = async name => {
+    const got = page.waitForEvent("download");
+    await page.getByRole("button",{name}).click();
+    const file = await got;
+    return readFile(await file.path(), "utf8");
+  };
+  const result = await download("Download missing MRPs (CSV)");
+  assert.equal(result,csv);
+  const file = new File([result + "1299"], "received.csv");
+  assert.equal(await readSheet(file,rows), "v_1,1299");
+  await page.getByText("Review supplier draft").click();
+  assert.equal(await download("Download supplier draft (TXT)"),packet.draft);
+  for (const width of [390,1440]) {
+    await page.setViewportSize({width,height:960});
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),false);
+    if (process.env.IMPORTER_PROOF) {
+      await page.evaluate(() => window.scrollTo({top:0,behavior:"instant"}));
+      await page.waitForFunction(() => window.scrollY === 0);
+      await page.screenshot({fullPage:true, path:process.env.IMPORTER_PROOF + "/importer-" + width + ".png"});
+    }
+  }
+  empty = true;
+  await page.getByRole("button",{name:"Close MRP request"}).click();
+  await page.getByRole("button",{name:"Review missing MRPs for this brand"}).click();
+  await page.getByText("No exportable variants.").waitFor();
+  assert.equal(await page.locator("#evidence-files [download], #evidence-files button:has-text('Download')").count(),0);
+  assert.deepEqual(violations,[]);
+  console.log("PASS deep-linked importer, separate stock, warnings, CSV round trip, draft, empty state, 390/1440");
+} finally {
+  await browser?.close();
+  await server.close();
+}

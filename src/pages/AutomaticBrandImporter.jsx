@@ -825,6 +825,7 @@ export default function AutomaticBrandImporter() {
       {id && source?.id === id && (
         <section className="pi-panel">
           <ImportRepair
+            evidenceLink={selected === source.id && params.get("missingEvidence") === "1"}
             key={"repair-" + source.id + "-" + source.revision}
             {...{
               source,
@@ -888,7 +889,7 @@ export default function AutomaticBrandImporter() {
                   [detail.total, "Imported"],
                   [detail.counts.active, "Active"],
                   [detail.review ?? "—", "Needs review"],
-                  [detail.counts.outOfStock, "Out of stock"],
+                  [detail.counts.outOfStock, "Store records flagged out of stock (includes previews)"],
                   [detail.failures, "Failed products"],
                   [
                     money(
