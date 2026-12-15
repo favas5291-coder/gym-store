@@ -42,8 +42,16 @@ export function nextStep(report, task, { paused, reviewReply, previewPending } =
   if (reviewReply) return "Review the supplier reply in Advanced Settings and check the matched variants.";
   if (previewPending) return "Check the MRP source in Advanced Settings before applying changes.";
   if (report.missingVariants > 0) {
-    if (report.pageOutcomes?.conflict > 0)
+    const pages = report.pageOutcomes;
+    if (pages?.conflict > 0)
       return "Resolve conflicting MRPs against the official India price list before applying it.";
+    if (pages?.failed > 0)
+      return "Some official page checks failed. Review source access and retry those checks, or connect a verified price list.";
+    if (pages?.unrecorded > 0)
+      return "Some page results are still unknown. Check verification progress or supply a verified list for the missing variants.";
+    if (pages?.missing > 0 && valid(pages.missing) && pages.evidence === 0 &&
+        pages.conflict === 0 && pages.failed === 0 && pages.unrecorded === 0)
+      return "The checked product pages supplied no explicit MRP. Use one official India price list for the brand. Match each option by SKU or variant ID and review the prices before applying them.";
     return "Match the missing variants to official India MRPs by SKU or variant ID. Upload the completed list or connect a supplier feed.";
   }
   if (report.paused > 0) return "Review the remaining restrictions under Advanced Settings.";

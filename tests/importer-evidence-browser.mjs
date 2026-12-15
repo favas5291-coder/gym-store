@@ -70,6 +70,15 @@ try {
     const file = await got;
     return readFile(await file.path(), "utf8");
   };
+  await page.getByText("Find a variant in this request").click();
+  const finder = page.locator(".pub-find");
+  const search = finder.getByRole("searchbox", {name:"Product, colour, SKU or ID"});
+  await search.fill("missing SKU");
+  await finder.getByText(/No matching options/).waitFor();
+  await search.fill("lavender sku1");
+  await finder.getByRole("combobox", {name:"Exact size"}).selectOption("M");
+  assert.match(await finder.locator("li").innerText(), /SKU SKU1 · v_1/);
+  assert.match(await finder.locator("li").innerText(), /Lavender · M/);
   const result = await download("Download missing MRPs (CSV)");
   assert.equal(result,csv);
   const file = new File([result + "1299"], "received.csv");
@@ -99,6 +108,7 @@ try {
   await page.getByRole("button",{name:"Close MRP request"}).click();
   await page.getByRole("button",{name:"Review missing MRPs for this brand"}).click();
   await page.getByText("No exportable variants.").waitFor();
+  assert.equal(await page.locator(".pub-find").count(), 0);
   assert.equal(await page.locator("#evidence-files [download], #evidence-files button:has-text('Download')").count(),0);
   assert.deepEqual(violations,[]);
   console.log("PASS deep-linked importer, separate stock, warnings, CSV round trip, draft, empty state, 390/1440");

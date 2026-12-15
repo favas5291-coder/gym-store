@@ -189,3 +189,29 @@ export function matchRows(data, rows) {
   if (!out.size) throw Error("No filled MRP cells were found.");
   return [...out].map((pair) => pair.join(",")).join("\n");
 }
+
+// The request is an allowlisted export under the saved policy. Never use
+// preview prices or draft edits to infer which variants are in that file.
+export function evidenceRows(csv, count) {
+  if (typeof csv !== "string" || csv.length > 5000000 || !Number.isSafeInteger(count) ||
+      count < 1 || count > 50000) return null;
+  const { data, errors } = Papa.parse(csv, { delimiter: ",", skipEmptyLines: true });
+  const [header, ...lines] = data;
+  if (errors.length || lines.length !== count ||
+      header?.join("|") !== "Brand|Product ID|Variant ID|SKU|Product|Colour|Size|URL|Currency|MRP")
+    return null;
+  const result = [];
+  for (const row of lines) {
+    const [, productId, variantId, sku, name, colour, size, , currency, mrp] = row;
+    if (row.length !== 10 || currency !== "INR" || mrp !== "" || !productId) return null;
+    result.push({ productId, variantId, sku, name, colour, size,
+      search: [name, colour, sku, productId, variantId].join(" ").toLowerCase() });
+  }
+  return result;
+}
+
+export function filterEvidence(rows, query, size) {
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return rows.filter(row => (!size || row.size === size) &&
+    terms.every(term => row.search.includes(term)));
+}
