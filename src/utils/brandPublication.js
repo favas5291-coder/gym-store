@@ -9,6 +9,15 @@ export function observedStock(rows) {
   return counts;
 }
 
+// Only persisted authorizations count here. An edited preview can never
+// authorize a live repair. The server also checks supplier and listing scope.
+export function canActivateListings(source) {
+  return Boolean(source?.id && Number.isSafeInteger(source.revision) && source.revision >= 0 &&
+    source.autoPublish === true && source.releaseWhenReady === true && source.repairEnabled === true &&
+    source.syncStock === true && source.syncPrice === true && source.contentApproved === true &&
+    !source.paused && !source.awaitingPublication);
+}
+
 // Only an unexpired server preview can authorize changes. Never use a job's
 // incremental counters to decide how many listings are still waiting.
 export function publicationAction(plan, form, selected = [], approval = "", approveWaiting = false) {
@@ -214,6 +223,7 @@ export function listingProgress(job, source) {
       ? job.expected
       : null;
   const verify = job.mode === "prepare";
+  const activate = job.mode === "activate";
   const listing = ["import", "publish"].includes(job.mode);
   const stage =
     source.paused || job.status === "paused"
@@ -224,6 +234,8 @@ export function listingProgress(job, source) {
           ? checked ? "Checking product pages" : "Finding products in the official sitemap…"
         : job.status === "queued" && !checked
           ? "Queued"
+          : activate
+            ? "Checking prices and stock on approved listings"
           : job.existingOnly
             ? "Rechecking saved products"
             : job.mode === "sync"
@@ -236,7 +248,8 @@ export function listingProgress(job, source) {
                     ? "Processing the catalogue"
                     : "Checking the brand website";
   return {
-    label: (job.mode === "import" || sitemap) && source.awaitingPublication ? "Importing Products…" : listing
+    label: activate ? "Verifying and activating eligible products…" :
+      (job.mode === "import" || sitemap) && source.awaitingPublication ? "Importing Products…" : listing
       ? "Publishing Products…"
       : verify && source.mrpDraftStatus === "pending"
         ? "Verifying MRPs"

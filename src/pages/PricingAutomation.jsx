@@ -121,6 +121,61 @@ function download(rows) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
+
+function MrpEvidence({ token, listing }) {
+  const [open, setOpen] = useState(false);
+  const [result, setResult] = useState(null);
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    const path = "/pricing/evidence/" + encodeURIComponent(listing);
+    request(token, path, "GET", undefined, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setResult(data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResult({ error: true });
+      });
+    return () => controller.abort();
+  }, [token, listing, open]);
+  return (
+    <>
+      <button type="button" className="quiet" aria-expanded={open}
+        onClick={() => { setResult(null); setOpen(!open); }}>
+        {open ? "Hide" : "View"} MRP evidence
+      </button>
+      {open && (
+        <section aria-label="MRP evidence by variant">
+          {!result ? (
+            <p role="status">Reading saved evidence…</p>
+          ) : result.error ? (
+            <p role="alert">Couldn’t load evidence. Close and reopen to retry.</p>
+          ) : (
+            <>
+              <p>Saved evidence only · Times in IST · A dash means no record.</p>
+              {!result.options.length && <p>No options recorded.</p>}
+              {result.options.map((v, i) => (
+                <article key={i}>
+                  <b>{[v.color, v.size, v.sku].filter(Boolean).join(" · ") || "Standard"}</b>
+                  <p>MRP {rupees(v.verifiedMRPPaise)} · {v.verificationStatus}
+                    {v.evidenceType && " · " + v.evidenceType}</p>
+                  <p>Product {v.productId || "—"} · Variant {v.variantId || "—"}</p>
+                  <p>Last checked {time(v.lastCheckedAt)} · Verified {time(v.verifiedAt)} · Expires {time(v.expiresAt)}</p>
+                  {v.evidenceReference && <p>Reference {v.evidenceReference}</p>}
+                  {v.evidenceURL?.startsWith("https://") && (
+                    <a target="_blank" rel="noopener noreferrer" href={v.evidenceURL}>
+                      Open official variant page
+                    </a>
+                  )}
+                </article>
+              ))}
+            </>
+          )}
+        </section>
+      )}
+    </>
+  );
+}
 export default function PricingAutomation() {
   const { token } = useAuth();
   const [params, setParams] = useSearchParams();
@@ -428,6 +483,7 @@ export default function PricingAutomation() {
                   {text}
                 </p>
               ))}
+              <MrpEvidence token={token} listing={r.id} />
               {r.options.map((o, i) => (
                 <article key={i}>
                   <b>

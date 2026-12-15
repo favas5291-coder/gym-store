@@ -30,6 +30,7 @@ export default function SalesReadiness({ report, task, draft, paused, reviewRepl
           max={report.totalVariants} value={report.verifiedVariants} />
       )}
       <small>{coverage.missing}</small>
+      <p><strong>Shoppable variants</strong> · {count(report.shoppableVariants)}</p>
       {draft && <p className="pub-ready-draft">Preview changes are separate. These figures use the approved settings.</p>}
       {next && <p className="pub-ready-next"><strong>Next step</strong> · {next}</p>}
       <details>

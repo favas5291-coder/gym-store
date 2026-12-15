@@ -103,6 +103,37 @@
 .pi-page #publish-action .pub-primary:hover:not(:disabled) {
   background: #083e34;
 }
+#publish-action .pub-live,
+#publish-action .pub-activation-result {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  text-align: left;
+}
+#publish-action .pub-activation-result {
+  border: 1px solid #d7e2da;
+  border-radius: 10px;
+  padding: 14px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.pi-page #publish-action .pub-live ~ .pub-evidence > .pub-primary {
+  border: 1px solid #b5c8bf;
+  color: #104c40;
+  background: white;
+}
+.pi-page #publish-action .pub-live ~ .pub-evidence > .pub-primary:hover {
+  background: #e2f0e6;
+}
+.pi-page .mrp-panel button.pub-live-link {
+  color: #104c40;
+  background: transparent;
+  border: 0;
+  min-height: 44px;
+  padding: 8px 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 #publish-action .pub-prompt {
   padding: 15px;
   background: #f0f4ec;

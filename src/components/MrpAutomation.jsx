@@ -7,7 +7,7 @@ const options = {
 };
 const day = (t) =>
   new Date(t).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
-export default function MrpAutomation({ source, plan, locked, verify, go }) {
+export default function MrpAutomation({ source, plan, locked, verify, go, showActivation }) {
   const saved = source.mrpAutomation;
   const [chosen, choose] = useState("");
   const mode =
@@ -71,7 +71,7 @@ export default function MrpAutomation({ source, plan, locked, verify, go }) {
       <div className="pub-heading">
         <h3>MRP verification</h3>
         <span>
-          {saved.expired ? "Approval expired" : phase ? "Preview" : "Automatic"}
+          {saved.expired ? "Approval expired" : phase ? "Settings preview" : "Automatic"}
         </span>
       </div>
       {list && (
@@ -93,7 +93,7 @@ export default function MrpAutomation({ source, plan, locked, verify, go }) {
         {saved.until ? " · valid through " + day(saved.until) : ""}
       </small>
       {phase === "complete" && (
-        <p>Check complete. Confirm when publishing to save these settings.</p>
+        <p>Check complete. Confirm the proposed settings when publishing. This preview leaves ordering unchanged.</p>
       )}
       {["partial", "failed"].includes(phase) && (
         <p role="alert">
@@ -112,9 +112,13 @@ export default function MrpAutomation({ source, plan, locked, verify, go }) {
         Automatically Verify All MRPs
       </button>
       <small>
-        Checks the whole brand in the background. This step won’t publish or
-        change live prices.
+        Preview only. This checks the whole brand without changing live prices or activating products.
       </small>
+      {showActivation && (
+        <button type="button" className="pub-live-link" onClick={() => go("live-verification")}>
+          Go to live verification for approved listings ↑
+        </button>
+      )}
       <details id="mrp-setup" ref={section}>
         <summary>Set up an MRP source for the whole brand</summary>
         {saved.evidence && (

@@ -1,5 +1,5 @@
 import { importProblems, listingProgress } from "../utils/brandPublication";
-import ImportRepair from "../components/ImportRepair";
+import ImportRepair, { ActivationCounts } from "../components/ImportRepair";
 import PriceRule from "../components/PriceRule";
 import { priceMethods } from "../utils/smartPrice";
 import { useCallback, useEffect, useState } from "react";
@@ -958,12 +958,14 @@ export default function AutomaticBrandImporter() {
               {detail.jobs.map((j) => {
                 const { checked, expected } = listingProgress(j, source);
                 const problems = importProblems(j);
+                const activation = j.mode === "activate";
                 return (
                   <article key={j._id}>
                     {j.mode === "prepare" && <p>Private catalogue check</p>}
+                    {activation && <p>Live verification and activation</p>}
                     <strong>
                       {j.status === "partial"
-                        ? "Partial import"
+                        ? activation ? "Partial check" : "Partial import"
                         : j.status === "connection-required"
                           ? "Supplier connection required"
                           : j.status}{" "}
@@ -976,7 +978,9 @@ export default function AutomaticBrandImporter() {
                         aria-label={j.discoveryMethod === "sitemap" ? "Catalogue pages checked" : "Products checked"}
                       />
                     )}
-                    <p>
+                    {activation ? (
+                      <p><ActivationCounts job={j} /></p>
+                    ) : <p>
                       {j.discovered} unique products found ·{" "}
                       {j.expected == null
                         ? "Brand total unavailable"
@@ -985,8 +989,8 @@ export default function AutomaticBrandImporter() {
                       {j.skipped} already listed ·{" "}
                       {j.repaired != null && j.repaired + " recovered · "}
                       {j.review || 0} needing review
-                    </p>
-                    {problems && <p className="pub-problems">{problems}</p>}
+                    </p>}
+                    {!activation && problems && <p className="pub-problems">{problems}</p>}
                     {j.scanError && (
                       <p>
                         {j.scanError}{" "}
@@ -995,7 +999,7 @@ export default function AutomaticBrandImporter() {
                           : j.status === "connection-required" && "Check the authorized feed in Connection settings."}
                       </p>
                     )}
-                    {j.issues.map((e, i) => (
+                    {j.issues?.map((e, i) => (
                       <div key={i}>{e}</div>
                     ))}
                   </article>

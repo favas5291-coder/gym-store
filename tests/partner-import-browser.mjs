@@ -351,6 +351,40 @@ try {
   await back.getByText(/Check complete. Confirm/).waitFor();
   await back.locator(".mrp-stats b").first().waitFor();
   assert.equal(await back.locator(".mrp-stats b").first().textContent(),"30");
+  // Verify against live settings with a partial restock while an unapplied
+  // MRP draft exists. Keep the unrelated missing-cost product unpublished.
+  const liveButton = back.getByRole("button", {name:"Verify and Activate Eligible Products", exact:true});
+  const activating = back.waitForResponse(r => r.url().includes("/repair/activate"));
+  await liveButton.click();
+  const liveAccepted = await activating;
+  assert.equal(liveAccepted.status(),200,await liveAccepted.text());
+  const liveQueued = await liveAccepted.json();
+  assert.equal(liveQueued.scheduled,true);
+  await back.getByRole("button", {name:"Verifying and activating eligible products…"}).waitFor();
+  Object.assign(row.variants[1], {stock:2, availability:true});
+  const liveCheck = await tickToEnd(liveQueued.job);
+  assert.equal(liveCheck.mode, "activate");
+  assert.equal(liveCheck.status, "completed");
+  assert.equal(liveCheck.discovered, 30);
+  assert.equal(liveCheck.outOfScope, 1);
+  assert.equal(liveCheck.failed, 0);
+  assert.equal(liveCheck.published, 0);
+  assert.equal(liveCheck.activatedVariants, 1);
+  const restocked = await f.Product.findOne({ name: row.name });
+  assert.equal(restocked.variants.Black.L, 2);
+  const liveQuote = await api("/payments/checkout/quote", {
+    checkoutToken: crypto.randomUUID(), paymentMethod: "razorpay", deliveryMethod: "standard",
+    shippingAddress: data.shippingAddress,
+    items: [{id: restocked.id, quantity: 1, selectedSize: "L", selectedColor: "Black"}],
+  }, f.customer);
+  assert.equal(liveQuote.status, 200, JSON.stringify(liveQuote.data));
+  Object.assign(row.variants[1], {stock:0, availability:false});
+  const savedSource = await M.Connection.findById(syncSource._id);
+  assert.equal(savedSource.mrpDraft.check, "complete");
+  assert.equal(savedSource.mrpPolicy, undefined);
+  await back.locator(".pub-activation-result").getByText(/Newly shoppable variants · 1/).waitFor();
+  await liveButton.waitFor();
+  console.log("PASS authorized live revalidation recovered one option, accepted its checkout quote and preserved the private preview.");
   await back.close();
   console.log("PASS private admin-only MRP verification after closing and reopening importer.");
   const team = "/admin/partner-imports/automation";
@@ -429,7 +463,9 @@ try {
     (await f.Product.findById(sold.data.rows[0].product._id)).stock,
     3,
   );
-  assert.equal((await api(inv + "?status=restocked")).data.rows.length, 1);
+  // The live revalidation restocked TRAIN-L, then the routine stock sync
+  // restored the first option of style-1. Both events belong in the filter.
+  assert.equal((await api(inv + "?status=restocked")).data.rows.length, 2);
   process.env.INVENTORY_REPORT_EMAIL = "inventory@example.test";
   let reports = 0;
   const report = () =>
