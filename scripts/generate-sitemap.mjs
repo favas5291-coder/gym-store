@@ -173,6 +173,42 @@ async function writeAtomically(filename, contents) {
   }
 }
 
+// The hosting service can take longer than one request to start. This read
+// is idempotent. Never substitute an empty or stale catalogue on failure.
+export async function readCatalogue(api, request = fetch, wait = ms =>
+  new Promise(resolve => setTimeout(resolve, ms))) {
+  const attempts = 3;
+  const network = new Set(["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "EAI_AGAIN",
+    "UND_ERR_SOCKET", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT"]);
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const delay = attempt * 5000;
+    let response;
+    try {
+      response = await request(`${api}/products`, {
+        signal: AbortSignal.timeout(90000),
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+        redirect: "error",
+      });
+      if (response.ok) return await response.json();
+    } catch (error) {
+      if (attempt === attempts || (error?.name !== "TimeoutError" &&
+          !network.has(error?.cause?.code))) throw error;
+      console.warn("Temporary catalogue connection failure. Retrying the website build request.");
+      await wait(delay);
+      continue;
+    }
+    await response.body?.cancel().catch(() => {});
+    const retry = response.headers.get("retry-after");
+    const backoff = !retry ? 0 : /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
+    if (attempt === attempts || ![502, 503, 504].includes(response.status) ||
+        !Number.isFinite(backoff) || backoff > 60000)
+      throw new Error(`Product API returned HTTP ${response.status}.`);
+    console.warn(`Product API returned HTTP ${response.status}. Retrying the website build request.`);
+    await wait(Math.max(delay, backoff));
+  }
+}
+
 export async function main() {
   // Stop if the script is not inside the frontend root's scripts folder.
   try {
@@ -191,20 +227,7 @@ export async function main() {
   const origin = validateSite(process.env.VITE_SITE_URL);
   const api = validateApi(process.env.VITE_API_URL);
 
-  const response = await fetch(`${api}/products`, {
-    signal: AbortSignal.timeout(60000),
-    headers: { Accept: "application/json" },
-    cache: "no-store",
-    redirect: "error",
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      `Product API returned HTTP ${response.status}.`,
-    );
-  }
-
-  const data = await response.json();
+  const data = await readCatalogue(api);
 
   if (
     !data ||
