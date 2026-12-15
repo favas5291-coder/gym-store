@@ -25,6 +25,13 @@ const csv = "Brand,Product ID,Variant ID,SKU,Product,Colour,Size,URL,Currency,MR
   "Fixture,p_1,v_1,SKU1,Test leggings 1,Lavender,M,https://example.test/p/1,INR,";
 const packet = { csv, filename:"fixture.csv", draft:"Please confirm current Indian MRPs.", count:1,
   products:1, excluded:2, warnings:["Two variant identities need review."] };
+const salesReadiness = {
+  asOf:"2026-12-15T11:55:00.000Z",visible:4,shoppable:1,soldOut:0,paused:3,
+  inStockRestricted:1,verifiedVariants:1,totalVariants:4,missingVariants:3,missingProducts:3,
+  reasons:[{label:"MRP evidence required",count:3}],
+  pageOutcomes:{evidence:1,missing:1,conflict:0,failed:0,unrecorded:2},
+  recovered:{today:0,week:1,month:2},autoRelease:true,nextCheck:null,
+};
 let browser, empty = false;
 const violations = [];
 try {
@@ -45,7 +52,7 @@ try {
     if (path === "/api/auth/me") return send({user:{id:"demo", role:"admin",name:"Test Admin"}});
     if (path === "") return send({sources:[source]});
     if (path === "/brand1") return send({source, jobs:[], events:[], total:4, counts:{active:1}});
-    if (path === "/repair/preview") return send({rows,ready:true,published:1,candidates:0});
+    if (path === "/repair/preview") return send({rows,ready:true,published:1,candidates:0,salesReadiness});
     if (path.endsWith("/missing-evidence")) {
       assert.equal(req.headers().authorization, "Bearer test-admin");
       return send(empty ? { count:0, warnings:["No exportable variants."] } : packet);
@@ -69,6 +76,16 @@ try {
   assert.equal(await readSheet(file,rows), "v_1,1299");
   await page.getByText("Review supplier draft").click();
   assert.equal(await download("Download supplier draft (TXT)"),packet.draft);
+  const report = page.getByRole("region",{name:"Sales readiness"});
+  assert.match(await report.innerText(),/1 of 4 variants verified/);
+  await report.locator("summary").click();
+  const metric = label => report.locator("dl > div").filter({has:page.getByText(label,{exact:true})}).locator("dd").innerText();
+  assert.equal(await metric("MRP evidence required"),"3");
+  assert.equal(await metric("Unknown outcome"),"2");
+  assert.equal(await metric("Today"),"0");
+  assert.equal(await metric("This week"),"1");
+  assert.equal(await metric("This month"),"2");
+  assert.match(await report.innerText(),/Next check · Unknown/);
   for (const width of [390,1440]) {
     await page.setViewportSize({width,height:960});
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),false);

@@ -446,6 +446,38 @@ try{
   assert.equal(await reviewer.p.getByLabel('Your review',{exact:true}).inputValue(),'Review draft for the browser check.');
   await reviewer.p.locator('.review-compose button[type=submit]:enabled').waitFor();
  });await reviewer.c.close();
+ await check('Mobile product refresh enables purchase only when the server releases the hold', async () => {
+  const active = {...f.products[0], catalogueOnly:false, purchasable:true, price:799, discount:0};
+  const expires = Date.now() + 600000;
+  const rows = [{...active, catalogueOnly:true, purchasable:false, price:null, discount:0,
+   colors:['Black'], sizes:['M'], variants:{Black:{M:0}}, stock:0,
+   previewStatus:{expires, retailUntil:expires, options:[{color:'Black', size:'M', state:'available', retailPaise:79900}]}}];
+  const {c,p} = await context(390, {catalogProducts:rows});
+  try {
+   await visit(p,`/product/${fixtureProductId}`);
+   await p.locator('.gd-preview-options [data-state="reported"]').waitFor();
+   assert.match(await p.locator('.gd-verification h2').innerText(), /₹\s*799/);
+   const actions = p.locator('.product-page .product-primary-actions');
+   assert.equal(await actions.count(), 0, 'Supplier stock cannot release a purchase hold');
+
+   rows[0] = active;
+   await p.getByRole('button',{name:'Check availability again',exact:true}).click();
+   await actions.waitFor();
+   assert.equal(await p.locator('.gd-preview-actions').count(), 0);
+   await choose(p);
+   assert.match(await p.locator('.product-options .detail-price').innerText(), /₹\s*799/);
+   const add = actions.getByRole('button',{name:'Add to Bag',exact:true});
+   assert.ok(await add.isEnabled());
+   assert.ok(await actions.getByRole('button',{name:'Buy Now',exact:true}).isEnabled());
+   await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+   await p.locator('.product-primary-actions.is-floating').waitFor();
+   const area = await actions.boundingBox();
+   const nav = await p.getByRole('navigation',{name:'Shopping navigation'}).boundingBox();
+   assert.ok(area && nav && area.y + area.height <= nav.y + 1, 'Purchase controls must clear the bottom navigation');
+   await add.press('Enter');
+   await p.locator('.purchase-feedback a[href="/cart"]').waitFor();
+  } finally { await c.close(); }
+ });
  const buy=await context(390);
  await check('Mobile menu, filter drawer, pincode and Buy Now',async()=>{
   await visit(buy.p,'/');await buy.p.getByRole('navigation',{name:'Shopping navigation'}).getByRole('link',{name:'Categories',exact:true}).click();await buy.p.getByRole('heading',{name:'Shop by category',exact:true}).waitFor();

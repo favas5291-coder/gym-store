@@ -1,4 +1,5 @@
 import MrpAutomation from "./MrpAutomation";
+import SalesReadiness from "./SalesReadiness";
 import MissingEvidence from "./MissingEvidence";
 import { orderableOffer } from "../utils/productPurchase";
 import { useState, useEffect, useMemo } from "react";
@@ -706,6 +707,11 @@ export default function ImportRepair({
           <Link to={store}>View Products on Store →</Link>
         )}
       </div>
+      {!active && !error && plan?.salesReadiness && (
+        <SalesReadiness report={plan.salesReadiness} task={task} paused={source.paused}
+          draft={changed || source.mrpDraftStatus === "complete"}
+          reviewReply={reviewReply} previewPending={previewPending} />
+      )}
       <details id="brand-advanced">
         <summary>Advanced Settings</summary>
         <Link className="pub-operations" to={"/admin/operations?brand=" + encodeURIComponent(source.id)}>
