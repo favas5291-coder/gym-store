@@ -429,8 +429,8 @@ try {
   await speed.getByText("Over target", { exact: true }).waitFor();
   await speed.getByText("0.03", { exact: true }).waitFor();
   await speed.getByText("99.9% passed", { exact: true }).waitFor();
-  assert.equal(await inbox.locator("a").count(), 1);
-  assert.equal(await inbox.locator("a").getAttribute("href"), "/admin/manual-fulfilment");
+  assert.deepEqual(await inbox.locator("a").evaluateAll(links => links.map(a => a.getAttribute("href"))),
+    ["/notifications", "/admin/manual-fulfilment"]);
   const preference = inbox.getByLabel("Founder email updates");
   assert.equal(await preference.inputValue(), "off");
   assert.deepEqual(inboxWrites, []);
