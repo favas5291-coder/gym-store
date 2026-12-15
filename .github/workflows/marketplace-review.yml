@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: favas5291-coder/gym-drobe-backend
-          ref: 47d4f838322dd17dbd743f8984d0a84ff6a03707
+          ref: 11ac1f14e299620a395f7a3efc01e162fd49c543
           path: .qa-marketplace-backend
       - run: npm ci --prefix .qa-marketplace-backend
       - name: Isolated browser tooling
@@ -54,6 +54,14 @@ jobs:
           PYMIRROR
           npm install --ignore-scripts --no-audit --no-fund --no-save --package-lock=false playwright@1.62.1 2>&1 | tee test-results/marketplace/tooling.log
           npx playwright install --with-deps chromium webkit 2>&1 | tee -a test-results/marketplace/tooling.log
+      - name: Check PIN checkout and administrator payment status with synthetic data
+        env:
+          VITE_API_URL: http://127.0.0.1:4277/api
+        run: |
+          node_modules/.bin/vite build
+          node tests/pin-checkout-browser.mjs
+          PIN_ENGINE=webkit PIN_WIDTHS=390 PIN_ARTIFACTS=test-results/pin-webkit node tests/pin-checkout-browser.mjs
+          node tests/admin-payment-health-browser.mjs
       - name: Start disposable replica set
         run: |
           docker run --detach --name gymdrobe-marketplace-browser -p 127.0.0.1:27018:27017 mongo:8.0 --replSet rs0 --bind_ip_all
@@ -67,8 +75,9 @@ jobs:
         env:
           GYMDROBE_TEST_MONGO_URI: mongodb://127.0.0.1:27018/gymdrobe_fixture_marketplace_browser_ci?replicaSet=rs0&directConnection=true
           GYMDROBE_MARKETPLACE_BACKEND_DIR: .qa-marketplace-backend
-          GYMDROBE_MARKETPLACE_BACKEND_SHA: 47d4f838322dd17dbd743f8984d0a84ff6a03707
+          GYMDROBE_MARKETPLACE_BACKEND_SHA: 11ac1f14e299620a395f7a3efc01e162fd49c543
         run: |
+          node tests/paired-checkout-browser.mjs
           node tests/marketplace-browser.mjs
           node tests/partner-import-browser.mjs
           GYMDROBE_PARTNER_BROWSER=webkit node tests/partner-import-browser.mjs
@@ -92,6 +101,8 @@ jobs:
           name: marketplace-browser-review
           path: |
             test-results/marketplace/
+            test-results/pin-checkout/
+            test-results/pin-webkit/
             test-results/operations/
             test-results/partner/
             test-results/reminders/

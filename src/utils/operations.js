@@ -8,6 +8,34 @@ const money = new Intl.NumberFormat("en-IN", {
 export const formatPaise = (value) =>
   Number.isSafeInteger(value) ? money.format(value / 100) : "Unconfirmed";
 
+// Roles can share a worker. Count the roles reporting activity, never infer a
+// headcount from process IDs or treat a missing signal as a running worker.
+export function roleStatus(role) {
+  if (["Active", "Processing"].includes(role.status) && !Number.isFinite(Date.parse(role.heartbeat)))
+    return "No recent signal";
+  return role.status || "Unknown";
+}
+
+export async function fetchReport(base, token, period, format, signal) {
+  const mime = {
+    pdf: "application/pdf",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  }[format];
+  if (!token || !["today", "week", "month", "year", "briefing"].includes(period) || !["xlsx", "pdf"].includes(format))
+    throw Error("Invalid report request");
+  const response = await fetch(base + "operations/export?" + new URLSearchParams({ period, format }), {
+    headers: { Authorization: "Bearer " + token, Accept: mime },
+    cache: "no-store",
+    redirect: "error",
+    signal,
+  });
+  if (!response.ok || response.headers.get("content-type")?.split(";")[0] !== mime)
+    throw Error("Could not retrieve report");
+  const report = await response.blob();
+  if (!report.size) throw Error("Empty report");
+  return report;
+}
+
 export const limits = [
   ["perOrderPaise", "Maximum per order", 1],
   ["dailyPaise", "Daily spending limit", 1],

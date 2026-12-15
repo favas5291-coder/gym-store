@@ -53,7 +53,7 @@ test("sold out cards never render a provisional amount", async () => {
     const html=renderToStaticMarkup(createElement(Panel,{product}));
     assert.doesNotMatch(html,/₹|Estimated|verification in progress|at the brand/i);
     assert.match(html,/Out of stock/);
-    assert.doesNotMatch(html,/Add to cart|Buy now/i);
+    assert.doesNotMatch(html,/Add to (bag|cart)|Buy now/i);
   } finally {
     await server.close();
   }

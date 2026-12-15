@@ -783,6 +783,7 @@ async function application({
         return {
           pricing,
 
+          checkoutPaymentAvailable: settings.gatewayAvailable,
           deliveryReview: {
             ready: true,
             pincode: body.pincode,
@@ -2075,3 +2076,30 @@ test(
     app.unmount();
   },
 );
+
+test("unavailable payment configuration blocks initial and last-second payment attempts", async () => {
+  for (const fresh of [false, true]) {
+    const app = await application();
+    app.settings.gatewayAvailable = fresh;
+    await app.quote();
+    app.settings.gatewayAvailable = false;
+    await app.submit();
+    assert.equal(app.events.some(e => ["order", "popup"].includes(e.name)), false);
+    assert.equal(app.pending(), null);
+    app.unmount();
+  }
+});
+
+test("address deduplication preserves other recipients, units, labels and localities", () => {
+  const rows = payment.savedDeliveryAddresses([
+    delivery, {...delivery, isDefault: true, phone: "+91 9876543210", city: "  KOZHIKODE "},
+    {...delivery, addressLine: "14 Workout Street"}, {...delivery, fullName: "Recipient Two"},
+    {...delivery, label: "Work"}, {...delivery, locality: "Test Block"},
+  ], {});
+  assert.equal(rows.length, 5);
+  assert.equal(rows[0].isDefault, true);
+  assert.equal(rows[0].phone, "9876543210");
+  const fingerprint = (shippingAddress) => JSON.parse(payment.checkoutFingerprint({items: [],shippingAddress})).shippingAddress;
+  assert.equal("district" in fingerprint(delivery), false);
+  assert.equal(fingerprint({...delivery, district:"Kozhikode"}).district, "Kozhikode");
+});

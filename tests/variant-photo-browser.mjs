@@ -161,7 +161,7 @@ try {
       await photo(".gallery .main-photo img", "/black-back.jpg");
       await page
         .locator(".product-options button")
-        .filter({ hasText: "Add to Cart" })
+        .filter({ hasText: "Add to Bag" })
         .first()
         .click();
       await page.waitForFunction(() =>

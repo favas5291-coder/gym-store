@@ -36,7 +36,6 @@ import {
 } from "../context/CatalogContext.jsx";
 
 import {
-  firstOptions,
   getTotalStock,
   getVariantStock,
 } from "../utils/cartUtils.js";
@@ -58,7 +57,9 @@ import {
 import {
   MAX_PURCHASE_QUANTITY,
   bagQuantityMessage,
+  defaultPurchaseColor,
   latestPurchaseProduct,
+  orderableOffer,
   productPriceAvailable,
   productReference,
   purchaseKey,
@@ -201,15 +202,13 @@ function ProductOptionsContent({
   }
 
   const [selection, setSelection] = useState(() => {
-    const initial = firstOptions(product);
-
     const initialColor =
       Array.isArray(product?.colors) &&
       product.colors.includes(
         product.selectedColor,
       )
         ? product.selectedColor
-        : initial.selectedColor;
+        : defaultPurchaseColor(product);
 
     const availableSizes = purchaseOptions(product?.sizes);
 
@@ -217,7 +216,7 @@ function ProductOptionsContent({
       ? availableSizes.includes(String(product?.selectedSize ?? ""))
         ? String(product.selectedSize)
         : null
-      : initial.selectedSize;
+      : availableSizes[0] ?? null;
 
     return {
       size: selectable(initialSize, initialColor) ? initialSize : null,
@@ -255,12 +254,25 @@ function ProductOptionsContent({
     product?.highlights,
   ).slice(0, 4);
 
+  // A quick-add card can still be cached after a full catalogue refresh.
+  // Never authorise a purchase from the summary while its detail is pending.
   const ready =
-    detailReady || (typeof catalogReady === "boolean"
+    detailReady || (!suppliedProduct.cardSummary && !detailError && (typeof catalogReady === "boolean"
       ? catalogReady
       : loaded === true &&
         !loading &&
-        !catalogError);
+        !catalogError));
+
+  const removedColor = Boolean(color && !colors.includes(color));
+  const removedSize = Boolean(size && !selectable(size, color));
+  useEffect(() => {
+    if (!ready || busy || (!removedColor && !removedSize)) return;
+    // An open product may update while the customer is choosing. Clear a
+    // stale selection in the URL and the form without substituting a size.
+    changeSelection(removedColor
+      ? { color: null, size: null, quantity: "1" }
+      : { size: null, quantity: "1" });
+  }, [ready, busy, removedColor, removedSize]);
 
   const state = purchaseState(
     product,
@@ -273,6 +285,9 @@ function ProductOptionsContent({
   const totalStock = getTotalStock(product);
   const sold = soldSizes(product, color);
   const selectedColorUnavailable = Boolean(colors.length && color && colorStock(color) <= 0);
+  const alternative = ready && color && colors.length > 1 && !orderableOffer(product, [color])
+    ? orderableOffer(product, colors.filter(option => option !== color))
+    : null;
   const optionsIncomplete = Boolean(
     (sizes.length && !size) || (colors.length && !color),
   );
@@ -616,7 +631,7 @@ function ProductOptionsContent({
         ? "Out of stock"
         : "This combination is unavailable. Choose another option."
       : product.availabilityOptions?.length
-        ? "Available · Limit one per selection, verified at checkout"
+        ? "In stock · Limit one per selection"
       : state.stock <= 5
         ? `Only ${state.stock} available for this selection`
         : `${state.stock} available for this selection`;
@@ -637,7 +652,7 @@ function ProductOptionsContent({
           ? "Price unavailable"
           : totalStock <= 0 || selectedColorUnavailable || (!optionsIncomplete && state.stock <= 0)
             ? stockLabel
-            : "Add to Cart";
+            : "Add to Bag";
 
   const purchaseDisabled =
     busy ||
@@ -665,6 +680,7 @@ function ProductOptionsContent({
     MAX_PURCHASE_QUANTITY,
     state.stock,
   );
+  const singleUnit = product.availabilityOptions?.length > 0 && quantityLimit <= 1 && quantity === "1";
 
   return (
     <div
@@ -899,33 +915,36 @@ function ProductOptionsContent({
       )}
 
       <div className="quantity-line">
-        <label htmlFor={quantityId}>
-          Quantity
-        </label>
+        {!singleUnit && <>
+          <label htmlFor={quantityId}>
+            Quantity
+          </label>
 
-        <input
-          id={quantityId}
-          type="number"
-          min="1"
-          max={Math.max(1, quantityLimit)}
-          step="1"
-          inputMode="numeric"
-          style={touchTarget}
-          disabled={busy || state.stock <= 0}
-          aria-describedby={`${stockId} ${errorId}`}
-          aria-invalid={
-            state.stock > 0 && (!state.quantityValid || state.quantity > quantityLimit)
-          }
-          value={quantity}
-          onChange={(event) =>
-            changeSelection({
-              quantity: event.target.value,
-            })
-          }
-        />
+          <input
+            id={quantityId}
+            type="number"
+            min="1"
+            max={Math.max(1, quantityLimit)}
+            step="1"
+            inputMode="numeric"
+            style={touchTarget}
+            disabled={busy || state.stock <= 0}
+            aria-describedby={`${stockId} ${errorId}`}
+            aria-invalid={
+              state.stock > 0 && (!state.quantityValid || state.quantity > quantityLimit)
+            }
+            value={quantity}
+            onChange={(event) =>
+              changeSelection({
+                quantity: event.target.value,
+              })
+            }
+          />
+        </>}
 
         <span
           id={stockId}
+          className={state.canBuy ? "gd-option-stock" : undefined}
           role="status"
           aria-live="polite"
           aria-atomic="true"
@@ -934,7 +953,14 @@ function ProductOptionsContent({
         </span>
       </div>
 
-      {state.priceAvailable &&
+      {alternative && (
+        <button type="button" className="button secondary gd-alternate-option"
+          disabled={busy} onClick={() => chooseColor(alternative.color)}>
+          See available options in {alternative.color}
+        </button>
+      )}
+
+      {!singleUnit && state.priceAvailable &&
         state.quantityValid &&
         state.quantity <= quantityLimit && (
           <p>
@@ -988,7 +1014,7 @@ function ProductOptionsContent({
       </details>}
 
       <div ref={actionSlot} className="purchase-action-slot">
-      <div className={`purchase-actions product-primary-actions${floatingActions && ready && totalStock > 0 && !information.deliveryUnavailable ? " is-floating" : ""}`}>
+      <div className={`purchase-actions product-primary-actions${floatingActions && (!purchaseDisabled || busy) ? " is-floating" : ""}`}>
         <button
           type="button"
           className="button"

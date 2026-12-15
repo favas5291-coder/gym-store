@@ -251,3 +251,113 @@
     height: 82px;
   }
 }
+/* Keep delivery actions within thumb reach and give selected addresses
+   a distinct state even when the site's global button styles load last. */
+#app .gd-checkout .gd-selected-address,
+#app .gd-checkout .saved-address-choice {
+  display: grid;
+  width: 100%;
+  text-align: left;
+  gap: 5px;
+  padding: 15px 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: #213a34;
+  border: 1px solid #cddbd6;
+  border-radius: 8px;
+  background: #fff;
+}
+#app .gd-checkout .gd-selected-address,
+#app .gd-checkout .saved-address-choice[aria-pressed=true] {
+  background: #f0f6f2;
+  border-color: #78a399;
+}
+#app .gd-checkout .saved-address-choice:hover { border-color: #105043; }
+.gd-checkout .gd-address-actions {
+  display: flex;
+  align-items: center;
+  gap: 0 20px;
+  flex-wrap: wrap;
+}
+#app .gd-checkout .gd-address-actions .text-link {
+  min-height: 44px;
+  font-size: 14px;
+  padding-inline: 0;
+  color: #105043;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.gd-checkout .saved-address-choices { display: grid; gap: 10px; }
+#app .premium-storefront .gd-checkout .gd-checkout-fields legend {
+  font-size: 15px;
+  font-weight: 650;
+  color: #10483e;
+  letter-spacing: normal;
+}
+#app .premium-storefront .gd-checkout .gd-checkout-pay {
+  border-radius: 8px;
+  background: #10483e;
+  border-color: #10483e;
+  color: white;
+}
+#app .premium-storefront .gd-checkout .gd-checkout-pay:disabled {
+  background: #e0e6e2;
+  border-color: transparent;
+  color: #435951;
+  opacity: 1;
+}
+#app .premium-storefront .gd-checkout .checkout-summary {
+  display: grid;
+  gap: 14px;
+  top: 92px;
+}
+#app .premium-storefront .gd-checkout .price-summary { margin: 0; border-radius: 10px; }
+#app .premium-storefront .gd-checkout .gd-checkout-coupon { padding-block: 4px; }
+#app .premium-storefront .gd-checkout .checkout-form .check { border-radius: 7px; }
+#app .premium-storefront .gd-checkout .checkout-form .panel { border-radius: 10px; }
+#app .premium-storefront .gd-checkout .gd-order-lines h2 {
+  font-size: 17px;
+  margin-bottom: 0;
+}
+.gd-checkout .gd-checkout-photo img { object-fit: contain; }
+.gd-checkout .price-summary dd { margin-inline-start: 6px; font-variant-numeric: tabular-nums; }
+.gd-checkout :is(button, input, select, textarea) { scroll-margin-block: 96px; }
+@media (max-width: 900px), (max-height: 660px) {
+  #app .premium-storefront .gd-checkout .checkout-summary { position: static; }
+  .gd-checkout .checkout-summary { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 540px) {
+  #app .premium-storefront .gd-checkout .checkout-layout { gap: 12px; }
+  #app .premium-storefront .gd-checkout .checkout-steps { margin-bottom: 14px; }
+  #app .premium-storefront .gd-checkout .checkout-form { gap: 14px; }
+  #app .premium-storefront .gd-checkout .address-form { gap: 12px; }
+  #app .premium-storefront .gd-checkout .page-heading { margin-bottom: 16px; }
+  #app .premium-storefront .gd-checkout .price-summary { padding: 18px; }
+}
+.gd-checkout .gd-visually-hidden {
+  position: absolute;
+  width: 1px; height: 1px;
+  overflow: hidden; clip-path: inset(50%);
+}
+.gd-checkout .gd-destination-loading { min-height: 150px; }
+.gd-checkout .gd-delivery-result { font-size: 13px; line-height: 1.5; margin-top: 12px; }
+.gd-checkout .gd-delivery-result strong { color: #10483e; }
+.gd-checkout .gd-delivery-result .text-link { display: block; }
+.gd-checkout .gd-checkout-pay { position: relative; }
+#app .premium-storefront .gd-checkout .price-summary button.gd-checkout-pay:not(:disabled) {
+  background: #10483e !important; color: white !important;
+}
+#app .premium-storefront .gd-checkout .price-summary button.gd-checkout-pay:disabled {
+  background: #e0e6e2 !important; color: #435951 !important; opacity: 1 !important;
+}
+@media (max-width: 720px) and (min-height: 580px) {
+  /* Only pin a ready action. Leave the browser and native keyboards room. */
+  html:not(.shopping-keyboard-open):not(.native-keyboard-open) .gd-checkout:not(:has(input:focus, textarea:focus, select:focus)) .gd-checkout-pay[data-ready=yes] {
+    position: sticky;
+    bottom: calc(var(--shopping-nav-height, 0px) + 10px + env(safe-area-inset-bottom, 0px));
+    z-index: 5;
+    box-shadow: 0 4px 14px #10483e22;
+  }
+}

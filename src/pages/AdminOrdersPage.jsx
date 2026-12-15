@@ -993,7 +993,11 @@ function AdminOrderCard({
                     ? `${current.shippingAddress.landmark}, `
                     : ""}
 
-                  {current?.shippingAddress?.city || ""}
+                  {[
+                    current?.shippingAddress?.locality,
+                    current?.shippingAddress?.city,
+                    current?.shippingAddress?.district,
+                  ].filter((part, i, all) => part && all.indexOf(part) === i).join(", ")}
                   {", "}
                   {current?.shippingAddress?.state || ""}
                   {" - "}

@@ -11,6 +11,7 @@ import {
 
 import {
   checkoutAddress,
+  savedDeliveryAddresses,
 } from "../src/utils/checkoutPayment.js";
 
 import {
@@ -89,6 +90,7 @@ async function application({
   user = null,
   mode = "cart",
   attempt = null,
+  selectedPin = "",
   file = null,
 } = {}) {
   const filename =
@@ -187,6 +189,7 @@ async function application({
       EMPTY_ADDRESS,
       normalizeAddress,
       checkoutAddress,
+      savedDeliveryAddresses,
       userKey,
       localStorage: local,
       sessionStorage: session,
@@ -314,7 +317,7 @@ async function application({
         write(session, key, value),
 
       pincodeForCheckout: (key, value) =>
-        value || "",
+        selectedPin || value || "",
 
       validPincode: (value) =>
         /^[1-9]\d{5}$/.test(
@@ -392,6 +395,8 @@ async function application({
     );
 
   render();
+  // Wait for the saved-address request and its finally callback to settle.
+  if (user) await new Promise(resolve => setImmediate(resolve));
 
   return {
     render,
@@ -962,3 +967,13 @@ test(
     app.unmount();
   },
 );
+test("a different shopping PIN never inherits the saved street or locality", async () => {
+  const local = storage();
+  local.setItem(guestKey, JSON.stringify({...delivery, locality: "Test Office"}));
+  const result = await application({local, selectedPin: "560001"});
+  assert.equal(result.address().pincode, "560001");
+  for (const field of ["addressLine", "landmark", "locality", "city", "state"]) {
+    assert.equal(result.address()[field], "", field);
+  }
+  result.unmount();
+});

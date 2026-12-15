@@ -425,7 +425,9 @@ export default function ReceiptPage() {
           <br />
 
           {[
+            address.locality,
             address.city,
+            address.district !== address.city ? address.district : "",
             address.state,
             address.pincode,
           ]

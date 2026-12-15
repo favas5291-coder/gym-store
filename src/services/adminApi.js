@@ -74,6 +74,22 @@ async function request(
   return data;
 }
 
+export async function getPaymentHealth(token, { signal } = {}) {
+  const { health } = await request("/payments/admin/health", token, { signal });
+  if (
+    !["TEST", "LIVE", "UNVERIFIED"].includes(health?.mode) ||
+    !Number.isFinite(Date.parse(health.checkedAt)) ||
+    typeof health.checkoutEnabled !== "boolean" ||
+    typeof health.webhookConfigured !== "boolean" ||
+    !["verified", "rejected", "unverified"].includes(health.authentication) ||
+    !Array.isArray(health.alerts) ||
+    !health.alerts.every((alert) => typeof alert === "string")
+  ) {
+    throw new Error("Unable to verify Razorpay status.");
+  }
+  return health;
+}
+
 export async function getAdminDashboard(
   token,
   {

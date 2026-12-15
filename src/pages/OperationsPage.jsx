@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowUpRight, CirclePause, RefreshCw, ShieldCheck } from "lucide-react";
+import { Activity, ArrowUpRight, CirclePause, Download, FileChartColumn, ListChecks, Plus, RefreshCw, ShieldCheck } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
 import {
   costs,
   expenseReceipt,
+  fetchReport,
   formatPaise,
+  roleStatus,
   limits,
   purchaseStatus,
   purchasingPolicy,
@@ -21,6 +23,7 @@ const time = (value) =>
         timeZone: "Asia/Kolkata",
         day: "numeric",
         month: "short",
+        year: "numeric",
         hour: "numeric",
         minute: "2-digit",
       }) + " IST"
@@ -58,9 +61,9 @@ function useReport(path, revision = 0, polling = true) {
       const timeout = setTimeout(() => controller.abort(), 25000);
       try {
         const data = await request(token, path, controller.signal);
-        if (controller === pending) setState({ data, path, revision });
+        if (controller === pending) setState({ data, path, revision, token });
       } catch {
-        if (controller === pending) setState({ error: true, path, revision });
+        if (controller === pending) setState({ error: true, path, revision, token });
       } finally {
         clearTimeout(timeout);
         if (polling && controller === pending) timer = setTimeout(load, 60000);
@@ -75,7 +78,7 @@ function useReport(path, revision = 0, polling = true) {
       pending = null;
     };
   }, [token, path, revision, polling]);
-  return state.path === path && state.revision === revision ? state : {};
+  return state.token === token && state.path === path && state.revision === revision ? state : {};
 }
 
 function ReadState({ error, name }) {
@@ -100,12 +103,15 @@ function Numbers({ items, currency = false }) {
 
 const metrics = (counts) => [
   ["Orders received", counts.orders],
+  ["Paid in full", counts.paid],
   ["Purchased", counts.purchased],
   ["Purchased automatically", counts.automaticPurchase],
+  ["Awaiting supplier confirmation", counts.awaitingConfirmation],
   ["Purchased manually", counts.manualPurchase],
   ["Negative contribution or forecast", counts.negativeContribution],
   ["Payment mismatches", counts.paymentMismatch],
   ["Open refunds", counts.refundOpen],
+  ["In transit", counts.shipped],
   ["Delivered", counts.delivered],
   ["Cancelled", counts.cancelled],
   ["Returns", counts.returns],
@@ -116,6 +122,7 @@ const amounts = (finance) => [
   ["Sales excluding cancellations", finance.sales],
   ["Payments before refunds", finance.received],
   ["Supplier purchases", finance.purchases],
+  ["Unpurchased items · estimated", finance.estimatedOutstandingCosts],
   ["Shipping expenses", finance.shipping],
   ["Other expenses", finance.expenses],
   ["Refunds", finance.refunds],
@@ -282,22 +289,120 @@ function Journal({ period, revision }) {
   );
 }
 
+function Downloads({ period }) {
+  const { token } = useAuth();
+  const pending = useRef(null);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState(false);
+  useEffect(() => () => {
+    pending.current?.abort();
+    pending.current = null;
+  }, [token, period]);
+
+  async function download(format) {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    setError(false);
+    setBusy(format);
+    try {
+      const file = await fetchReport(base, token, period, format, controller.signal);
+      if (pending.current !== controller) return;
+      const link = document.createElement("a");
+      const url = URL.createObjectURL(file);
+      link.href = url;
+      link.download = "GymDrobe-" + period + "." + format;
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      link.click();
+    } catch {
+      if (pending.current === controller) setError(true);
+    } finally {
+      clearTimeout(timeout);
+      if (pending.current === controller) {
+        pending.current = null;
+        setBusy("");
+      }
+    }
+  }
+
+  return (
+    <div>
+      <div className="ops-controls" role="group" aria-label={period === "briefing" ? "Download briefing" : "Download report"}>
+        {["xlsx", "pdf"].map((format) => (
+          <button key={format} className="ops-outline" disabled={!!busy} type="button" onClick={() => download(format)}>
+            <Download size={16} aria-hidden="true" />
+            {busy === format ? "Preparing…" : format === "xlsx" ? "Excel" : "PDF"}
+          </button>
+        ))}
+      </div>
+      {error && <p role="alert">Download failed. Try the report again.</p>}
+    </div>
+  );
+}
+
+function Insights({ report, briefing }) {
+  const { priorities, topBrand, topProduct, lossBrand, lossProduct, lossSupplier } = report;
+  if (!Array.isArray(priorities) && !topBrand && !topProduct && !lossBrand && !lossProduct && !lossSupplier) return null;
+  return (
+    <div className="ops-insights ops-pair">
+      <div>
+        <h3>Best sellers · units on fully paid orders</h3>
+        {[[topBrand, "Brand"], [topProduct, "Product"]].map(([entry, label]) => (
+          <p key={label}>{label} · <strong>{entry ? entry.name + " · " + number(entry.units) : "Unconfirmed"}</strong></p>
+        ))}
+        {(lossBrand || lossProduct || lossSupplier) && (
+          <>
+            <h3>Most confirmed losses</h3>
+            {lossSupplier && <p>{lossSupplier.name} · {number(lossSupplier.orders)} single-supplier orders</p>}
+            {lossBrand && <p>{lossBrand.name} · {number(lossBrand.orders)} single-brand orders</p>}
+            {lossProduct && <p>{lossProduct.name} · {number(lossProduct.orders)} single-product orders</p>}
+          </>
+        )}
+      </div>
+      <div>
+        <h3>{briefing ? "Tomorrow’s priorities" : "Priorities"}</h3>
+        {priorities?.length ? (
+          <ul>{priorities.map((item) => <li key={item}>{item}</li>)}</ul>
+        ) : <p>No priorities recorded for this report.</p>}
+      </div>
+    </div>
+  );
+}
+
 function DailyReports({ revision }) {
   const { data, error } = useReport("operations/daily", revision);
   if (!data) return <ReadState name="daily reports" error={error} />;
-  if (!data.reports.length) return <p>No daily reports recorded yet.</p>;
-  return data.reports.map((report) => (
-    <details key={report.day} className="ops-entry">
+  const briefing = data.latestBriefing;
+  return (
+    <>
+      {briefing ? <DailyReport report={briefing} briefing /> : <p>No 9 pm briefing recorded yet.</p>}
+      <h3>Full days</h3>
+      {data.reports?.length
+        ? data.reports.map((report) => <DailyReport key={report.day} report={report} />)
+        : <p>No completed daily reports recorded yet.</p>}
+    </>
+  );
+}
+
+function DailyReport({ report, briefing = false }) {
+  return (
+    <details className="ops-entry">
       <summary>
-        {report.day} · {number(report.counts.orders)} orders
+        {briefing && "9 pm IST briefing · "}{report.day} · {number(report.counts.orders)} orders
       </summary>
-      <p>Recorded {time(report.recordedAt)}</p>
+      <div className="ops-flex">
+        <p>{briefing && "Orders through " + time(report.until) + " · "}Recorded {time(report.recordedAt)}</p>
+        {briefing && <Downloads period="briefing" />}
+      </div>
+      <Insights report={report} briefing={briefing} />
       <div className="ops-pair">
         <Numbers
           items={[
             ...metrics(report.counts),
             ["Products imported", report.counts.imported],
             ["Published", report.counts.published],
+            ["Stock changes", report.counts.stock],
             ["Restocked", report.counts.restocked],
             ["Sold out", report.counts.soldOut],
             ["Prices updated", report.counts.prices],
@@ -319,10 +424,52 @@ function DailyReports({ revision }) {
             ["Server errors", report.counts.serverErrors],
           ]}
         />
-        <Numbers items={amounts(report.finance)} currency />
+        <Numbers items={[
+          ...amounts(report.finance),
+          ["Payment gateway fees", report.finance.gateway],
+          ["Taxes", report.finance.taxes],
+          ["Return shipping", report.finance.returnShipping],
+        ]} currency />
       </div>
+      <p>Gateway fees, taxes and return shipping are included in other expenses. Unpurchased item estimates exclude shipping and fees.</p>
     </details>
-  ));
+  );
+}
+
+function Comparison({ report }) {
+  const previous = report.comparison;
+  if (!previous) return null;
+  const rows = [
+    ["counts", number, [["Orders", "orders"], ["Paid in full", "paid"], ["Delivered", "delivered"], ["Returns", "returns"]]],
+    ["finance", formatPaise, [
+      ["Sales", "sales"], ["Payments received", "received"], ["Supplier purchases", "purchases"],
+      ["Refunds", "refunds"], ["Realized contribution", "realizedContribution"],
+    ]],
+  ];
+  return (
+    <details>
+      <summary>Compare with the previous period</summary>
+      <p>Previous · {time(previous.since)} to {time(previous.until)}</p>
+      <table className="ops-comparison">
+        <thead>
+          <tr>
+            <th scope="col">Measure</th>
+            <th scope="col">Selected</th>
+            <th scope="col">Previous</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([group, format, fields]) => fields.map(([label, key]) => (
+            <tr key={key}>
+              <th scope="row">{label}</th>
+              <td>{format(report[group][key])}</td>
+              <td>{format(previous[group]?.[key])}</td>
+            </tr>
+          )))}
+        </tbody>
+      </table>
+    </details>
+  );
 }
 
 function Business({ data, period, revision }) {
@@ -330,9 +477,18 @@ function Business({ data, period, revision }) {
   const [showReports, openReports] = useState(false);
   const { counts, finance } = data;
   return (
-    <section className="ops-card">
-      <h2>Business overview</h2>
+    <section className="ops-card" id="ops-business">
+      <div className="ops-flex">
+        <h2>Business overview</h2>
+        <Downloads key={period} period={period} />
+      </div>
       <p>Orders placed since {time(data.since)}. Contribution stays unconfirmed until the costs are known.</p>
+      <Insights report={data} />
+      <Comparison report={data} />
+      <details onToggle={(e) => openReports(e.currentTarget.open)}>
+        <summary>Daily reports</summary>
+        {showReports && <DailyReports revision={revision} />}
+      </details>
       {counts.reconciledOrders > 0 && counts.reconciledOrders < counts.orders && (
         <p>
           Realized contribution on {number(counts.reconciledOrders)} of {number(counts.orders)} orders ·{" "}
@@ -367,16 +523,12 @@ function Business({ data, period, revision }) {
         />
         <p>
           Fees, taxes and return shipping are included in other expenses. Values remain unconfirmed until
-          every order in the period has the necessary records.
+          every order in the period has the necessary records. Unpurchased item estimates exclude shipping and fees.
         </p>
       </details>
       <details onToggle={(e) => openLedger(e.currentTarget.open)}>
         <summary>Order ledger · latest 25</summary>
         {showLedger && <Journal period={period} revision={revision} />}
-      </details>
-      <details onToggle={(e) => openReports(e.currentTarget.open)}>
-        <summary>Daily reports</summary>
-        {showReports && <DailyReports revision={revision} />}
       </details>
     </section>
   );
@@ -391,6 +543,8 @@ const tools = {
   support: "/admin/support",
   purchasing: "/admin/manual-fulfilment",
   finance: "/admin/orders",
+  payments: "/admin#payment-health",
+  returns: "/admin/returns",
 };
 
 function CatalogueReview() {
@@ -546,10 +700,44 @@ function Recovery({ revision }) {
   );
 }
 
-function Supervisor({ revision }) {
-  const { data, error } = useReport("operations/supervisor?limit=10", revision);
+function CheckoutQuality({ quality }) {
+  return (
+    <div className="ops-recovery" id="ops-quality">
+      <h3>Checkout readiness</h3>
+      {!quality ? (
+        <p>No checkout sample recorded yet.</p>
+      ) : (
+        <>
+          <p>Sample taken {time(quality.checkedAt)} · Read-only checks of selected listings. No payments attempted.</p>
+          <div className="ops-pair">
+            <Numbers items={[["Checked", quality.checked], ["Eligible", quality.eligible]]} />
+            <Numbers items={[["Held", quality.held], ["Defects", quality.defects]]} />
+          </div>
+          {!!quality.examples?.length && (
+            <ul className="ops-incidents">
+              {quality.examples.map(({ productId, name, reason }, i) => (
+                <li key={i} className="ops-entry ops-flex">
+                  <Link to={"/product/" + encodeURIComponent(productId)}>{name || "Review product"} ↗</Link>
+                  <span>{reason}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Supervisor({ revision, report }) {
+  const { data, error } = report;
+  const history = useRef(null);
   if (!Array.isArray(data?.recent))
-    return <ReadState error={error || Boolean(data)} name="operations checks" />;
+    return (
+      <div id="ops-supervisor">
+        <ReadState error={error || Boolean(data)} name="operations checks" />
+      </div>
+    );
   const current = data.recent[0];
   const { stale, errorAt, responses } = data;
   const status = errorAt ? "Check failed" : !current ? "Awaiting first check" :
@@ -566,6 +754,7 @@ function Supervisor({ revision }) {
       {current && (
         <>
           <p>Last completed check · {time(current.checkedAt)}{(stale || errorAt) && " · Results may be outdated"}</p>
+          <small>Issue groups cleared on this check · {number(current.cleared?.length)}</small>
           {current.issues.length > 0 && (
             <ul className="ops-incidents">
               {current.issues.map((issue) => (
@@ -573,7 +762,14 @@ function Supervisor({ revision }) {
                   <div className="ops-flex">
                     <strong>{issue.owner} · {number(issue.count)}{issue.more && "+"}</strong>
                     {tools[issue.tool] && <Link to={tools[issue.tool]}>Review {issue.owner.toLowerCase()} →</Link>}
-                    {issue.tool === "health" && <a href="#ops-health">Check worker signals ↓</a>}
+                    {issue.tool === "health" && (
+                      issue.code === "quality" ? <a href="#ops-quality">Check examples ↓</a>
+                        : issue.code === "payments" ? <Link to={tools.payments}>Check Razorpay →</Link>
+                        : <a href="#ops-health">Check worker signals ↓</a>
+                    )}
+                    {issue.tool === "history" && (
+                      <a href="#ops-history" onClick={() => { history.current.open = true; }}>See check history ↓</a>
+                    )}
                   </div>
                   <p>{issue.message}</p>
                   <small>First detected · {time(issue.since)}</small>
@@ -586,8 +782,9 @@ function Supervisor({ revision }) {
           )}
         </>
       )}
+      <CheckoutQuality quality={data.quality} />
       <Recovery revision={revision} />
-      <details>
+      <details ref={history} id="ops-history">
         <summary>Catalogue speed and check history</summary>
         <h3>Catalogue API · previous 15 minutes</h3>
         {responses ? (
@@ -616,28 +813,37 @@ function Supervisor({ revision }) {
 function Workforce({ data }) {
   const [review, setReview] = useState(false);
   const { counts } = data;
+  const statuses = data.roles.map(roleStatus);
+  const total = (status) => number(statuses.filter((value) => value === status).length);
   return (
     <section className="ops-card">
       <div className="ops-flex">
         <h2 id="ops-health">Automation health</h2>
         <Link to="/admin/automation">Catalogue checks →</Link>
       </div>
-      <p>Open a role for its latest activity and tools.</p>
+      <p>Current signals across departments. Some roles share workers. Open a role for its latest activity and tools.</p>
+      <p className="ops-workload">
+        Processing · {total("Processing")} &nbsp; Needs review · {total("Needs review")} &nbsp; No recent signal · {total("No recent signal")}
+      </p>
       <div className="ops-roles">
         {data.roles.map((r) => (
           <details key={r.id}>
             <summary>
-              <span>{r.name}</span>
-              <span className="ops-tag" data-state={r.status}>
-                {r.status}
+              <span>{r.name}{r.department && <small>{r.department}</small>}</span>
+              <span className="ops-tag" data-state={roleStatus(r)}>
+                {roleStatus(r)}
               </span>
             </summary>
             <p>{r.detail}</p>
+            {r.cadence && <p>Schedule · {r.cadence}</p>}
             <p>
               Last signal · {time(r.heartbeat)}
               <br />
               Last activity · {time(r.lastWork)}
             </p>
+            {r.action && <p><strong>{r.action}</strong></p>}
+            {r.id === "supervision" && <a href="#ops-supervisor">Review checks ↑</a>}
+            {r.id === "quality" && <a href="#ops-quality">Review checkout sample ↑</a>}
             {tools[r.id] && (
               <Link to={tools[r.id]}>
                 Open tools <ArrowUpRight size={16} />
@@ -654,13 +860,21 @@ function Workforce({ data }) {
             ["Products monitored", counts.products],
             ["Variants", counts.variants],
             ["Restocked today", counts.restocked],
+            ["Sold out", counts.sold],
+            ["Partly sold out", counts.partial],
+            ["Stock unverified", counts.unknown],
+            ["Discontinued", counts.discontinued],
           ]}
         />
         <Numbers
           items={[
             ["Visible to customers", counts.visible],
             ["Available to buy", counts.purchasable],
+            ["Catalogue only", counts.awaiting],
             ["Missing verified MRP", counts.missingMRP],
+            ["Price conflicts", counts.priceConflicts],
+            ["Stock anomalies", counts.stockSignals],
+            ["Current offers", counts.offers],
           ]}
         />
       </div>
@@ -851,7 +1065,7 @@ function Spending({ refresh }) {
   const amount = data?.issues.length;
   const locked = stopping || busy;
   return (
-    <section className="ops-card ops-spending">
+    <section className="ops-card ops-spending" id="ops-spending">
       <div className="ops-flex">
         <div>
           <h2>Automatic purchasing</h2>
@@ -905,6 +1119,7 @@ function Spending({ refresh }) {
             </p>
             <Link to="/admin/manual-fulfilment">Manual fulfilment →</Link>
           </div>
+          <p>Purchasing funds · Unverified. Spending limits do not confirm the balance.</p>
           {!!amount && (
             <details>
               <summary>View purchasing issues ({amount})</summary>
@@ -974,16 +1189,75 @@ function Spending({ refresh }) {
   );
 }
 
+function Snapshot({ data }) {
+  return (
+    <div className="ops-strip">
+      {[
+        ["finance", formatPaise, [["Payments received", "received"], ["Realized contribution", "realizedContribution"]]],
+        ["counts", number, [["Orders received", "orders"], ["Delivered", "delivered"]]],
+      ].map(([group, format, rows]) => (
+        <dl key={group} className="ops-values">
+          {rows.map(([label, field]) => (
+            <div key={field}>
+              <dt>{label}</dt>
+              <dd>{format(data[group][field])}</dd>
+              {data.comparison && <dd className="ops-previous">Previous · {format(data.comparison[group]?.[field])}</dd>}
+            </div>
+          ))}
+        </dl>
+      ))}
+    </div>
+  );
+}
+
+function Shortcuts({ data, supervisor }) {
+  const recent = supervisor?.recent?.[0];
+  const active = data.roles.filter((role) => ["Active", "Processing"].includes(roleStatus(role))).length;
+  const issues = recent && !supervisor.stale && !supervisor.errorAt ? number(recent.issues.length) : "—";
+  return (
+    <nav className="ops-shortcuts" aria-label="Operations shortcuts">
+      <a href="#ops-supervisor" className={issues === "0" ? "" : "ops-notice"}>
+        <ListChecks size={20} aria-hidden="true" />
+        <span>Needs attention<small>Issue groups · {issues}</small></span>
+      </a>
+      <a href="#ops-health">
+        <Activity size={20} aria-hidden="true" />
+        <span>Departments<small>Active roles · {number(active)} of {number(data.roles.length)}</small></span>
+      </a>
+      <a href="#ops-business">
+        <FileChartColumn size={20} aria-hidden="true" />
+        <span>Business report<small>Orders to review · {number(data.counts.attention)}</small></span>
+      </a>
+      <Link to={tools.research}>
+        <Plus size={20} aria-hidden="true" />
+        <span>Add new brand<small>Connections · {number(data.counts.brands)}</small></span>
+      </Link>
+    </nav>
+  );
+}
+
+function greeting(name) {
+  const hour = Number(new Date().toLocaleString("en-GB", {
+    timeZone: "Asia/Kolkata", hour: "2-digit", hourCycle: "h23",
+  }));
+  const first = typeof name === "string" && name.trim().split(/\s+/)[0];
+  return "Good " + (hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening") +
+    (first && !first.includes("@") ? ", " + first : "");
+}
+
 export default function OperationsPage() {
+  const { user } = useAuth();
   const [period, setPeriod] = useState("today");
   const [revision, refresh] = useState(0);
   const { data, error } = useReport("operations?period=" + period, revision);
+  const supervisor = useReport("operations/supervisor?limit=10", revision);
+  const ready = data?.counts && data?.finance && Array.isArray(data?.roles);
   return (
     <div className="ops-page">
       <header className="ops-flex">
         <div>
-          <h1>Store operations</h1>
-          <p>{data ? "Updated " + time(data.asOf) : "GymDrobe"}</p>
+          <h1>GymDrobe Command Centre</h1>
+          <p className="ops-greeting">{greeting(user?.name)}{ready && " · Updated " + time(data.asOf)}</p>
         </div>
         <div className="ops-controls">
           <div role="group" aria-label="Report period">
@@ -991,6 +1265,7 @@ export default function OperationsPage() {
               ["today", "Today"],
               ["week", "This week"],
               ["month", "This month"],
+              ["year", "This year"],
             ].map(([key, label]) => (
               <button key={key} type="button" onClick={() => setPeriod(key)} aria-pressed={period === key}>
                 {label}
@@ -1007,28 +1282,17 @@ export default function OperationsPage() {
           </button>
         </div>
       </header>
-      {data ? (
-        <div className="ops-strip">
-          <Numbers
-            items={[
-              ["Orders", data.counts.orders],
-              ["Needs review", data.counts.attention],
-            ]}
-          />
-          <Numbers
-            currency
-            items={[
-              ["Sales", data.finance.sales],
-              ["Realized contribution", data.finance.realizedContribution],
-            ]}
-          />
-        </div>
+      {ready ? (
+        <>
+          <Snapshot data={data} />
+          <Shortcuts data={data} supervisor={supervisor.data} />
+        </>
       ) : (
-        <ReadState error={error} name="business overview" />
+        <ReadState error={error || Boolean(data)} name="business overview" />
       )}
       <Spending refresh={revision} />
-      <Supervisor revision={revision} />
-      {data && (
+      <Supervisor revision={revision} report={supervisor} />
+      {ready && (
         <>
           <Workforce data={data} />
           <Business data={data} period={period} revision={revision} />

@@ -6,7 +6,7 @@ import {
 
 import { Link, NavLink } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
-import { getAdminDashboard } from "../services/adminApi.js";
+import { getAdminDashboard, getPaymentHealth } from "../services/adminApi.js";
 
 import {
   formatOrderStatus,
@@ -583,6 +583,85 @@ function SalesChart({ points }) {
   );
 }
 
+function PaymentHealth({ token }) {
+  const { data, error, loading, refresh } = useAdminData(getPaymentHealth, token, {});
+
+  useEffect(() => {
+    const check = () => {
+      if (!document.hidden) refresh();
+    };
+    const timer = setInterval(check, 5 * 60 * 1000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [refresh]);
+
+  const observed = (value) => value ? timestamp(value) : "No evidence";
+  const verified = (value) => value === "verified" ? "Verified" : "Unverified";
+  const checks = data && [
+    ["API access", data.authentication === "rejected" ? "Rejected" : verified(data.authentication)],
+    ["Checkout configuration", data.checkoutEnabled ? "Enabled" : "Blocked"],
+    ["Webhook secret", data.webhookConfigured ? "Configured" : "Missing"],
+    ["Last signed webhook on this server", observed(data.lastWebhookAt)],
+    ["Latest captured payment observed", observed(data.lastCaptureAt)],
+    ["Latest settlement observed", observed(data.lastSettlementAt)],
+    ["Merchant activation", verified(data.merchantActivation)],
+    ["Bank verification", verified(data.bankVerification)],
+    ["Settlement eligibility", verified(data.settlementEligibility)],
+  ];
+
+  return (
+    <section className="gd-admin-panel gd-payment-health" aria-labelledby="payment-health">
+      <div className="gd-admin-heading">
+        <h2 id="payment-health">Razorpay</h2>
+        <span role="status" data-mode={data?.mode}>
+          {loading ? "Checking…" : data?.mode === "LIVE" ? "Live mode"
+            : data?.mode === "TEST" ? "Test mode" : "Mode unverified"}
+        </span>
+        <button type="button" className="button secondary" disabled={loading} onClick={refresh}>
+          Check payments
+        </button>
+      </div>
+      {error && (
+        <p role="alert">Payment status unavailable. Check your connection and try again.</p>
+      )}
+      {data && (
+        <>
+          {data.alerts.length > 0 && (
+            <ul role="alert">
+              {data.alerts.map((alert, index) => <li key={index}>{alert}</li>)}
+            </ul>
+          )}
+          <p className="gd-admin-muted">
+            Checked {timestamp(data.checkedAt)} IST.{" "}
+            {data.mode === "TEST"
+              ? "Test payments collect no money."
+              : "Confirm account activation, KYC and bank payouts in the Razorpay dashboard."}
+          </p>
+        </>
+      )}
+      <details hidden={!data}>
+        <summary>View payment details</summary>
+        <dl>
+          {checks?.map(([label, value]) => (
+            <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+          ))}
+        </dl>
+        <p className="gd-admin-muted">
+          Times are in IST. Webhook history starts when this server starts.
+          Razorpay activity uses creation dates from up to 25 recent records per check.
+          The sales filters below only affect order reports.
+        </p>
+        <a href="https://dashboard.razorpay.com/" className="text-link" target="_blank" rel="noopener noreferrer">
+          Open Razorpay dashboard
+        </a>
+      </details>
+    </section>
+  );
+}
+
 function Dashboard({ user, token }) {
   const [days, setDays] = useState("7");
   const [source, setSource] = useState("real");
@@ -689,6 +768,8 @@ function Dashboard({ user, token }) {
       </div>
 
       <AdminMenu />
+
+      <PaymentHealth token={token} />
 
       <div className="gd-admin-controls">
         <label htmlFor="admin-report-days">

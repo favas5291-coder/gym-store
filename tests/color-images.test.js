@@ -10,6 +10,7 @@ import { reviewCart } from "../src/utils/cartReview.js";
 import * as purchase from "../src/utils/productPurchase.js";
 import * as pricing from "../src/utils/productPricing.js";
 import { soldSizes } from "../src/utils/availabilityWatch.js";
+import { catalogueOffer } from "../src/utils/catalogueOffer.js";
 import { productGridSizes, featuredProductSizes } from "../src/utils/responsiveProductImage.js";
 import * as information from "../src/utils/productInformation.js";
 
@@ -229,6 +230,7 @@ const common = {
   ...cart,
   ...purchase,
   ...pricing,
+  catalogueOffer,
   soldSizes,
   BrandPrice: "BrandPrice",
   ...information,
@@ -684,6 +686,30 @@ test(
   },
 );
 
+test("an open purchase form clears a sold selection after an inventory refresh", async () => {
+  const product = fixture();
+  const app = await optionsHarness(product);
+  button(app.render(), "Size M").props.onClick();
+  assert.equal(button(app.render(), "Size M").props["aria-pressed"], true);
+  product.variants.Black.M = 0;
+  app.render();
+  const refreshed = app.render();
+  assert.match(text(refreshed), /Choose an available size for Black/);
+  assert.ok(button(refreshed, "Size M, unavailable for this selection").props.disabled);
+  assert.equal(button(refreshed, "Size L").props["aria-pressed"], false);
+  product.variants.Black.M = 2;
+  assert.equal(button(app.render(), "Size M").props["aria-pressed"], false);
+});
+
+test("a summary cannot authorise checkout when the full catalogue was already loaded", async () => {
+  const product = { ...fixture(), cardSummary: true, selectedSize: "M" };
+  const app = await optionsHarness(product);
+  const buy = () => nodes(app.render()).find(node => node.props?.className === "button secondary buy-now");
+  assert.ok(buy().props.disabled);
+  product.cardSummary = false;
+  assert.equal(buy().props.disabled, false);
+});
+
 test(
   "an available size is retained and out-of-stock colours remain previewable without enabling purchase",
   async () => {
@@ -1107,5 +1133,22 @@ test(
       ).props.product.selectedColor,
       "Blue",
     );
+
+    reopened.props.onClose();
+    product.variantPrices = [
+      { color: "Black", size: "M", customerUnitAmount: 69900 },
+      { color: "Blue", size: "L", customerUnitAmount: 49900 },
+    ];
+    tree = render();
+    button(tree, "Quick add Fixture shirt").props.onClick();
+    const quick = nodes(render()).find(row => row.type === "ProductOptions");
+    assert.equal(quick.props.product.selectedColor, "Blue");
+    assert.equal(quick.props.product.selectedSize, undefined, "lowest price doesn't choose a size for the shopper");
+
+    product.purchasable = false;
+    tree = render();
+    assert.equal(button(tree, "Quick add Fixture shirt"), undefined);
+    assert.match(text(tree), /Temporarily unavailable/);
+    assert.doesNotMatch(text(tree), /out of stock/i);
   },
 );

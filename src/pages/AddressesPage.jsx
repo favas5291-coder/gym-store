@@ -34,6 +34,8 @@ const EMPTY_ADDRESS = {
   phone: "",
   addressLine: "",
   landmark: "",
+  locality: "",
+  district: "",
   city: "",
   state: "",
   pincode: "",
@@ -207,6 +209,9 @@ function addressPayload(
         address?.landmark ||
           ""
       ).trim(),
+
+    locality: String(address?.locality || "").trim(),
+    district: String(address?.district || "").trim(),
 
     city:
       String(
@@ -1025,13 +1030,12 @@ export default function AddressesPage() {
 
                   <br />
 
-                  {
-                    address.city
-                  }
-                  ,{" "}
-                  {
-                    address.state
-                  }
+                  {[...new Set([
+                    address.locality,
+                    address.city,
+                    address.district,
+                    address.state,
+                  ].filter(Boolean))].join(", ")}
                   {" – "}
                   {
                     address.pincode

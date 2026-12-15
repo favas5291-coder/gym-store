@@ -35,6 +35,14 @@ try {
   assert.match(await panel.locator("li[data-state=unknown]").innerText(), /Unconfirmed/i);
   assert.equal(await page.locator(".product-primary-actions").count(), 0);
   assert.equal(await panel.locator("a").getAttribute("href"), "/shop?availability=in-stock");
+  const recheck = panel.getByRole("button",{name:"Check availability again"});
+  const reads = () => requests.filter(r => r.path === "/api/products/" + product.id).length;
+  const before = reads();
+  await recheck.click();
+  await panel.getByText("Ordering is still unavailable for this item.").waitFor();
+  assert.ok(reads() > before);
+  assert.ok(await recheck.isDisabled());
+  assert.equal(await page.locator(".product-primary-actions").count(), 0);
   assert.equal(await page.locator(".main-photo img").first().evaluate(el => getComputedStyle(el).objectFit), "contain");
   await panel.scrollIntoViewIfNeeded();
   if (process.env.PDP_EVIDENCE) await page.screenshot({path:process.env.PDP_EVIDENCE+"/pdp-preview.png"});
@@ -60,11 +68,11 @@ try {
   const bar = await actions.boundingBox();
   assert.ok(bar.y + bar.height <= nav.y + 1);
   if (process.env.PDP_EVIDENCE) await page.screenshot({path:process.env.PDP_EVIDENCE+"/pdp-sticky.png"});
-  await actions.getByRole("button",{name:/Add to Cart/i}).click();
+  await actions.getByRole("button",{name:/Add to Bag/i}).click();
   await page.getByText("✓ Added to your bag").waitFor();
   await page.getByRole("button",{name:"Buy Now",exact:true}).click();
   await page.waitForURL("**/checkout?mode=buy-now");
-  console.log("Passed mobile restricted preview, automatic refresh, size eligibility, selected price, sticky bar, Add to Cart and Buy Now.");
+  console.log("Passed mobile restricted preview, explicit and automatic refresh, size eligibility, selected price, sticky bar, Add to Bag and Buy Now.");
 } finally {
   await browser?.close();
   await fixture.server.close();

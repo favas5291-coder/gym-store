@@ -270,7 +270,9 @@ export default function OrderSuccessPage() {
     address.addressLine || address.address,
     address.landmark,
     [
+      address.locality,
       address.city,
+      address.district !== address.city ? address.district : "",
       address.state,
       address.pincode,
     ]

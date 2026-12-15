@@ -1,20 +1,12 @@
-const DEFAULT_MESSAGE =
-  "Hi GymDrobe, I need help with my order.";
+const DEFAULT_MESSAGE = "Hi GymDrobe, I need help with my order.";
 
-const phoneNumber = String(
-  import.meta.env.VITE_WHATSAPP_NUMBER || "",
-).replace(/\D/g, "");
+const phoneNumber = String(import.meta.env.VITE_WHATSAPP_NUMBER || "").replace(/\D/g, "");
 
-const whatsappUrl = new URL(
-  `https://wa.me/${phoneNumber}`,
-);
+const whatsappUrl = new URL(`https://wa.me/${phoneNumber}`);
 
 whatsappUrl.searchParams.set("text", DEFAULT_MESSAGE);
 
-export function WhatsAppLink({
-  children = "Chat on WhatsApp",
-  className,
-}) {
+export function WhatsAppLink({ children = "Chat on WhatsApp", className }) {
   return (
     <a
       className={className}
@@ -27,23 +19,31 @@ export function WhatsAppLink({
   );
 }
 
-export default function WhatsAppSupport() {
+export default function WhatsAppSupport({ translate: t = (english) => english } = {}) {
   return (
     <section className="panel" aria-labelledby="whatsapp-support-title">
-      <h2 id="whatsapp-support-title">WhatsApp support</h2>
+      <h2 id="whatsapp-support-title">
+        {phoneNumber
+          ? t("WhatsApp support", "WhatsApp सहायता", "WhatsApp സഹായം")
+          : t("Email support", "ईमेल सहायता", "ഇമെയിൽ സഹായം")}
+      </h2>
 
       <p>
-        Contact GymDrobe about an order or product. Do not share
-        passwords, OTPs, card numbers, CVVs or UPI PINs.
+        {t(
+          "Contact GymDrobe about an order or product. Never share passwords, OTPs, card numbers, CVVs or UPI PINs.",
+          "ऑर्डर या उत्पाद के लिए सहायता लें। पासवर्ड, OTP, कार्ड नंबर, CVV या UPI PIN कभी साझा न करें।",
+          "ഓർഡറോ ഉൽപ്പന്നമോ സംബന്ധിച്ച് സഹായം തേടാം. പാസ്‌വേഡ്, OTP, കാർഡ് നമ്പർ, CVV, UPI PIN എന്നിവ ഒരിക്കലും പങ്കിടരുത്.",
+        )}
       </p>
 
-      <WhatsAppLink className="button secondary" />
+      {phoneNumber && (
+        <WhatsAppLink className="button secondary">
+          {t("Chat on WhatsApp", "WhatsApp पर चैट करें", "WhatsApp ൽ ചാറ്റ് ചെയ്യുക")}
+        </WhatsAppLink>
+      )}
 
       <p className="muted">
-        You can also email{" "}
-        <a href="mailto:support@gymdrobe.com">
-          support@gymdrobe.com
-        </a>
+        {t("Email", "ईमेल", "ഇമെയിൽ")} <a href="mailto:support@gymdrobe.com">support@gymdrobe.com</a>
         .
       </p>
     </section>

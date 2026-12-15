@@ -26,10 +26,7 @@ import {
   colorPhotoSources,
 } from "../utils/productImages.js";
 
-import {
-  firstOptions,
-  getTotalStock,
-} from "../utils/cartUtils.js";
+import { orderableOffer, defaultPurchaseColor } from "../utils/productPurchase.js";
 
 import RecentlyViewed from "../components/RecentlyViewed.jsx";
 import ProductOptions from "../components/ProductOptions.jsx";
@@ -94,6 +91,35 @@ function DeliverySectionAnchor({ productId }) {
   }, [hash, productId]);
 
   return null;
+}
+
+function AvailabilityActions({ refresh, children }) {
+  const [phase, setPhase] = useState("idle");
+  useEffect(() => {
+    if (phase !== "checked") return;
+    const timer = setTimeout(() => setPhase("idle"), 15000);
+    return () => clearTimeout(timer);
+  }, [phase]);
+
+  async function recheck() {
+    if (phase !== "idle") return;
+    setPhase("checking");
+    // The route reloads the public detail from the server. A newly orderable
+    // result unmounts these controls, and a failed read gets the route retry.
+    await refresh();
+    setPhase("checked");
+  }
+
+  return (
+    <div className="gd-preview-actions">
+      <button type="button" className="button" disabled={phase !== "idle"} onClick={recheck}>
+        {phase === "checking" ? "Checking availability…" : "Check availability again"}
+      </button>
+      <span role="status">{phase === "checked" && "Ordering is still unavailable for this item."}</span>
+      <Link className="text-link" to="/shop?availability=in-stock">Shop available products</Link>
+      {children}
+    </div>
+  );
 }
 
 function ProductDetail({
@@ -204,7 +230,7 @@ function ProductDetail({
       product.colors.includes(requested)
     )
       ? requested
-      : firstOptions(product).selectedColor;
+      : defaultPurchaseColor(product);
   });
 
   const hasColorPhotos = colorPhotoSources(product, selectedColor).length > 0;
@@ -615,17 +641,17 @@ function ProductDetail({
 
           {product.catalogueOnly ? (
             <VerificationPanel product={product} color={selectedColor} onColorChange={chooseGalleryColor}>
-              <div className="gd-preview-actions">
-                <Link className="button" to="/shop?availability=in-stock">Shop available products</Link>
+              <AvailabilityActions refresh={publicRoute.refresh}>
                 <button className="text-link" type="button" aria-pressed={saved}
                   onClick={() => toggleWishlist(product, selectedColor)}>
                   {saved ? "Saved to wishlist" : "Save to wishlist"}
                 </button>
-              </div>
+              </AvailabilityActions>
             </VerificationPanel>
           ) : <>
           <ShoppingReminder view={{id:String(product._id||product.id),size:displayedParams.get("size")||(product.sizes?.length===1?product.sizes[0]:""),colour:selectedColor||""}}/>
           <ProductOptions
+            key={product.cardSummary ? "preview" : "detail"}
             showSupporting={false}
             onSizeChange={size => updateSelection({ size })}
             onColorChange={
@@ -651,11 +677,8 @@ function ProductDetail({
             }}
           />
 
-          {(getTotalStock(product) <= 0 || information.deliveryUnavailable ||
-            product.purchasable === false || product.purchaseEligible === false) && (
-            <div className="gd-preview-actions">
-              <Link className="button" to="/shop?availability=in-stock">Shop available products</Link>
-            </div>
+          {!product.cardSummary && !orderableOffer(product) && (
+            <AvailabilityActions refresh={publicRoute.refresh} />
           )}
 
           <div

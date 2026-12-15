@@ -130,12 +130,21 @@
   display: grid;
   gap: 6px;
 }
-#app .product-page .gd-preview-actions :is(.button, button) {
+#app .product-page .gd-preview-actions :is(.button, button, .text-link) {
+  display: flex;
+  align-items: center;
   min-height: 44px;
   text-align: center;
   justify-content: center;
   white-space: normal;
   height: auto;
+}
+#app .product-page .gd-preview-actions [role=status] {
+  font-size: 14px;
+  text-align: center;
+}
+#app .product-page .gd-preview-actions [role=status]:empty {
+  display: none;
 }
 #app .product-page .product-info .bag-links {
   flex-wrap: wrap;

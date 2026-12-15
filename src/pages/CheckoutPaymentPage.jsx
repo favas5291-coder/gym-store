@@ -64,6 +64,8 @@ import {
 import {
   checkoutAddress,
   checkoutAddressErrors,
+  addressIdentity,
+  savedDeliveryAddresses,
   checkoutFingerprint,
   paymentAmounts,
   validateGateway,
@@ -173,6 +175,8 @@ function editableAddress(value) {
     phone: 16,
     addressLine: 200,
     landmark: 150,
+    locality: 100,
+    district: 100,
     city: 100,
     state: 100,
     pincode: 6,
@@ -409,6 +413,11 @@ export default function CheckoutPage() {
   );
 }
 
+function deliveryLines(value) {
+  return [value.addressLine, value.landmark, value.locality, value.city, value.district,
+    value.state, value.pincode].filter((part, i, all) => part && all.indexOf(part) === i).join(", ");
+}
+
 function Checkout({ auth, mode }) {
   const { user, token } = auth;
 
@@ -472,41 +481,26 @@ function Checkout({ auth, mode }) {
       ),
   );
 
-  const [address, setAddress] = useState(
-    () =>
-      checkoutAddress({
-        ...EMPTY_ADDRESS,
-
-        ...normalizeAddress(addressDraft),
-
-        email:
-          user?.email ||
-          addressDraft?.email ||
-          "",
-
-        fullName:
-          addressDraft?.fullName ||
-          user?.name ||
-          "",
-
-        phone:
-          addressDraft?.phone ||
-          user?.phone ||
-          "",
-
-        pincode: pincodeForCheckout(
-          store.shoppingKey(
-            "gymdrobe-delivery-pincode",
-          ),
-          addressDraft?.pincode,
-        ),
-
-        ...(
-          savedAttempt?.payload
-            ?.shippingAddress || {}
-        ),
-      }),
-  );
+  const [address, setAddress] = useState(() => {
+    if (savedAttempt?.payload?.shippingAddress) {
+      return checkoutAddress(savedAttempt.payload.shippingAddress);
+    }
+    const requestedPin = pincodeForCheckout(
+      store.shoppingKey("gymdrobe-delivery-pincode"), addressDraft?.pincode,
+    );
+    // A PIN chosen while shopping may point to an entirely different destination.
+    const newDestination = requestedPin && requestedPin !== addressDraft?.pincode;
+    const previous = newDestination ? EMPTY_ADDRESS : normalizeAddress(addressDraft);
+    return checkoutAddress({
+      ...previous,
+      email: previous.email || user?.email,
+      fullName: previous.fullName || user?.name,
+      phone: previous.phone || user?.phone,
+      pincode: requestedPin || previous.pincode,
+    });
+  });
+  const [addressView, setAddressView] = useState("edit");
+  const [addressRevision, setAddressRevision] = useState(0);
 
   const [method, setMethod] = useState(
     savedAttempt?.payload
@@ -700,8 +694,12 @@ function Checkout({ auth, mode }) {
   const frozen =
     busy || Boolean(pending);
 
+  const waitingForAddress = addressesLoading && !pending && !addressTouched.current;
   const canPay =
+    !waitingForAddress &&
     !kitIssue &&
+    addressView !== "choose" &&
+    kitQuote?.checkoutPaymentAvailable !== false &&
     (
       hasKits
         ? kitQuotePayable(kitQuote)
@@ -746,6 +744,8 @@ function Checkout({ auth, mode }) {
 
       statusRequest.current
         ?.controller.abort();
+      // A remount must start a fresh recovery check, never reuse an aborted one.
+      statusRequest.current = null;
     };
   }, []);
 
@@ -786,6 +786,8 @@ function Checkout({ auth, mode }) {
       )
     ) {
       setQuoteLoading(false);
+      setQuoteError("");
+      setKitResult(null);
       return;
     }
 
@@ -832,11 +834,12 @@ function Checkout({ auth, mode }) {
         })
         .catch((failure) => {
           if (!cancelled) {
-            if (failure.code === "MANUAL_PREPAID_REQUIRED" && paymentMethod === "cod-partial") {
+            if (["PIN_PREPAID_REQUIRED", "MANUAL_PREPAID_REQUIRED"].includes(failure.code) && paymentMethod === "cod-partial") {
               // Rebuild the quote and show the full amount. Never initiate payment.
               setPaymentMethod("razorpay");
               return;
             }
+            trackEvent("checkout_quote_failed", { stage: "delivery" });
             setQuoteError(
               failure.message ||
                 "Checkout prices could not be checked.",
@@ -941,40 +944,20 @@ function Checkout({ auth, mode }) {
           return;
         }
 
-        const valid =
-          Array.isArray(rows)
-            ? rows
-            : [];
+        const saved = savedDeliveryAddresses(rows, user);
+        setAddresses(saved);
+        if (addressTouched.current || pendingRef.current) return;
 
-        setAddresses(valid);
-
-        const preferred =
-          valid.find(
-            (row) => row.isDefault,
-          ) || valid[0];
-
-        if (
-          preferred &&
-          !addressTouched.current &&
-          !pendingRef.current &&
-          !current.current.address
-            .addressLine
-        ) {
-          setAddress(
-            checkoutAddress({
-              ...normalizeAddress(
-                preferred,
-              ),
-
-              pincode:
-                pincodeForCheckout(
-                  store.shoppingKey(
-                    "gymdrobe-delivery-pincode",
-                  ),
-                  preferred.pincode,
-                ),
-            }),
-          );
+        const entered = current.current.address;
+        const preferred = entered.addressLine || entered.locality || entered.city || entered.state || entered.landmark
+          ? saved.find(row => addressIdentity(row) === addressIdentity(entered))
+          : saved.find(row => !entered.pincode || row.pincode === entered.pincode);
+        if (preferred) {
+          setAddress(checkoutAddress(preferred));
+          setAddressRevision(value => value + 1);
+          if (!Object.keys(checkoutAddressErrors(preferred)).length) {
+            setAddressView("summary");
+          }
         }
       })
       .catch((failure) => {
@@ -1270,13 +1253,7 @@ function Checkout({ auth, mode }) {
       const candidate =
         record.payload.shippingAddress;
 
-      const same = (value) =>
-        JSON.stringify(
-          checkoutAddress(value),
-        ) ===
-        JSON.stringify(
-          checkoutAddress(candidate),
-        );
+      const same = value => addressIdentity(value) === addressIdentity(candidate);
 
       if (
         !latest.addresses.some(same)
@@ -2117,6 +2094,7 @@ function Checkout({ auth, mode }) {
       return;
     }
 
+    if (waitingForAddress || addressView === "choose") return;
     const clean =
       checkoutAddress(address);
 
@@ -2129,6 +2107,8 @@ function Checkout({ auth, mode }) {
     if (
       Object.keys(validation).length
     ) {
+      setAddressView("edit");
+      trackEvent("checkout_address_invalid", { field_count: Object.keys(validation).length });
       setError(
         "Correct the highlighted delivery details.",
       );
@@ -2339,6 +2319,12 @@ function Checkout({ auth, mode }) {
             "Your bag changed during the pricing check. Review the current bag before paying.",
           );
 
+          return;
+        }
+
+        if (latestQuote.checkoutPaymentAvailable === false) {
+          setKitResult({signature, quote: latestQuote});
+          setError("Payment is temporarily unavailable. No payment was started.");
           return;
         }
 
@@ -2754,6 +2740,10 @@ function Checkout({ auth, mode }) {
       );
     }
 
+    if (!validPincode(next.pincode) && validPincode(address.pincode)) {
+      clearPincode(pinKey);
+    }
+
     // Save immediately before refresh or navigation.
     setAddress(next);
 
@@ -2772,6 +2762,19 @@ function Checkout({ auth, mode }) {
     );
 
     setError("");
+  }
+
+  function selectDestination(row) {
+    const next = row ? checkoutAddress(row) : {
+      ...EMPTY_ADDRESS,
+      fullName: user?.name || "",
+      email: user?.email || "",
+      phone: user?.phone || "",
+    };
+    changeAddress(next);
+    setAddressRevision(value => value + 1);
+    setErrors({});
+    setAddressView(row && !Object.keys(checkoutAddressErrors(next)).length ? "summary" : "edit");
   }
 
   function clearGuestAddress() {
@@ -2802,6 +2805,7 @@ function Checkout({ auth, mode }) {
       ),
     );
 
+    setAddressRevision(value => value + 1);
     setAddress(blank);
     setErrors({});
     setError("");
@@ -2862,7 +2866,7 @@ function Checkout({ auth, mode }) {
           </h1>
 
           <p className="muted">
-            {review.itemCount} items ·{" "}
+            {review.itemCount} {review.itemCount === 1 ? "item" : "items"} ·{" "}
 
             {mode === "buy-now"
               ? "Buy now"
@@ -3077,13 +3081,17 @@ function Checkout({ auth, mode }) {
             disabled={frozen}
           >
             <legend>
-              CONTACT & DELIVERY ADDRESS
+              Delivery address
             </legend>
 
-            {addressesLoading && (
-              <p role="status">
-                Loading saved addresses…
-              </p>
+            {waitingForAddress && (
+              <div className="gd-destination-loading">
+                <p role="status">Loading saved addresses…</p>
+                <button type="button" className="text-link" onClick={() => {
+                  addressTouched.current = true;
+                  setAddressesLoading(false);
+                }}>Enter address manually</button>
+              </div>
             )}
 
             {addressesError && (
@@ -3095,54 +3103,47 @@ function Checkout({ auth, mode }) {
               </p>
             )}
 
-            {addresses.length > 0 && (
-              <div className="saved-address-choices">
-                <h3>
-                  Use a saved address
-                </h3>
-
-                {addresses.map(
-                  (value, index) => (
-                    <button
-                      key={
-                        value.id ||
-                        value._id ||
-                        index
-                      }
-                      type="button"
-                      className="saved-address-choice"
-                      onClick={() =>
-                        changeAddress(
-                          normalizeAddress(
-                            value,
-                          ),
-                        )
-                      }
-                    >
-                      <strong>
-                        {value.fullName ||
-                          value.name}
-                      </strong>
-
-                      <span>
-                        {value.addressLine}
-
-                        {" · "}
-
-                        {value.city}{" "}
-                        {value.pincode}
-                      </span>
-                    </button>
-                  ),
+            {addresses.length > 0 && !pending && (
+              <div className="gd-destinations">
+                {addressView === "summary" && (
+                  <div className="gd-selected-address">
+                    <strong>{address.fullName} · {address.label}</strong>
+                    <span>{deliveryLines(address)}</span>
+                    <span>{address.phone} · {address.email}</span>
+                  </div>
+                )}
+                <div className="gd-address-actions">
+                  <button type="button" className="text-link"
+                    aria-expanded={addressView === "choose"}
+                    onClick={() => setAddressView(addressView === "choose" ? "edit" : "choose")}>
+                    {addressView === "summary" ? "Change" : addressView === "choose" ? "Back to address" : "Use a saved address"}
+                  </button>
+                  {addressView === "summary" && (
+                    <button type="button" className="text-link" onClick={() => setAddressView("edit")}>Edit</button>
+                  )}
+                  <button type="button" className="text-link" onClick={() => selectDestination(null)}>
+                    + Add new address
+                  </button>
+                </div>
+                {addressView === "choose" && (
+                  <div className="saved-address-choices">
+                    {addresses.map((value, index) => (
+                      <button key={index} type="button" className="saved-address-choice"
+                        aria-pressed={addressIdentity(value) === addressIdentity(address)}
+                        onClick={() => selectDestination(value)}>
+                        <strong>{value.fullName} · {value.label}{value.isDefault ? " · Default" : ""}</strong>
+                        <span>{deliveryLines(value)}</span>
+                        <span>{value.phone} · {value.email}</span>
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
             )}
 
-            <AddressForm
-              value={address}
-              errors={errors}
-              onChange={changeAddress}
-            />
+            {!waitingForAddress && (addressView === "edit" || pending) && (
+              <AddressForm key={addressRevision} value={address} errors={errors} onChange={changeAddress} />
+            )}
 
             {!user && (
               <div>
@@ -3169,7 +3170,7 @@ function Checkout({ auth, mode }) {
               </div>
             )}
 
-            {user && (
+            {user && !waitingForAddress && addressView === "edit" && (
               <label className="check">
                 <input
                   type="checkbox"
@@ -3191,13 +3192,13 @@ function Checkout({ auth, mode }) {
             disabled={frozen}
           >
             <legend>
-              DELIVERY METHOD
+              Delivery method
             </legend>
 
             {[
               "standard",
               "express",
-            ].map((value) => (
+            ].filter(value => kitQuote?.deliveryReview?.methods?.[value] !== false).map((value) => (
               <label
                 className="check"
                 key={value}
@@ -3220,203 +3221,41 @@ function Checkout({ auth, mode }) {
                       : "Express delivery"}
                   </strong>
 
-                  {" · "}
-
-                  {method === value &&
-                  pricing
-                    ? money(
-                        pricing.shipping,
-                      )
-                    : "Checked for your pincode"}
+                  {method === value && pricing && (
+                    <> · {pricing.shipping === 0 ? "Free" : money(pricing.shipping)}</>
+                  )}
                 </span>
               </label>
             ))}
 
-            <p className="muted">
-              {hasKits
-                ? "Kit charges depend on the measured packages, your pincode and payment method. Review the confirmed package breakdown below."
-                : "Delivery charges and offers are checked for your pincode and items."}
-            </p>
-            {!hasKits && !pending && (
-              <FreeShippingProgress
-                quote={kitQuote}
-                loading={quoteLoading}
-                error={quoteError}
-              />
+            {hasKits && (
+              <p className="muted">Review the package charges below before paying.</p>
+            )}
+            {!hasKits && !pending && kitQuote?.freeShipping?.enabled && (
+              <FreeShippingProgress quote={kitQuote} loading={quoteLoading} error={quoteError} />
             )}
             {!hasKits && !pending && (
-              <section
-                className="checkout-delivery-check"
-                aria-label="Delivery availability"
-              >
-                <h2>
-                  DELIVERY & PRICE CHECK
-                </h2>
-
-                {quoteLoading ? (
-                  <p role="status">
-                    Checking current prices,
-                    stock and delivery settings…
-                  </p>
-                ) : quoteError ? (
-                  <p
-                    className="field-error"
-                    role="alert"
-                  >
-                    {quoteError}
-                  </p>
-                ) : kitQuote?.deliveryReview
-                    ?.ready ? (
-                  <>
-                    <p>
-                      Prices checked for
-                      pincode{" "}
-
-                      <strong>
-                        {
-                          kitQuote
-                            .deliveryReview
-                            .pincode
-                        }
-                      </strong>
-                      .
-                    </p>
-
-                    {kitQuote.deliveryReview
-                      .estimatedDays && (
-                      <p>
-                        Recorded preparation and
-                        delivery estimate:{" "}
-
-                        {
-                          kitQuote
-                            .deliveryReview
-                            .estimatedDays
-                            .minimum
-                        }
-                        –
-                        {
-                          kitQuote
-                            .deliveryReview
-                            .estimatedDays
-                            .maximum
-                        }{" "}
-                        days.
-                      </p>
-                    )}
-
-                    <p className="muted">
-                      {
-                        kitQuote
-                          .deliveryReview
-                          .notice
-                      }
-                    </p>
-                  </>
-                ) : (
-                  <p>
-                    Enter your six-digit
-                    delivery pincode to check
-                    products and the final cost.
-                  </p>
+              <div className="gd-delivery-result" role="status" aria-label="Delivery availability">
+                {quoteLoading ? "Checking prices, stock and delivery…"
+                  : quoteError ? <span className="field-error" role="alert">{quoteError}</span>
+                  : kitQuote?.deliveryReview?.ready ? (
+                    <>
+                      <strong>{kitQuote.deliveryReview.courierCoverageConfirmed
+                        ? "Delivery available" : "Delivery charges checked"} · {kitQuote.deliveryReview.pincode}</strong>
+                      {kitQuote.deliveryReview.estimatedDays && (
+                        <> · Estimated {kitQuote.deliveryReview.estimatedDays.minimum}–{kitQuote.deliveryReview.estimatedDays.maximum} days</>
+                      )}
+                      {kitQuote.deliveryReview.notice && <div className="muted">{kitQuote.deliveryReview.notice}</div>}
+                    </>
+                  ) : "Enter your six-digit delivery pincode to check the final cost."}
+                {(quoteError || kitQuote?.checkoutPaymentAvailable === false) && (
+                  <button type="button" className="text-link" disabled={frozen || quoteLoading}
+                    onClick={() => setQuoteRevision(value => value + 1)}>
+                    Refresh prices & delivery
+                  </button>
                 )}
-
-                <button
-                  type="button"
-                  className="text-link"
-                  disabled={
-                    frozen || quoteLoading
-                  }
-                  onClick={() =>
-                    setQuoteRevision(
-                      (value) => value + 1,
-                    )
-                  }
-                >
-                  Refresh prices & delivery
-                </button>
-              </section>
+              </div>
             )}
-          </fieldset>
-
-          <fieldset
-            className="panel gd-checkout-fields"
-            disabled={frozen}
-          >
-            <legend>
-              PAYMENT METHOD
-            </legend>
-
-            <label className="check">
-              <input
-                type="radio"
-                name="payment"
-                checked={
-                  paymentMethod ===
-                  "razorpay"
-                }
-                onChange={() =>
-                  setPaymentMethod(
-                    "razorpay",
-                  )
-                }
-              />
-
-              <span>
-                <strong>
-                  Online payment
-                </strong>
-
-                <br />
-
-                Pay in full through Razorpay.
-              </span>
-            </label>
-
-            <label className="check">
-              <input
-                type="radio"
-                name="payment"
-                disabled={kitQuote?.prepaidOnly === true}
-                checked={
-                  paymentMethod ===
-                  "cod-partial"
-                }
-                onChange={() =>
-                  setPaymentMethod(
-                    "cod-partial",
-                  )
-                }
-              />
-
-              <span>
-                <strong>
-                  {kitQuote?.prepaidOnly ? "Cash on delivery unavailable" : "COD with 10% advance"}
-                </strong>
-
-                <br />
-
-                {kitQuote?.prepaidOnly ? (
-                  <span role="status">
-                    A supplier may ship items directly to you. Pay GymDrobe online in full.
-                    Nothing is due on delivery. Contact GymDrobe for help with your order.
-                  </span>
-                ) : (
-                  <>Pay 10% of products after coupons now. Pay the balance, including delivery, on arrival.</>
-                )}
-              </span>
-            </label>
-
-            <p className="muted">
-              Review{" "}
-
-              <Link to="/help">
-                cancellation, return and
-                refund information
-              </Link>{" "}
-
-              before paying.
-            </p>
           </fieldset>
 
           <details className="panel">
@@ -3493,8 +3332,8 @@ function Checkout({ auth, mode }) {
             />
           )}
 
-          <section className="panel">
-            <h2>YOUR PRODUCTS</h2>
+          <section className="panel gd-order-lines">
+            <h2>Your order</h2>
 
             {review.rows.map((row) => {
               const information =
@@ -3590,9 +3429,7 @@ function Checkout({ auth, mode }) {
 
                     <p>{variants}{row.defaultPhoto && " · Default photo"}</p>
 
-                    {Number.isFinite(
-                      linePrice,
-                    ) && (
+                    {Number.isFinite(linePrice) && row.quantity > 1 && (
                       <p>
                         {money(linePrice)} each
                       </p>
@@ -3622,9 +3459,7 @@ function Checkout({ auth, mode }) {
                     {!frozen && (
                       <div className="gd-checkout-quantity">
                         <label>
-                          Quantity for{" "}
-                          {row.name}
-
+                          <span className="gd-visually-hidden">Quantity for {row.name}</span>
                           <select
                             value={
                               row.quantityValid
@@ -3747,6 +3582,88 @@ function Checkout({ auth, mode }) {
               );
             })}
           </section>
+          <fieldset
+            className="panel gd-checkout-fields"
+            disabled={frozen || kitQuote?.checkoutPaymentAvailable === false}
+          >
+            <legend>
+              Payment method
+            </legend>
+
+            <label className="check">
+              <input
+                type="radio"
+                name="payment"
+                checked={
+                  paymentMethod ===
+                  "razorpay"
+                }
+                onChange={() =>
+                  setPaymentMethod(
+                    "razorpay",
+                  )
+                }
+              />
+
+              <span>
+                <strong>
+                  Online payment
+                </strong>
+
+                <br />
+
+                Pay in full through Razorpay.
+              </span>
+            </label>
+
+            <label className="check">
+              <input
+                type="radio"
+                name="payment"
+                disabled={kitQuote?.prepaidOnly === true}
+                checked={
+                  paymentMethod ===
+                  "cod-partial"
+                }
+                onChange={() =>
+                  setPaymentMethod(
+                    "cod-partial",
+                  )
+                }
+              />
+
+              <span>
+                <strong>
+                  {kitQuote?.prepaidOnly ? "Cash on delivery unavailable" : "COD with 10% advance"}
+                </strong>
+
+                <br />
+
+                {kitQuote?.deliveryReview?.codAvailable === false ? (
+                  <span role="status">Only online payment is available for this PIN code.</span>
+                ) : kitQuote?.prepaidOnly ? (
+                  <span role="status">
+                    A supplier may ship items directly to you. Pay GymDrobe online in full.
+                    Nothing is due on delivery. Contact GymDrobe for help with your order.
+                  </span>
+                ) : (
+                  <>Pay 10% of products after coupons now. Pay the balance, including delivery, on arrival.</>
+                )}
+              </span>
+            </label>
+
+            <p className="muted">
+              Review{" "}
+
+              <Link to="/help">
+                cancellation, return and
+                refund information
+              </Link>{" "}
+
+              before paying.
+            </p>
+          </fieldset>
+
         </form>
 
         <aside className="checkout-summary">
@@ -3765,13 +3682,13 @@ function Checkout({ auth, mode }) {
           )}
 
           <section className="price-summary">
-            <h2>ORDER SUMMARY</h2>
+            <h2>Order summary</h2>
 
             {displayedPricing ? (
               <dl>
                 <div>
                   <dt>
-                    Items (discounts included)
+                    Product total
                   </dt>
 
                   <dd>
@@ -3796,6 +3713,7 @@ function Checkout({ auth, mode }) {
                   </div>
                 )}
 
+                {displayedPricing.couponDiscount > 0 && (
                 <div>
                   <dt>Coupon savings</dt>
 
@@ -3807,6 +3725,8 @@ function Checkout({ auth, mode }) {
                     )}
                   </dd>
                 </div>
+
+                )}
 
                 <div>
                   <dt>
@@ -3834,6 +3754,7 @@ function Checkout({ auth, mode }) {
                   </dd>
                 </div>
 
+                {displayedAmounts.due > 0 && (<>
                 <div>
                   <dt>Pay now</dt>
 
@@ -3854,11 +3775,13 @@ function Checkout({ auth, mode }) {
                   </dd>
                 </div>
 
+                </>)}
+
                 {review.productSavings > 0 &&
                   !pending && (
                     <div>
                       <dt>
-                        Savings against reference prices included above
+                        Already saved on items
                       </dt>
 
                       <dd>
@@ -3883,6 +3806,11 @@ function Checkout({ auth, mode }) {
               </p>
             )}
 
+            {kitQuote?.checkoutPaymentAvailable === false && !pending && (
+              <p role="alert" className="field-error">
+                Payment is temporarily unavailable. No payment was started. Please try again later.
+              </p>
+            )}
             <button
               className="button full gd-checkout-pay"
               type="submit"
@@ -3902,9 +3830,10 @@ function Checkout({ auth, mode }) {
                     ? "Payment attempt saved"
                     : undefined
               }
-              style={{
-                position: "relative",
-              }}
+              data-ready={canPay && !frozen && (addressView === "summary" ||
+                (addressView === "edit" && address.addressLine && address.phone && address.email &&
+                  address.fullName && address.city && address.state && !Object.keys(errors).length))
+                ? "yes" : "no"}
             >
               <span
                 aria-hidden={
@@ -3918,10 +3847,16 @@ function Checkout({ auth, mode }) {
                       : "visible",
                 }}
               >
-                {displayedPricing
+                {kitQuote?.checkoutPaymentAvailable === false
+                  ? "Payment unavailable"
+                  : addressView === "choose"
+                  ? "Choose a delivery address"
+                  : displayedPricing
                   ? `Pay ${money(
                       displayedAmounts?.now,
                     )} & Place Order`
+                  : quoteLoading ? "Checking delivery…"
+                  : validPincode(address.pincode) ? "Review delivery details"
                   : "Enter delivery pincode to check total"}
               </span>
 
@@ -3955,7 +3890,7 @@ function Checkout({ auth, mode }) {
               {busy
                 ? paymentStage ||
                   "Preparing secure payment…"
-                : "You’ll receive your order number and tracking link after payment is verified."}
+                : "You’ll receive your order number after payment is verified."}
             </p>
           </section>
         </aside>
