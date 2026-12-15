@@ -1,3 +1,4 @@
+import { syncCart } from "../services/inbox.js";
 import {activity as reminderActivity,selections as reminderSelections} from "../services/shoppingReminders.js";
 import {
   createContext,
@@ -512,6 +513,7 @@ function ScopedStoreProvider({
     if (!accountAvailable()) return false;
 
     const wishes = rawWishlist();
+    if (meaningful) syncCart(token, reminderSelections(next));
     if(meaningful)reminderActivity(token,{kind:"cart",cart:reminderSelections(next),removed:reminderSelections(rawCart()).filter(row=>!next.some(x=>(x._id||x.id)===row.id))});
     recordForSync(rawCart(), wishes, next, wishes);
 

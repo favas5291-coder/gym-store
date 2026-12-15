@@ -34,3 +34,21 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(caches.open(CACHE_NAME).then(async (cache) => (await cache.match(request)) || fetch(request)));
   }
 });
+
+// Keep order, identity and payment information off a shared device's lock screen.
+// Never trust a network payload to choose a destination or replace an active checkout.
+self.addEventListener("push", event => {
+  const messages = ["You have a new update.", "आपके लिए एक नई सूचना है।", "നിങ്ങൾക്ക് പുതിയൊരു അറിയിപ്പുണ്ട്."];
+  let body;
+  try { body = event.data?.json()?.body; } catch {}
+  event.waitUntil(self.registration.showNotification("GymDrobe", {
+    body: messages.includes(body) ? body : messages[0],
+    tag: "gymdrobe-inbox",
+    icon: "/favicon-96x96.png"
+  }));
+});
+self.addEventListener("notificationclick", event => {
+  if (event.notification.tag !== "gymdrobe-inbox") return;
+  event.notification.close();
+  event.waitUntil(self.clients.openWindow("/notifications"));
+});

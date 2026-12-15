@@ -1,3 +1,4 @@
+import InboxInvitation from "../components/InboxInvitation.jsx";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Package, MapPin, Heart, Bookmark, ChevronRight } from "lucide-react";
@@ -89,6 +90,7 @@ export default function AccountPage() {
       </div>
     </section>
     {Object.keys(dataErrors).length > 0 && <div className="gd-account-notice" role="alert"><strong>Some account details are unavailable.</strong><p>{Object.values(dataErrors).join(" ")}</p><button type="button" onClick={() => setReloadAttempt(attempt => attempt + 1)}>Retry account details</button></div>}
+    <InboxInvitation/>
     <section className="gd-account-recent" aria-labelledby="account-recent-title">
       <div className="gd-account-section-heading"><h2 id="account-recent-title">Recent orders</h2><Link to="/orders">View all<ChevronRight size={16} aria-hidden="true"/></Link></div>
       {loading ? <div className="gd-account-skeleton" role="status">Loading your recent orders…</div> : dataErrors.orders ? <p className="gd-account-muted">Your recent orders could not load. Use Retry account details to try again.</p> : recentOrders.length === 0 ? <div className="gd-account-empty"><Package size={26} aria-hidden="true"/><h3>Your next workout starts here</h3><p>You haven't placed an order yet.</p><Link to="/shop">Explore the collection<ChevronRight size={16} aria-hidden="true"/></Link></div> : <div className="gd-account-order-list">{recentOrders.map(order => <Link className="gd-account-order" key={order.id || order._id || orderId(order)} to={`/orders/${encodeURIComponent(order.id || order._id || orderId(order))}`}><Package size={20} aria-hidden="true"/><span><strong>{orderId(order)}</strong><small>{formatDate(order.createdAt)}</small></span><em>{statusLabel(order.status)}</em><ChevronRight size={16} aria-hidden="true"/></Link>)}</div>}

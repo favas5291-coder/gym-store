@@ -17,6 +17,8 @@ import {
 import { isNativeApp } from "../native/platform.js";
 import { sessionStorage, TOKEN_KEY } from "../native/session.js";
 import { clearNativeGoogleSession } from "../native/google.js";
+import { disconnectBrowser } from "../services/browserAlerts.js";
+import { guestAccess } from "../utils/guestCheckout.js";
 import { stopOrderPushSession } from "../native/orderPush.js";
 import { shoppingSyncEnabled, initializeShoppingJournal, appendShopping, compactShopping, shoppingChanges } from "../utils/shoppingJournal.js";
 
@@ -147,6 +149,7 @@ export default function AuthProvider({ children }) {
         }
 
         if (error.status === 401 || error.status === 403) {
+          void disconnectBrowser(token).catch(() => {});
           try { await sessionStorage().write(null); } catch {
             setAuthError("Unable to clear the expired secure session. Unlock your device and retry.");
             return;
@@ -231,6 +234,8 @@ export default function AuthProvider({ children }) {
     sessionRevision.current += 1;
     tokenRef.current = data.token;
     verifiedToken.current = data.token;
+    const guest = migrateGuest && guestAccess();
+    if (guest) void disconnectBrowser(guest.token).catch(() => {});
 
     setToken(data.token);
     setUser(data.user);
@@ -343,6 +348,7 @@ export default function AuthProvider({ children }) {
   const logout = useCallback(async () => {
     sessionRevision.current += 1;
     void stopOrderPushSession(user?.id || user?._id, tokenRef.current);
+    if (tokenRef.current) void disconnectBrowser(tokenRef.current).catch(() => {});
     const removed = await sessionStorage().write(null);
 
     sessionRevision.current += 1;

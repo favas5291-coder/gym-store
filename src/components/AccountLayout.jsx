@@ -4,7 +4,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import "./account-dashboard.css";
 
 const groups = [
-  { title: "Shopping & activity", items: [["/orders", "Orders & returns", Package], ["/notifications", "Price & stock watches", Bell]] },
+  { title: "Shopping & activity", items: [["/orders", "Orders & returns", Package], ["/notifications", "Notifications & watches", Bell]] },
   { title: "Account settings", items: [["/account#profile-details", "Personal information", UserRound], ["/account/security", "Password & security", ShieldCheck]] },
   { title: "Support", items: [["/help", "Help & support", CircleHelp], ["/shipping-and-returns.html", "Returns & refunds", RotateCcw]] },
 ];

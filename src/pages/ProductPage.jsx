@@ -28,12 +28,9 @@ import {
 
 import { orderableOffer, defaultPurchaseColor } from "../utils/productPurchase.js";
 
-import RecentlyViewed from "../components/RecentlyViewed.jsx";
 import ProductOptions from "../components/ProductOptions.jsx";
 import DeliveryPincode from "../components/DeliveryPincode.jsx";
 import ProductVideo from "../components/ProductVideo.jsx";
-import ProductReviews from "../components/ProductReviews.jsx";
-import ProductRow from "../components/ProductRow.jsx";
 import EmptyState from "../components/EmptyState.jsx";
 import ProductPhotoViewer from "../components/ProductPhotoViewer.jsx";
 
@@ -42,10 +39,6 @@ import {
   categoryPath,
   resolveProductImage,
 } from "../components/StorefrontShared.jsx";
-
-import {
-  rankRelated,
-} from "../utils/commerce.js";
 
 import {
   readStorage,
@@ -122,6 +115,33 @@ function AvailabilityActions({ refresh, children }) {
   );
 }
 
+// Keep a stable, keyboard-accessible jump target while downloading the panel.
+// A slow or unavailable review chunk must never take down Add to Bag.
+function MoreInformation({ near, product, products }) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState(null);
+  useEffect(() => {
+    if (!near && !attempt) return;
+    let active = true;
+    import("../components/ProductExtras.jsx").then(
+      module => { if (active) setResult({ Panel: module.default }); },
+      () => { if (active) setResult({ failed: true }); },
+    );
+    return () => { active = false; };
+  }, [near, attempt]);
+
+  const Panel = result?.Panel;
+  if (Panel) return <Panel product={product} products={products} />;
+  const pending = !result?.failed && (near || attempt > 0);
+  return <section id="product-reviews" className="reviews-section" style={{ minHeight: 300 }}>
+    {pending ? <p role="status">Loading reviews…</p> :
+      <button className="text-link" type="button" onClick={() => {
+        setResult(null);
+        setAttempt(value => value + 1);
+      }}>{result?.failed ? "Retry reviews" : "Show reviews"}</button>}
+  </section>;
+}
+
 function ProductDetail({
   product,
   products,
@@ -156,7 +176,7 @@ function ProductDetail({
     if (!window.IntersectionObserver) { load(); return; }
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) { observer.disconnect(); load(); }
-    }, {rootMargin: "250px"});
+    }, {rootMargin: "550px"});
     observer.observe(node);
     return () => observer.disconnect();
   }, [publicRoute.load]);
@@ -438,17 +458,6 @@ function ProductDetail({
     recentlyViewedKey,
   ]);
 
-  const related = rankRelated(
-    product,
-    products,
-  )
-    .filter(
-      (item) =>
-        item.isActive !== false &&
-        item.delivery?.available !== false,
-    )
-    .slice(0, 5);
-
   async function share() {
     try {
       const url = `https://www.gymdrobe.com/product/${encodeURIComponent(product.id || product._id)}`;
@@ -615,6 +624,7 @@ function ProductDetail({
             <a
               className="detail-rating"
               href="#product-reviews"
+              onClick={() => setNearReviews(true)}
               aria-label={
                 `${rating} out of 5 from ` +
                 `${count} reviews. Jump to reviews.`
@@ -911,18 +921,9 @@ function ProductDetail({
         </div>
       </div>
 
-      <div ref={relatedStart} onFocusCapture={() => setNearReviews(true)}>
-        <ProductReviews product={product} loadReviews={nearReviews} />
+      <div ref={relatedStart}>
+        <MoreInformation near={nearReviews} product={product} products={products} />
       </div>
-
-      {related.length > 0 && (
-        <ProductRow
-          title="RELATED PRODUCTS"
-          products={related}
-        />
-      )}
-
-      <RecentlyViewed exclude={productId} />
 
       {viewerOpen && images.length > 0 && (
         <ProductPhotoViewer name={product.name} color={selectedColor} images={images}
