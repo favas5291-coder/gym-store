@@ -10,7 +10,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   simulator:
-    runs-on: macos-15
+    # Standard hosted runners only. Use the Intel pool for PRs to avoid
+    # ARM capacity stalls. Reruns and manual builds exercise Apple silicon.
+    runs-on: ${{ github.event_name == 'pull_request' && github.run_attempt == '1' && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
