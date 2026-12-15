@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import { createServer } from "vite";
 
 // Synthetic saved data only. No supplier, checkout or payment requests.
-const port = 49742;
+const port = 19742;
 const origin = "http://127.0.0.1:" + port;
 process.env.VITE_API_URL = origin + "/api";
 const server = await createServer({

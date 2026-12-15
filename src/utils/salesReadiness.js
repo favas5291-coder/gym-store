@@ -35,10 +35,10 @@ export function nextStep(report, task, { paused, reviewReply, previewPending } =
   if (paused) return "Resume the brand connection to restart checks.";
   if (task === "reload") return "Refresh the review before applying changes.";
   if (task === "busy") return "Wait for the current check to finish.";
-  if (task === "publish") return "Review the proposed changes above and confirm publication for eligible products.";
+  if (task === "publish") return "Review the proposed changes below and confirm publication for eligible products.";
   if (task === "save" || task === "activate")
     return "Review and save the proposed settings. Paused items still need to pass their checks.";
-  if (task === "supplier" || task === "terms") return "Review the supplier setup above.";
+  if (task === "supplier" || task === "terms") return "Review the supplier setup below.";
   if (reviewReply) return "Review the supplier reply in Advanced Settings and check the matched variants.";
   if (previewPending) return "Check the MRP source in Advanced Settings before applying changes.";
   if (report.missingVariants > 0) {
@@ -51,7 +51,7 @@ export function nextStep(report, task, { paused, reviewReply, previewPending } =
       return "Some page results are still unknown. Check verification progress or supply a verified list for the missing variants.";
     if (pages?.missing > 0 && valid(pages.missing) && pages.evidence === 0 &&
         pages.conflict === 0 && pages.failed === 0 && pages.unrecorded === 0)
-      return "The checked product pages supplied no explicit MRP. Use one official India price list for the brand. Match each option by SKU or variant ID and review the prices before applying them.";
+      return "The product pages supplied no explicit MRP. Connect one official India price list and review matches by SKU or variant ID.";
     return "Match the missing variants to official India MRPs by SKU or variant ID. Upload the completed list or connect a supplier feed.";
   }
   if (report.paused > 0) return "Review the remaining restrictions under Advanced Settings.";

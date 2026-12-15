@@ -11,7 +11,7 @@ const base = path.resolve(
 );
 process.env.GYMDROBE_MARKETPLACE_BACKEND_DIR = base;
 const req = createRequire(path.join(base, "package.json"));
-const f = await startMarketplaceFixture({ port: 49459 });
+const f = await startMarketplaceFixture({ port: 19459 });
 const express = req("express");
 const support = express();
 support.use(express.json());

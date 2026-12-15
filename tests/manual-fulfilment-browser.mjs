@@ -26,7 +26,7 @@ req("./utils/partner/access").read = async (source, href) => {
     url: url.href,
   };
 };
-const f = await startMarketplaceFixture({ port: 49406 });
+const f = await startMarketplaceFixture({ port: 19406 });
 const { Connection, Listing } = req("./models/PartnerImport");
 const { shopify } = req("./utils/partner/adapters");
 const { normalized } = req("./utils/partner/product");

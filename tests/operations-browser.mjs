@@ -4,7 +4,7 @@ import { mkdir } from "node:fs/promises";
 import { createServer } from "vite";
 import { chromium, webkit } from "playwright";
 
-const port = 49317;
+const port = 19317;
 const root = "http://127.0.0.1:" + port;
 process.env.VITE_API_URL = root + "/api";
 process.env.VITE_API_FALLBACK = "false";
@@ -139,6 +139,7 @@ const heads = [
 const cases = [
   { id: "mrp:b1", brand: "Motion Supply", connection: "b1", tool: "importer", state: "evidence",
     reason: "Verified MRP missing", action: "Review six missing variant prices before contacting the supplier.",
+    observedAt: now, lastAttempt: now, nextTry: new Date(Date.now() + 60000).toISOString(),
     impact: 6, dueAt: new Date(Date.now() + 86400000).toISOString() },
   { id: "quality", tool: "quality", state: "working", reason: "Size selector needs review",
     dueAt: new Date(Date.now() - 3600000).toISOString(), escalated: true, impact: 1 },
@@ -158,7 +159,7 @@ const messages = [
   { id: cursor, at: now, severity: "info", title: "Morning report", body: "Four orders received.",
     path: "//example.org/invalid", read: true, delivery: "inbox" },
   { id: "621100000000000000000001", at: now, severity: "recovered", title: "Inventory restored",
-    body: "Stock updates resumed.", path: "/admin/automatic-brand-importer", read: false, delivery: "sent" },
+    body: "Stock updates resumed.", path: "/admin/automatic-brand-importer?source=621100000000000000000001", read: false, delivery: "sent" },
 ];
 const email = { emailEnabled: false, urgentOnly: true, emailAvailable: true };
 const inboxWrites = [];
@@ -386,6 +387,9 @@ try {
   };
   await page.locator('.ops-shortcuts a[href="#ops-departments"]').click();
   await panel.getByText("Waiting for official MRP evidence").click();
+  await panel.getByText(/Last observation ·/).waitFor();
+  await panel.getByText(/Last recovery check ·/).waitFor();
+  await panel.getByText(/Next checkout retry eligible ·/).waitFor();
   assert.equal(await panel.getByRole("link", { name: "Review missing MRPs" }).getAttribute("href"),
     "/admin/automatic-brand-importer?source=b1&missingEvidence=1");
   await panel.getByText("Escalated").waitFor();
@@ -444,6 +448,7 @@ try {
   await inbox.getByText("1 unread", { exact: true }).waitFor();
   await button("Older messages").click();
   await inbox.getByRole("heading", {name: "Inventory restored"}).waitFor();
+  assert.equal(await inbox.getByRole("link", { name: /Open brand/ }).getAttribute("href"), messages[2].path);
   await button("Mark all as read").click();
   await inbox.getByText("0 unread", { exact: true }).waitFor();
   await button("Newer messages").click();
