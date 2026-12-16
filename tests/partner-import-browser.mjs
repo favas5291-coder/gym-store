@@ -753,7 +753,10 @@ try {
   console.log(
     "PASS price preview is read-only, 599 checkout, confirmed change to percentage, stale rejection, restore and historical order preservation.",
   );
+  const editedListing = await M.Listing.findOne({ product: product._id });
+  assert.ok(editedListing);
   const updated = await M.Audit.findOne({
+    listing: editedListing._id,
     connection: connection._id,
     type: "updated",
   }).sort({ _id: -1 });

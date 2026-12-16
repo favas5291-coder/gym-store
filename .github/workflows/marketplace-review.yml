@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: favas5291-coder/gym-drobe-backend
-          ref: 0237804e24e473b1a80d99d1c6b26c3370b5550b
+          ref: f40ed7da020a64109afa96a908550bf574330025
           path: .qa-marketplace-backend
       - run: npm ci --prefix .qa-marketplace-backend
       - name: Isolated browser tooling
@@ -79,7 +79,7 @@ jobs:
         env:
           GYMDROBE_TEST_MONGO_URI: mongodb://127.0.0.1:27018/gymdrobe_fixture_marketplace_browser_ci?replicaSet=rs0&directConnection=true
           GYMDROBE_MARKETPLACE_BACKEND_DIR: .qa-marketplace-backend
-          GYMDROBE_MARKETPLACE_BACKEND_SHA: 0237804e24e473b1a80d99d1c6b26c3370b5550b
+          GYMDROBE_MARKETPLACE_BACKEND_SHA: f40ed7da020a64109afa96a908550bf574330025
         run: |
           node tests/paired-checkout-browser.mjs
           node tests/marketplace-browser.mjs
