@@ -12,6 +12,7 @@
 
     <!-- home-only:start -->
     <script>
+      let gymdrobeHomeStartup = { firstVisit: false };
       (() => {
         if (location.pathname !== "/" || location.hash || ["android", "ios"].includes("%MODE%") ||
             window.Capacitor?.isNativePlatform?.()) return;
@@ -26,10 +27,22 @@
         document.head.append(lead);
         try {
           const seen = "gymdrobe.web-opening.seen.v1";
-          if (!localStorage.getItem(seen)) {
-            localStorage.setItem(seen, "1");
-            document.documentElement.dataset.openingActive = "";
-          }
+          if (localStorage.getItem(seen)) return;
+          // A first visit still needs a seamless image handoff even if video is skipped.
+          gymdrobeHomeStartup.firstVisit = true;
+          if (location.search || document.hidden || !navigator.onLine ||
+              performance.getEntriesByType("navigation")[0]?.type === "back_forward") return;
+          localStorage.setItem(seen, "1");
+          if (navigator.connection?.saveData || ["slow-2g", "2g"].includes(navigator.connection?.effectiveType) ||
+              matchMedia("(prefers-reduced-motion: reduce), (prefers-reduced-data: reduce)").matches) return;
+
+          // Fetch once while parsing. The small local blob also avoids range requests on WebKit.
+          const controller = new AbortController();
+          const media = fetch("/media/campaign/gymdrobe-opening-v1.mp4", { signal: controller.signal })
+            .then(response => response.ok ? response.blob() : null)
+            .catch(() => null);
+          gymdrobeHomeStartup.request = { controller, media };
+          document.documentElement.dataset.openingActive = "";
         } catch {}
       })();
     </script>
@@ -38,16 +51,29 @@
       html[data-home-boot] body { margin: 0; }
       html[data-home-boot] #app { visibility: hidden; }
       html[data-opening-active], html[data-opening-active] body {
-        background: #0f3d3a; overflow: hidden; overscroll-behavior: none;
+        background: #0e362d; overflow: hidden; overscroll-behavior: none;
       }
-      html[data-opening-active] #gymdrobe-opening {
-        position: fixed; inset: 0; z-index: 2147483647; display: block; background: #0f3d3a;
+      html[data-opening-active] #gymdrobe-opening, #gymdrobe-opening[data-leaving] {
+        position: fixed; inset: 0; z-index: 2147483647; display: block; background: #0e362d;
+        pointer-events: none;
       }
+      #gymdrobe-opening { overflow: hidden; }
       #gymdrobe-opening > div {
-        height: 100%; height: 100svh; box-sizing: border-box; display: grid; place-items: center;
+        animation: opening-settle 740ms ease-out both;
+        height: 100%; box-sizing: border-box; display: grid; place-items: center;
+        grid-template: minmax(0, 1fr) / minmax(0, 1fr);
         padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
       }
-      #gymdrobe-opening img { display: block; width: min(216px, 62vw); height: auto; }
+      @keyframes opening-settle { from { transform: scale(1.055); } to { transform: scale(1); } }
+      #gymdrobe-opening :is(img, video) {
+        display: block; grid-area: 1/1; width: auto; height: auto; aspect-ratio: 67/118;
+        max-width: min(100%, 496px); max-height: 100%; object-fit: contain;
+        -webkit-mask-image: radial-gradient(ellipse 50% 50%, black 81%, transparent);
+        mask-image: radial-gradient(ellipse 50% 50%, black 81%, transparent);
+      }
+      #gymdrobe-opening video { opacity: 0; }
+      #gymdrobe-opening[data-playing] video { opacity: 1; }
+      #gymdrobe-opening[data-playing] img { opacity: 0; }
       html[data-home-boot] #home-boot-shell {
         position: fixed; inset: 0; z-index: 2147483646; display: block;
         overflow-y: auto; background: #0f3d3a; font: 600 16px/1.4 system-ui, sans-serif;
@@ -119,7 +145,7 @@
       GymDrobe | Gym Wear, Workout Clothing &amp; Fitness Gear
     </title>
 
-    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
@@ -267,7 +293,12 @@
 
   <body>
     <!-- home-only:start -->
-    <div id="gymdrobe-opening" aria-hidden="true"><div><img src="/brand/gymdrobe-wordmark-cream.png" alt="" width="720" height="134" /></div></div>
+    <div id="gymdrobe-opening" aria-hidden="true">
+      <div>
+        <img src="/media/campaign/gymdrobe-opening-v1.webp" alt="" width="536" height="944" />
+        <video muted playsinline autoplay preload="none" disablepictureinpicture width="536" height="944"></video>
+      </div>
+    </div>
     <template id="home-boot-template">
       <div id="home-boot-shell">
         <header>
@@ -303,9 +334,16 @@
         const shell = document.getElementById("home-boot-shell");
         const app = document.getElementById("app");
         const logo = screen.querySelector("img");
-        const firstVisit = root.hasAttribute("data-opening-active");
-        let opening = firstVisit;
+        const clip = screen.querySelector("video");
+        const { firstVisit, request } = gymdrobeHomeStartup;
+        gymdrobeHomeStartup = null;
+        const openingLimit = Number(root.dataset.homeBoot) + 900;
+        const fadeDuration = 160;
+        let opening = !!request;
         let interactionDeadline;
+        let fadeDeadline;
+        let videoFrame;
+        let mediaURL;
         let marked = false;
         let frame;
         app.inert = true;
@@ -316,21 +354,63 @@
         shell.inert = opening;
         if (!opening) screen.remove();
 
-        function uncover() {
-          if (!opening) return;
-          opening = false;
+        function disposeOpening() {
+          if (!screen.isConnected) return;
           clearTimeout(interactionDeadline);
+          clearTimeout(fadeDeadline);
+          cancelAnimationFrame(frame);
+          if (videoFrame !== undefined) clip.cancelVideoFrameCallback(videoFrame);
+          clip.onplaying = clip.onerror = null;
+          request.controller.abort();
           screen.remove();
+          clip.pause();
+          clip.removeAttribute("src");
+          clip.load();
+          if (mediaURL) URL.revokeObjectURL(mediaURL);
+        }
+
+        function uncover(immediate = false) {
+          if (!opening) {
+            if (immediate) disposeOpening();
+            return;
+          }
+          clearTimeout(fadeDeadline);
+          opening = false;
+          // Release search, links and scrolling immediately, even during the dissolve.
           delete root.dataset.openingActive;
           shell.inert = false;
           performance.mark("gymdrobe-opening-dismissed");
+          const duration = Math.min(fadeDuration, openingLimit - performance.now());
+          if (immediate || !marked || duration < 32 || !screen.animate) return disposeOpening();
+          screen.dataset.leaving = "";
+          screen.animate([{ opacity: 1 }, { opacity: 0 }], {
+            duration, easing: "ease-out", fill: "forwards"
+          }).finished.then(disposeOpening, disposeOpening);
+        }
+
+        function playOpening(blob) {
+          if (!opening) return;
+          if (!blob) return uncover();
+          // Keep the inlined first frame in place until a decoded video frame is available.
+          const reveal = () => {
+            if (!screen.isConnected || screen.hasAttribute("data-playing")) return;
+            screen.dataset.playing = "";
+            performance.mark("gymdrobe-opening-video");
+          };
+          if (clip.requestVideoFrameCallback) videoFrame = clip.requestVideoFrameCallback(reveal);
+          // WebKit can defer frame callbacks on a transparent layer until it is visible.
+          clip.onplaying = reveal;
+          clip.onerror = () => uncover();
+          mediaURL = URL.createObjectURL(blob);
+          clip.src = mediaURL;
+          return clip.play();
         }
 
         function handoff() {
           const scrollTop = shell.scrollTop;
           const search = shell.querySelector('input[name="search"]');
           const focused = document.activeElement === search;
-          uncover();
+          uncover(location.pathname !== "/" || !!location.hash || !!app.querySelector(".page-error"));
           observer.disconnect();
           clearTimeout(deadlineTimer);
           cancelAnimationFrame(frame);
@@ -363,14 +443,15 @@
 
         function leave() {
           // A restored history entry should resume shopping, even if the intro was interrupted.
-          uncover();
+          uncover(true);
           check();
         }
 
         function visible() {
           cancelAnimationFrame(frame);
-          if (!opening || marked || document.hidden) return;
-          // The second frame follows a paint opportunity for the decoded inline wordmark.
+          if (document.hidden) return uncover(true);
+          if (!opening || marked) return;
+          // The second frame follows a paint opportunity for the decoded inline poster.
           frame = requestAnimationFrame(() => {
             frame = requestAnimationFrame(() => {
               if (document.hidden || !opening) return;
@@ -397,9 +478,12 @@
         // A slow hero download must not block the static search or shop links.
         // Retain the independent six second reload action for bundle failures.
         if (opening) {
-          interactionDeadline = setTimeout(uncover,
-            Math.max(0, 900 - (performance.now() - Number(root.dataset.homeBoot))));
-          shell.querySelector("nav img").decode().then(uncover, uncover);
+          const lead = shell.querySelector("nav img");
+          interactionDeadline = setTimeout(() => uncover(true), Math.max(0, openingLimit - performance.now()));
+          fadeDeadline = setTimeout(() => uncover(), Math.max(0, openingLimit - performance.now() - fadeDuration));
+          lead.decode().then(() => uncover(), () => uncover());
+          if (lead.complete) uncover(true);
+          else request.media.then(playOpening).catch(() => uncover());
         }
         if (opening) logo.decode().then(() => {
           if (!opening) return;

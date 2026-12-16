@@ -84,6 +84,8 @@ for (const size of [16, 32, 48, 64, 96]) {
           creamPixels++;
         }
         if (pixels[i] >= 225 && pixels[i + 1] >= 200 && pixels[i + 2] >= 165) {
+          assert.ok(Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) <= size / 2,
+            "The monogram fits inside a circular mask");
           minX = Math.min(minX, x); maxX = Math.max(maxX, x);
           minY = Math.min(minY, y); maxY = Math.max(maxY, y);
         }
@@ -142,4 +144,28 @@ test("storefront and policy pages declare the icon set and the offline page uses
 });
 test("the web app manifest selects approved launcher artwork at stable URLs", () => {
   verifyLauncherManifest(JSON.parse(read("public/site.webmanifest")));
+});
+
+test("the initial head advertises a real 96px tile and the three ICO frames", () => {
+  const html = read("index.html").toString("utf8");
+  const tile = /<link\b[^>]*href="\/favicon-96x96\.png"[^>]*>/i;
+  for (const replacement of ["<!-- $& -->", "<script>'$&'</script>", "<template>$&</template>"]) {
+    assert.throws(() => verifyIconHead(html.replace(tile, replacement), "index.html"), /browser icon URLs/);
+  }
+  const scalable = html.replace('sizes="16x16 32x32 48x48"', 'sizes="any"');
+  assert.throws(() => verifyIconHead(scalable, "index.html"), /ICO frame sizes/);
+});
+
+test("search favicon URLs reach public files before any storefront fallback", () => {
+  const { routes } = JSON.parse(read("vercel.json"));
+  const filesystem = routes.findIndex(route => route.handle === "filesystem");
+  assert.ok(filesystem >= 0);
+  for (const url of ["/favicon.ico", "/favicon-96x96.png"]) {
+    for (const rule of routes.slice(0, filesystem)) {
+      if (!rule.src || !new RegExp(rule.src).test(url)) continue;
+      assert.ok(rule.continue && !rule.dest && !rule.status && !rule.headers?.Location,
+        `${url} must reach the static file`);
+      assert.doesNotMatch(rule.headers?.["X-Robots-Tag"] || "", /noindex|noimageindex|none/i);
+    }
+  }
 });
