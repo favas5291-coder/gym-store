@@ -71,6 +71,12 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   page.on("pageerror",error => violations.push(error.message));
+  let fullIndexReads = 0;
+  page.on("request", request => {
+    const u = new URL(request.url());
+    if (request.method() === "GET" && u.pathname === "/api/products" &&
+        !u.searchParams.has("view")) fullIndexReads++;
+  });
   const url = fixture.url+"/admin/automatic-brand-importer?source=";
   await page.goto(url+"missing");
   await page.getByText(/This saved brand is unavailable/).waitFor();
@@ -138,6 +144,7 @@ try {
   await pane.getByText(/Pending checks will continue/).waitFor();
   assert.equal(await verify.isDisabled(),true);
   assert.deepEqual(calls,[["/repair/verify",{source:id,revision:1}]]);
+  assert.equal(fullIndexReads,0,"unconnected and in-progress imports must not read the full public catalogue");
   source.platform = "shopify";
   source.lastSuccess = asOf;
   detail.total = 1;
@@ -205,6 +212,14 @@ try {
   await page.getByRole("button",{name:"Set up supplier",exact:true}).click();
   await page.getByLabel("Supplier",{exact:true}).waitFor();
   assert.deepEqual(calls.filter(([path])=>path==="/drafts"),[["/drafts",{urls:[draft.origin+"/collections/new"]}]]);
+  // A completed import still checks the actual storefront once for this revision.
+  source.paused = false;
+  preview.published = 1;
+  Object.assign(row,{published:true,productId:fixture.products[0]._id});
+  Object.assign(job,{mode:"import",status:"complete",active:false});
+  await page.goto(url+id);
+  await page.getByText("Store sold out",{exact:false}).first().waitFor();
+  assert.equal(fullIndexReads,1,"published rows require exactly one public verification");
   assert.deepEqual(violations,[]);
   console.log("PASS one-click private staging, ambiguous supplier hold, redacted connection tests, file fallback, confirmed reversal, missing source isolation, unconfirmed counts, join, independent retry, method history, price separation, worker and order metrics, mobile and desktop");
 } finally {
