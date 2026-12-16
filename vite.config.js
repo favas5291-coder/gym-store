@@ -25,7 +25,8 @@ function directShoppingRoutes(mode) {
         return [{ tag: "script", injectTo: "head-prepend", children: `(() => {
           const path = location.pathname.replace(/\\/+$/, "");
           const page = path === "" ? "HomeProductSections" : (path === "/shop" || path.startsWith("/collections/")) ? "Shop" : path.startsWith("/product/") ? "ProductPage" : "";
-          const route = ${JSON.stringify(pages)}[page];
+          const routes = ${JSON.stringify(pages)};
+          const route = routes[page];
           if (!route) return;
           for (const file of route.assets) {
             const link = document.createElement("link");
@@ -33,6 +34,20 @@ function directShoppingRoutes(mode) {
             link.crossOrigin = "anonymous";
             link.href = "/" + file;
             document.head.append(link);
+          }
+          // Both homepage department tiles use the same code. Fetch only
+          // those modules at low priority, never speculative product data.
+          const network = navigator.connection;
+          if (page === "HomeProductSections" && !network?.saveData && !/(^|-)2g$/.test(network?.effectiveType || "")) {
+            for (const file of routes.Shop?.assets || []) {
+              if (!file.endsWith(".js") || route.assets.includes(file)) continue;
+              const link = document.createElement("link");
+              link.rel = "modulepreload";
+              link.fetchPriority = "low";
+              link.crossOrigin = "anonymous";
+              link.href = "/" + file;
+              document.head.append(link);
+            }
           }
           // A route can import the main bundle. Start its download above, but
           // evaluate it only after the parser has created the React mount point.
@@ -161,6 +176,21 @@ export default defineConfig(({ mode }) => ({
       },
     },
   }, directShoppingRoutes(mode), publicCatalogueStartup(loadEnv(mode, process.cwd()), mode)],
+  // Group the modules every shopping route already requests. Otherwise
+  // each small shared helper is a separate request on a cold mobile visit.
+  // Keep page and native-only modules lazy.
+  build: ["ios", "android"].includes(mode) ? {} : {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "react-runtime", test: /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom)[\\/]/, priority: 10 },
+            { name: "storefront", test: /[\\/]src[\\/]main\.js$/ },
+          ],
+        },
+      },
+    },
+  },
   server: {
     allowedHosts: ["terminal.local"],
     port: 5173,

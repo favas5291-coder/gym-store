@@ -1,3 +1,5 @@
+import ImportOptionPrices from "./ImportOptionPrices";
+import { matchesOption } from "../utils/importPricing";
 import MrpAutomation from "./MrpAutomation";
 import SalesReadiness from "./SalesReadiness";
 import CatalogueScan from "./CatalogueScan";
@@ -35,6 +37,8 @@ const gates = [
     "mrp-setup",
   ],
   [/exceeds.*MRP/i, "Selling price exceeds MRP", "Review prices", "review"],
+  [/MRP evidence expired/i, "Expired MRP evidence", "Review source", "mrp-setup"],
+  [/official variant prices disagree/i, "Conflicting MRPs", "Review prices", "review"],
   [/MRP/i, "Price exceeds or conflicts with MRP", "Review prices", "review"],
   [
     /supplier and enable|supplier account/i,
@@ -107,7 +111,8 @@ function scroll(id) {
     for (let node = el; node; node = node.parentElement) {
       if (node.tagName === "DETAILS") node.open = true;
     }
-    el.scrollIntoView({ block: "center" });
+    if (id === "product-review") el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: id === "product-review" ? "start" : "center" });
   }
 }
 
@@ -440,11 +445,10 @@ export default function ImportRepair({
           (filter === "All" ||
             state(r) === filter ||
             label(r) === filter ||
+            (filter === "Verified MRP needed" && r.missingVariants > 0) ||
             groups.get(filter)?.keys.has(r.key)) &&
-          [r.name, r.category, ...r.variants.map((v) => v.sku)]
-            .join(" ")
-            .toLowerCase()
-            .includes(q.trim().toLowerCase()),
+          ([r.name, r.category].join(" ").toLowerCase().includes(q.trim().toLowerCase()) ||
+            r.variants.some(v => matchesOption(v, q.trim().toLowerCase()))),
       ),
     [filter, groups, q, rows],
   );
@@ -613,6 +617,7 @@ export default function ImportRepair({
       {!error && readiness && (
         <SalesReadiness report={readiness} task={task} paused={source.paused} checking={active}
           openPrices={evidenceTask && !locked ? () => scroll("prices") : null}
+          reviewPrices={plan?.rows.length ? () => scroll("product-review") : null}
           draft={changed || source.mrpDraftStatus === "complete"}
           reviewReply={reviewReply} previewPending={previewPending} />
       )}
@@ -1084,12 +1089,22 @@ export default function ImportRepair({
         </div>
         {children}
         {plan && (
-          <section id="product-review">
-            <h3>Products · {visible.length}</h3>
+          <section id="product-review" tabIndex={-1} aria-label="Product price review">
+            <div className="pub-ready-head">
+              <h3>Products · {visible.length}</h3>
+              {plan.mrp?.missingVariants > 0 &&
+                <button type="button" className="pub-secondary" onClick={() => scroll("prices")}>
+                  Add official prices
+                </button>}
+            </div>
+            <p className="pub-caption">
+              Quotes and MRP checks use preview settings. Shoppable counts use saved listings.
+              A brand comparison price alone cannot verify MRP.
+            </p>
             <div className="pi-fields">
               <input
                 aria-label="Search products"
-                placeholder="Search products or SKU"
+                placeholder="Product, SKU or variant ID"
                 type="search"
                 value={q}
                 onChange={(e) => search(e.target.value)}
@@ -1107,8 +1122,10 @@ export default function ImportRepair({
                     "All",
                     "Ready",
                     "Published",
+                    "Ordering paused",
                     "Attention",
                     "Out of stock",
+                    ...(plan.mrp?.missingVariants > 0 ? ["Verified MRP needed"] : []),
                     ...groups.keys(),
                     filter,
                   ]),
@@ -1131,91 +1148,37 @@ export default function ImportRepair({
               <button onClick={back}>Review {picked.length} selected</button>
             )}
             <div className="pub-grid">
-              {visible.slice(0, limit).map((r) => {
-                const v = r.variants
-                  .filter((v) => v.price)
-                  .sort((a, b) => a.price - b.price)[0];
-                return (
-                  <article key={r.key}>
-                    {r.image && (
-                      <img
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        src={r.image}
-                        alt=""
-                      />
-                    )}
-                    <label className="pub-check">
-                      {eligible(r) && (
-                        <input
-                          type="checkbox"
-                          aria-label={"Select " + r.name}
-                          checked={selectedKeys.has(r.key)}
-                          onChange={(e) =>
-                            pick(
-                              e.target.checked
-                                ? [...picked, r.key]
-                                : picked.filter((k) => k !== r.key),
-                            )
-                          }
-                        />
-                      )}
-                      <span data-state={state(r)}>{state(r)}</span>
-                    </label>
-                    <small>
-                      {r.brand} · {r.category || "Unassigned"}
-                    </small>
-                    <h4>{r.name}</h4>
-                    <small>{label(r)}</small>
-                    <p>
-                      {v?.source != null && (
-                        <>
-                          Source {money(v.source)}
-                          <br />
-                        </>
-                      )}
-                      <b>{r.price ? money(r.price) : "Check price"}</b>{" "}
-                      {v?.discount > 0 && v.discount + "% off"}
-                    </p>
-                    {r.mrpVerified ? (
-                      <small>✓ MRP verified</small>
-                    ) : r.mrpExempt ? (
-                      <small>Documented exemption</small>
-                    ) : null}
-                    {r.issues.map((i) => (
-                      <small key={i}>{i} </small>
-                    ))}
-                    <details>
-                      <summary>{r.variants.length} options</summary>
-                      {r.url?.startsWith("https://") && (
-                        <a href={r.url} target="_blank" rel="noreferrer">
-                          View original
-                        </a>
-                      )}
-                      {r.variants.map((o, i) => (
-                        <p key={i}>
-                          {o.option} · {o.sku} ·{" "}
-                          {o.price ? money(o.price) : "Review"} ·{" "}
-                          {o.mrp ? (
-                            <span>
-                              MRP {money(o.mrp)} · {o.mrpMethod} ·{" "}
-                            </span>
-                          ) : r.mrpExempt ? null : (
-                            "MRP missing · "
-                          )}
-                          {o.availability === false
-                            ? "Sold out"
-                            : o.quantity != null
-                              ? o.quantity + " units"
-                              : o.availability
-                                ? "Available, count unknown"
-                                : "Unknown"}
-                        </p>
-                      ))}
-                    </details>
-                  </article>
-                );
-              })}
+              {visible.slice(0, limit).map((r) => (
+                <article key={r.key}>
+                  <div className="pub-product-head">
+                    {r.image && <img loading="lazy" referrerPolicy="no-referrer" src={r.image} alt="" />}
+                    <div>
+                      <label className="pub-check">
+                        {eligible(r) && (
+                          <input
+                            type="checkbox"
+                            aria-label={"Select " + r.name}
+                            checked={selectedKeys.has(r.key)}
+                            onChange={(e) =>
+                              pick(
+                                e.target.checked
+                                  ? [...picked, r.key]
+                                  : picked.filter((k) => k !== r.key),
+                              )
+                            }
+                          />
+                        )}
+                        <span data-state={state(r)}>{state(r)}</span>
+                      </label>
+                      <small>
+                        {r.brand} · {r.category || "Unassigned"}
+                      </small>
+                      <h4>{r.name}</h4>
+                    </div>
+                  </div>
+                  <ImportOptionPrices row={r} query={q} />
+                </article>
+              ))}
             </div>
             {visible.length > limit && (
               <button onClick={() => more(limit + 24)}>

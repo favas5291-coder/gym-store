@@ -1,3 +1,4 @@
+import { count } from "../utils/salesReadiness";
 import { useState, useRef } from "react";
 const options = {
   auto: "Automatic detection",
@@ -75,16 +76,17 @@ export default function MrpAutomation({ source, plan, locked, verify, go, showAc
         </span>
       </div>
       {list && (
-        <div className="mrp-stats" aria-live="polite">
-          <div>
-            <b>{list.verified}</b>Verified
+        <div aria-live="polite">
+          <div className="mrp-stats">
+            <div><b>{count(list.verified)}</b>Products fully verified</div>
+            <div><b>{count(list.missing)}</b>Products missing MRP</div>
+            <div><b>{count(list.priced)}</b>Products priced</div>
           </div>
-          <div>
-            <b>{list.missing}</b>Missing MRP
-          </div>
-          <div>
-            <b>{list.priced}</b>Prices calculated
-          </div>
+          <small>
+            Preview · {count(list.verifiedVariants)} of {count(list.variants)} options with verified MRP
+            {" · "}{count(list.missingVariants)} missing MRP
+          </small>
+          <small>On the store · {count(list.shoppableVariants)} shoppable {list.shoppableVariants === 1 ? "option" : "options"}</small>
         </div>
       )}
       <small>

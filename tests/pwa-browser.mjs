@@ -17,6 +17,9 @@ const errors = [];
 const results = [];
 const workerPath = path.resolve("dist/sw.js");
 const originalWorker = await fs.readFile(workerPath, "utf8");
+// A directly imported shopping route can also reach the shared React
+// startup module. Hold both paths to reproduce a delayed startup.
+const startupBundles = /\/assets\/(?:index|storefront)-[^/]+\.js(?:\?.*)?$/;
 const check = async (name, run) => {
   try { await run(); results.push({ name, passed: true }); console.log("PASS", name); }
   catch (error) { results.push({ name, passed: false, error: error.stack }); console.error("FAIL", name, error.stack); }
@@ -63,7 +66,7 @@ async function simulatePrompt(page, outcome) {
 try {
   await check("failed homepage bundle leaves a usable recovery action", async () => {
     const { c, page } = await context({ serviceWorkers: "block" });
-    const entry = "**/assets/index-*.js";
+    const entry = startupBundles;
     try {
       await c.route(entry, route => route.abort());
       await page.goto(origin, { waitUntil: "domcontentloaded" });
@@ -243,7 +246,7 @@ try {
     const bundle = new Promise(resolve => { start = resolve; });
     try {
       await page.addInitScript(() => localStorage.setItem("gymdrobe.web-opening.seen.v1", "1"));
-      await c.route("**/assets/index-*.js", async route => { await bundle; await route.continue(); });
+      await c.route(startupBundles, async route => { await bundle; await route.continue(); });
       await page.goto(origin, { waitUntil: "commit" });
       const shellInput = page.locator("[data-boot-search] input");
       await shellInput.tap();

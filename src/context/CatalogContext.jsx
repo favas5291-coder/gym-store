@@ -436,6 +436,11 @@ export default function CatalogProvider({
         return;
       }
 
+      // Don't replace an expanded grid with its first page on a timer or
+      // reconnect. The grid retries continuations and detail/checkout revalidate.
+      if (route.expanded && !loadedRef.current &&
+          (!event || ["online", "focus", "visibilitychange"].includes(event.type))) return;
+
       // The open supplier detail has its own deadline-aware refresh. Avoid
       // competing timers or clearing a valid selection during reconnect.
       if (route.monitoring && (!event || ["focus", "online", "visibilitychange"].includes(event.type))) return;
@@ -549,7 +554,7 @@ export default function CatalogProvider({
         scheduleRefresh,
       );
     };
-  }, [refreshProducts, route.active, route.direct, route.refresh, route.invalidate, route.monitoring, separate]);
+  }, [refreshProducts, route.active, route.direct, route.refresh, route.invalidate, route.monitoring, route.expanded, separate]);
 
   useEffect(() => {
     const warmDestination = event => {

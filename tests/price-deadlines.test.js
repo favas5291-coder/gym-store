@@ -1,0 +1,34 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createDeadlineClock } from "../src/utils/priceDeadlines.js";
+
+test("a long catalogue shares one price timer and cleans up after resume and unmount", t => {
+  globalThis.document = new EventTarget();
+  globalThis.window = new EventTarget();
+  t.after(() => { delete globalThis.document; delete globalThis.window; });
+  t.mock.timers.enable({apis: ["Date", "setTimeout"], now: 100});
+  const watch = createDeadlineClock();
+  const add = t.mock.method(document, "addEventListener");
+  const remove = t.mock.method(window, "removeEventListener");
+  const scheduled = t.mock.method(globalThis, "setTimeout");
+  let calls = 0;
+  const unregister = Array.from({ length: 240 }, () => watch(300, () => calls++));
+  assert.equal(scheduled.mock.callCount(), 1);
+  assert.equal(add.mock.callCount(), 1);
+  unregister[0]();
+  const early = watch(150, () => assert.fail("detached"));
+  early();
+  watch(160, () => calls++);
+  t.mock.timers.tick(60);
+  assert.equal(calls, 1);
+  t.mock.timers.setTime(500);
+  window.dispatchEvent(new Event("pageshow"));
+  document.dispatchEvent(new Event("visibilitychange"));
+  t.mock.timers.tick(500);
+  assert.equal(calls, 240);
+  assert.equal(remove.mock.callCount(), 1);
+  for (const stop of unregister) stop();
+  watch(800, () => calls++);
+  watch(Infinity, () => assert.fail());
+  assert.equal(calls, 241);
+});

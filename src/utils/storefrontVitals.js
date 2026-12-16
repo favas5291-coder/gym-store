@@ -1,14 +1,88 @@
-// Sample a single *document* navigation, finishing at the first route change
-// or when backgrounded. Browser entries and event targets stay on the device.
+// Document vitals end at the first route change. Later paints get their own
+// metrics. Browser entries and event targets stay on the device.
 export function pageGroup(pathname, search) {
   const path = pathname.replace(/\/+$/, "") || "/";
   if (path === "/") return "home";
   if (path === "/shop") return new URLSearchParams(search).has("search") ? "search" : "shop";
+  if (path === "/search") return "search";
+  if (["/brands", "/categories", "/offers"].includes(path)) return "shop";
   if (/^\/collections\/[^/]+$/.test(path)) return "shop";
   if (/^\/product\/[^/]+$/.test(path)) return "product";
   if (path === "/cart") return "cart";
   if (path === "/checkout") return "checkout";
   return null;
+}
+
+// At most one successful sample per experience per sampled visit. Measure
+// the next visible paint after the commit, never a failed request or prefetch.
+// RoutePaint includes the route shell and is deliberately separate from LCP.
+function experiences(browser, allowed, report) {
+  const { document, location, performance, PerformanceObserver } = browser;
+  if (!browser.requestAnimationFrame || !performance.now) return;
+  let routeStart, image, stopped = false, changedAt = 0;
+  const sent = new Set();
+  const current = () => pageGroup(location.pathname, location.search);
+  const active = () => !stopped && document.visibilityState === "visible" && allowed() && current();
+  function record(metric, duration) {
+    const page = active();
+    if (!page || sent.has(metric) || !(duration > 0 && duration <= 120000)) return;
+    sent.add(metric);
+    report(page, { [metric]: Math.round(duration) });
+    if (sent.size === 3) stop();
+  }
+  function painted(metric, start) {
+    if (!active() || sent.has(metric) || !Number.isFinite(start)) return;
+    const epoch = changedAt;
+    browser.requestAnimationFrame(() => browser.requestAnimationFrame(() => {
+      if (changedAt === epoch) record(metric, performance.now() - start);
+    }));
+  }
+  function link(event) {
+    routeStart = undefined;
+    if (event.button || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+    const anchor = event.target?.closest?.("a[href]");
+    if (anchor && anchor.origin === location.origin && anchor.pathname !== location.pathname)
+      routeStart = performance.now();
+  }
+  function commit() {
+    if (!active()) return stop();
+    changedAt = performance.now();
+    if (changedAt - routeStart < 30000) painted("RoutePaint", routeStart);
+    routeStart = undefined;
+  }
+  function append(event) { if (event.detail >= changedAt) painted("Batch", event.detail); }
+  function changed() { if (!active()) stop(); }
+  function stop() {
+    stopped = true;
+    image?.disconnect();
+    document.removeEventListener("visibilitychange", changed);
+    document.removeEventListener("click", link, true);
+    browser.removeEventListener("gymdrobe-document-end", commit);
+    browser.removeEventListener("gymdrobe-cards-ready", append);
+    browser.removeEventListener("storage", changed);
+    browser.removeEventListener("gymdrobe-speed-change", changed);
+    browser.removeEventListener("pagehide", stop);
+  }
+  if (PerformanceObserver.supportedEntryTypes?.includes("resource")) {
+    try {
+      image = new PerformanceObserver(list => {
+        const entry = list.getEntries().find(x => x.initiatorType === "img" &&
+          x.startTime >= changedAt && x.duration > 0 && !(x.responseStatus >= 400));
+        if (entry) {
+          image.disconnect();
+          record("Image", entry.duration);
+        }
+      });
+      image.observe({ type: "resource", buffered: true });
+    } catch { /* Missing resource timing is not a successful image. */ }
+  }
+  document.addEventListener("visibilitychange", changed);
+  document.addEventListener("click", link, true);
+  browser.addEventListener("gymdrobe-document-end", commit);
+  browser.addEventListener("gymdrobe-cards-ready", append);
+  browser.addEventListener("storage", changed);
+  browser.addEventListener("gymdrobe-speed-change", changed);
+  browser.addEventListener("pagehide", stop);
 }
 
 // Keep only the ten slowest interaction durations. The browser's total
@@ -90,7 +164,9 @@ export function observeStorefront({ browser, endpoint, allowed, send }) {
     }
     if (!allowed()) return;
     const metrics = measurements.result(performance, observers);
-    if (!Object.keys(metrics).length) return;
+    if (Object.keys(metrics).length) report(page, metrics);
+  }
+  function report(page, metrics) {
     // Never use the authenticated request helper or persist an offline queue.
     send(endpoint, {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -103,4 +179,5 @@ export function observeStorefront({ browser, endpoint, allowed, send }) {
   browser.addEventListener("storage", preference);
   browser.addEventListener("gymdrobe-speed-change", preference);
   browser.addEventListener("gymdrobe-document-end", finish);
+  experiences(browser, allowed, report);
 }

@@ -2,29 +2,11 @@ import { previewStatus } from "../utils/previewStatus.js";
 import { useEffect, useState } from "react";
 import { brandOffer, inr } from "../utils/brandOffer";
 import "./BrandPrice.css";
+import { watchPriceDeadline } from "../utils/priceDeadlines.js";
 
 export function useDeadline(until) {
   const [revision, tick] = useState(0);
-  useEffect(() => {
-    if (!Number.isFinite(until) || until <= 0) return;
-    let timer;
-    const refresh = () => {
-      clearTimeout(timer);
-      const remaining = until - Date.now();
-      if (remaining > 0) {
-        timer = setTimeout(refresh, Math.min(2147483647, remaining + 1));
-      } else {
-        document.removeEventListener("visibilitychange", refresh);
-        tick(n => n + 1);
-      }
-    };
-    document.addEventListener("visibilitychange", refresh);
-    refresh();
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, [until]);
+  useEffect(() => watchPriceDeadline(until, () => tick(n => n + 1)), [until]);
   return revision;
 }
 export function RecordedPrice({ item }) {

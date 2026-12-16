@@ -10,7 +10,7 @@ function Measures({ rows }) {
   );
 }
 
-export default function SalesReadiness({ report, task, draft, paused, checking, openPrices, reviewReply, previewPending }) {
+export default function SalesReadiness({ report, task, draft, paused, checking, openPrices, reviewPrices, reviewReply, previewPending }) {
   if (!report) return null;
   const coverage = evidence(report);
   const pages = report.pageOutcomes;
@@ -43,6 +43,9 @@ export default function SalesReadiness({ report, task, draft, paused, checking, 
         {next && <p className="pub-ready-next"><strong>Next step</strong> · {next}</p>}
       </>}
       {draft && <small className="pub-ready-draft">Figures use saved settings. Preview changes stay separate.</small>}
+      {reviewPrices && <button type="button" className="pub-price-review" onClick={reviewPrices}>
+        Review prices by option →
+      </button>}
       <details>
         <summary>Ordering restrictions and recovery</summary>
         <div className="pub-ready-sections">

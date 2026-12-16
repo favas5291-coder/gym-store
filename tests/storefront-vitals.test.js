@@ -65,3 +65,61 @@ test("a consenting customer sends at most once without URLs, identifiers or cred
   assert.equal(options.referrerPolicy, "no-referrer");
   assert.deepEqual(JSON.parse(options.body), {page:"product", device:"mobile", metrics:{TTFB:104}});
 });
+
+test("sampled visits keep document, soft route, image and first batch separate and discard late or private events", () => {
+  let now = 100, active = true, resource;
+  const frames = [], responses = [];
+  const browser = Object.assign(new EventTarget(), {
+    location: { pathname: "/product/private-id", search: "", origin: "https://example.test" },
+    matchMedia: () => ({matches: false}),
+    performance: {now: () => now, getEntriesByType: () => [{responseStart:80}]},
+    PerformanceObserver: class {
+      static supportedEntryTypes = ["resource"];
+      constructor(fn) { resource = fn; }
+      observe() {}
+      disconnect() {}
+    },
+    requestAnimationFrame: fn => frames.push(fn),
+    document: Object.assign(new EventTarget(), {visibilityState:"visible"}),
+  });
+  function paint(time) { now = time; while (frames.length) frames.shift()(); }
+  const start = () => observeStorefront({
+    browser, endpoint: "/api/performance/vitals", allowed: () => active,
+    send: async (url, options) => responses.push(JSON.parse(options.body)),
+  });
+  const append = start => browser.dispatchEvent(new CustomEvent("gymdrobe-cards-ready", {detail:start}));
+  start();
+  browser.document.closest = () => ({ origin: browser.location.origin, pathname: "/shop" });
+  browser.document.dispatchEvent(new Event("click"));
+  browser.location.pathname = "/shop";
+  browser.location.search = "?search=private-query";
+  now = 150;
+  browser.dispatchEvent(new Event("gymdrobe-document-end"));
+  append(100); // an old request finishing after a route change
+  paint(240);
+  resource({ getEntries: () => [
+    {initiatorType:"img",duration:80,startTime:70}, // previous route
+    {initiatorType:"img",duration:24,startTime:200,responseStatus:500},
+    {initiatorType:"img",duration:96,startTime:201,name:"private-image.jpg"},
+  ] });
+  append(300);
+  paint(1250);
+  append(1300);
+  paint(1500);
+  assert.deepEqual(responses, [
+    {page:"product",device:"desktop",metrics:{TTFB:80}},
+    {page:"search",device:"desktop",metrics:{RoutePaint:140}},
+    {page:"search",device:"desktop",metrics:{Image:96}},
+    {page:"search",device:"desktop",metrics:{Batch:950}},
+  ]);
+  start();
+  append(1500);
+  active = false;
+  browser.dispatchEvent(new Event("gymdrobe-speed-change"));
+  active = true;
+  paint(1600);
+  append(1700);
+  paint(1800);
+  browser.dispatchEvent(new Event("pagehide"));
+  assert.equal(responses.length,4);
+});

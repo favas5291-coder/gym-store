@@ -3,9 +3,8 @@ import { useId, useMemo, useState } from "react";
 import { useCatalog } from "../context/CatalogContext.jsx";
 import { filterProducts } from "../utils/catalog.js";
 
-import ProductCard from "./ProductCard.jsx";
-
-const PAGE_SIZE = 8;
+import ProductFeed from "./ProductFeed.jsx";
+import { distinctCards } from "../utils/productPages.js";
 
 const COLLECTIONS = [
   ["", "All gear"],
@@ -19,7 +18,7 @@ export default function CollectionBrowser() {
 
   const [collection, setCollection] = useState("");
   const [sort, setSort] = useState("recommended");
-  const [page, setPage] = useState(1);
+
 
   const generatedId = useId();
   const headingId = `${generatedId}-heading`;
@@ -34,26 +33,12 @@ export default function CollectionBrowser() {
     [products, collection, sort],
   );
 
-  const pages = Math.max(
-    1,
-    Math.ceil(result.length / PAGE_SIZE),
-  );
-
-  const current = Math.min(page, pages);
-  const start = (current - 1) * PAGE_SIZE;
-  const visibleProducts = result.slice(
-    start,
-    start + PAGE_SIZE,
-  );
-
   function chooseCollection(value) {
     setCollection(value);
-    setPage(1);
   }
 
   function changeSort(event) {
     setSort(event.target.value);
-    setPage(1);
   }
 
   return (
@@ -118,53 +103,14 @@ export default function CollectionBrowser() {
         aria-atomic="true"
       >
         {result.length
-          ? `Showing ${start + 1}–${
-              start + visibleProducts.length
-            } of ${result.length} products. Page ${current} of ${pages}.`
+          ? `${result.length} products`
           : "No products in this collection yet."}
       </p>
 
       <div id={resultsId}>
-        {visibleProducts.length > 0 && (
-          <div className="product-grid">
-            {visibleProducts.map((product) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-              />
-            ))}
-          </div>
-        )}
+        {result.length > 0 && <ProductFeed key={collection + sort} scope={collection + sort}
+          rows={distinctCards(result)} />}
       </div>
-
-      {pages > 1 && (
-        <nav
-          className="pagination"
-          aria-label="Collection pages"
-        >
-          <button
-            type="button"
-            disabled={current === 1}
-            aria-controls={resultsId}
-            onClick={() => setPage(current - 1)}
-          >
-            Previous
-          </button>
-
-          <span>
-            {current} / {pages}
-          </span>
-
-          <button
-            type="button"
-            disabled={current === pages}
-            aria-controls={resultsId}
-            onClick={() => setPage(current + 1)}
-          >
-            Next
-          </button>
-        </nav>
-      )}
     </section>
   );
 }

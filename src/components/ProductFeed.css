@@ -1,0 +1,32 @@
+.product-feed { min-width: 0; }
+.product-feed [data-batch] { margin-block: 0; }
+.product-feed .feed-end {
+  min-height: 92px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 20px;
+  padding-block: 20px;
+  color: #52605c;
+  font-size: 14px;
+}
+.product-feed .feed-end button { min-height: 44px; }
+.product-feed .feed-end span:empty { display: none; }
+.product-feed [aria-busy=true] + .feed-end span::before {
+  content: "";
+  display: inline-block;
+  width: 42px;
+  height: 10px;
+  border-radius: 6px;
+  margin-inline-end: 8px;
+  background: #deebe4;
+}
+.product-feed a[rel=prev] { display: inline-flex; align-items: center; min-height: 44px; }
+/* Batches use twelve cards. Complete each row before the next batch. */
+@media (min-width: 1451px) {
+  .product-feed .product-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 761px) {
+  .product-feed .gd-deals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

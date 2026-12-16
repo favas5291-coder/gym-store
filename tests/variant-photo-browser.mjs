@@ -45,6 +45,7 @@ try {
     [chromium, process.env.GYMDROBE_CHROMIUM_PATH],
     [webkit, process.env.GYMDROBE_WEBKIT_PATH],
   ]) {
+    if (process.env.GYMDROBE_PARTNER_BROWSER && process.env.GYMDROBE_PARTNER_BROWSER !== engine.name()) continue;
     const browser = await engine.launch({ executablePath });
     try {
       const context = await browser.newContext({
@@ -134,13 +135,18 @@ try {
       await card.getByRole("button", {name: /^Compare /}).click();
       await card.getByRole("link", {name: "Compare now"}).waitFor();
       await card.getByRole("button", {name: /^Added to comparison /}).click();
-      await page.getByRole("button", { name: "Previous", exact: true }).click();
+      const earlier = page.getByRole("link", { name: "Earlier products", exact: true });
+      const target = new URL(await earlier.getAttribute("href"), fixture.url);
+      assert.equal(target.pathname, "/shop");
+      assert.equal(target.searchParams.get("brand"), "TEST");
+      assert.equal(target.searchParams.get("page"), "7");
+      await earlier.click();
       await page.getByText("73–84 of 90", { exact: true }).waitFor();
       assert.deepEqual(cursors, [84, 72]);
       console.log(
         "PASS",
         engine.name(),
-        "mixed-case 90 product brand page 8 and Previous",
+        "mixed-case 90 product brand page 8 and earlier-products link",
       );
       await page.goto(fixture.url + "/shop?brand=FIXTURE");
       await page.getByRole("button", { name: "Quick add " + cap.name }).click();

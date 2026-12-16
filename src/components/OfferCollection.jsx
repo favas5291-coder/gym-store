@@ -1,15 +1,21 @@
-import { useState } from "react";
 import { useCatalog } from "../context/CatalogContext";
 import { brandOffer } from "../utils/brandOffer";
 import { catalogueOffer } from "../utils/catalogueOffer";
 import { useDeadline } from "./BrandPrice";
-import ProductCard from "./ProductCard";
+import ProductFeed from "./ProductFeed.jsx";
+import { useSearchParams } from "react-router-dom";
+import { cardIdentity, distinctCards } from "../utils/productPages.js";
 
 export default function OfferCollection() {
   const { products, loading, error } = useCatalog();
-  const [minimum, setMinimum] = useState(0),
-    [sort, setSort] = useState("saving"),
-    [limit, setLimit] = useState(24);
+  const [params, setParams] = useSearchParams();
+  const minimum = Number(params.get("saving")) || 0;
+  const sort = params.get("sort") || "saving";
+  function change(key, value) {
+    const next = new URLSearchParams(params);
+    next.set(key, value);
+    setParams(next);
+  }
   const choices = [];
   let deadline = Infinity;
   for (const product of products || []) {
@@ -38,13 +44,14 @@ export default function OfferCollection() {
   }
   useDeadline(deadline);
   choices.sort((a, b) =>
-    sort === "saving"
+    (sort === "saving"
       ? b.savings - a.savings
       : sort === "low"
         ? a.offer.price - b.offer.price
         : sort === "high"
           ? b.offer.price - a.offer.price
-          : (b.product.offerStarted||0)-(a.product.offerStarted||0),
+          : (b.product.offerStarted||0)-(a.product.offerStarted||0)) ||
+      cardIdentity(a.product).localeCompare(cardIdentity(b.product)),
   );
   return (
     <section aria-label="Brand offers">
@@ -56,7 +63,7 @@ export default function OfferCollection() {
         <select
           aria-label="Minimum saving"
           value={minimum}
-          onChange={(e) => setMinimum(Number(e.target.value))}
+          onChange={(e) => change("saving", e.target.value)}
         >
           {[0, 10, 20, 30, 40, 50].map((n) => (
             <option key={n} value={n}>
@@ -67,7 +74,7 @@ export default function OfferCollection() {
         <select
           aria-label="Offer order"
           value={sort}
-          onChange={(e) => setSort(e.target.value)}
+          onChange={(e) => change("sort", e.target.value)}
         >
           <option value="saving">Biggest savings</option>
           <option value="recent">Newly discounted</option>
@@ -84,19 +91,9 @@ export default function OfferCollection() {
               : "No matching brand offers right now."}
         </p>
       )}
-      <div className="gd-deals">
-        {choices.slice(0, limit).map(({ product, offer }, i) => (
-          <ProductCard
-            key={product.id}
-            product={product}
-            matchedOffer={offer}
-            priority={i < 2}
-          />
-        ))}
-      </div>
-      {choices.length > limit && (
-        <button onClick={() => setLimit(limit + 24)}>More offers</button>
-      )}
+      {choices.length > 0 && <ProductFeed key={params.toString()} scope={params.toString()}
+        className="gd-deals" rows={distinctCards(choices.map(row => row.product))}
+        offers={new Map(choices.map(row => [row.product, row.offer]))} />}
     </section>
   );
 }

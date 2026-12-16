@@ -325,17 +325,19 @@ export function clearPublicProductReads() {
   publicReads.clear();
 }
 
-function readPublicProductData(path, {fresh = false, ...options} = {}) {
+function readPublicProductData(path, {fresh = false, pageSignal, ...options} = {}) {
   const cacheable = !Object.keys(options).length;
   const existing = publicReads.get(path);
-  if (cacheable && existing && (!existing.finished || (!fresh && Date.now() - existing.finished < publicReadLifetime))) {
+  if (cacheable && existing && !existing.pageSignal?.aborted && (!existing.finished || (!fresh && Date.now() - existing.finished < publicReadLifetime))) {
     return existing.promise;
   }
   const early = typeof window === "undefined" ? null : window.__gymdrobeCatalogueRequest;
   const reuse = cacheable && early?.url === API_URL + path && (!early.receivedAt || (!fresh && Date.now() - early.receivedAt < publicReadLifetime));
   if (reuse) delete window.__gymdrobeCatalogueRequest;
-  const entry = {finished: 0};
-  entry.promise = request(path, reuse ? {earlyRequest: early} : options).then(data => {
+  const entry = {finished: 0, pageSignal};
+  const requestOptions = reuse ? {earlyRequest: early} : options;
+  if (pageSignal) requestOptions.signal = pageSignal;
+  entry.promise = request(path, requestOptions).then(data => {
     entry.finished = Date.now();
     return data;
   }).catch(error => {
