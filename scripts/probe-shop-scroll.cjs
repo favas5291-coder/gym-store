@@ -13,6 +13,15 @@ async function review(browser, width) {
   const page = await ctx.newPage();
   page.setDefaultTimeout(22000);
   const timings = [];
+  const catalogue = [];
+  page.on("response", response => {
+    const url = new URL(response.url());
+    if (url.pathname !== "/api/products") return;
+    // No customer identifiers, URLs or arbitrary query strings in CI.
+    const view = url.searchParams.get("view") === "cards" ? "cards" : "other";
+    const timing = response.headers()["server-timing"] || "";
+    catalogue.push({view, status:response.status(), serverTiming:timing});
+  });
   await ctx.route("**/*", route => {
     const req = route.request();
     const {protocol, hostname} = new URL(req.url());
@@ -56,7 +65,7 @@ async function review(browser, width) {
     assert.equal(await item.getAttribute("href"), anchor);
     const after = await page.evaluate(() => window.scrollY);
     await page.screenshot({path: output + "/shop-" + width + "-back.png"});
-    const result = {width, counts, anchor, before, after, elapsedUntilMoreCardsMs: timings};
+    const result = {width, counts, catalogue, anchor, before, after, elapsedUntilMoreCardsMs: timings};
     console.log("SHOP_SCROLL", JSON.stringify(result));
     await writeFile(output + "/scroll-" + width + ".json", JSON.stringify(result, null, 2));
   } catch (err) {

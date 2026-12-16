@@ -2,12 +2,15 @@ import { useEffect, useState } from "react";
 import HomeEditorial from "../components/HomeEditorial.jsx";
 import { Link } from "react-router-dom";
 import { isNativeApp } from "../native/platform.js";
-import { readyShoppingPage } from "../utils/routePrefetch.js";
+import { prefetchRoute, readyShoppingPage } from "../utils/routePrefetch.js";
 
 
 export default function Home() {
   const [sections, setSections] = useState(() => ({page: readyShoppingPage("HomeProductSections")}));
   const [attempt, setAttempt] = useState(0);
+  // Resolve the shared department module while visitors see the campaign.
+  // The catalogue query starts only once a specific department is chosen.
+  useEffect(() => { prefetchRoute("/shop"); }, []);
   useEffect(() => {
     if (sections.page) return;
     let active = true;
