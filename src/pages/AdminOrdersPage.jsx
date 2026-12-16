@@ -823,6 +823,8 @@ function AdminOrderCard({
                             item.productId || item.id
                           }-${index}`}
                           item={item}
+                          token={token}
+                          locked={saving || !detailsReady}
                         />
 
                         <strong>

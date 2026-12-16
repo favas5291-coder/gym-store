@@ -337,7 +337,8 @@ try {
   assert.equal(await mrpPage.locator("#brand-advanced").count(),0);
   await mrpPage.getByLabel("Connected brand").selectOption(syncSource.id);
   await advanced(mrpPage).click();
-  await mrpPage.getByRole("button", {name:"Automatically Verify All MRPs"}).click();
+  await mrpPage.getByRole("button", {name:/Go to catalogue verification/}).click();
+  await mrpPage.getByRole("button", {name:"Connect, import and verify"}).click();
   await mrpPage.getByText("Verifying MRPs", {exact:true}).waitFor();
   await mrpPage.close();
   const check = await M.Job.findOne({mode:"prepare",active:true});

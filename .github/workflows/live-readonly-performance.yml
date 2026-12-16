@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - 'src/components/ProductFeed.jsx'
+      - 'src/components/PrivateCatalogue.jsx'
+      - 'src/components/ManualPurchaseItem.jsx'
       - 'scripts/probe-shop-scroll.cjs'
       - '.github/workflows/live-readonly-performance.yml'
   pull_request:

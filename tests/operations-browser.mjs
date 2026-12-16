@@ -61,6 +61,7 @@ const brand = {
   directShipping: true,
   enabled: false,
   spentTodayPaise: 0,
+  preference: "manual", generation: 0, waitMinutes: 0,
 };
 const purchase = {
   liveEnabled: false,
@@ -252,7 +253,10 @@ try {
       writes.push([path, body]);
       if (path === "purchasing/pause") purchase.paused = body.paused;
       else if (path === "purchasing/b1/test") brand.testedAt = new Date().toISOString();
-      else if (path === "purchasing/b1") Object.assign(brand, body, { testedAt: null });
+      else if (path === "purchasing/b1") Object.assign(brand, body, {
+        testedAt: null, preference: body.enabled ? "automatic" : "manual", generation: brand.generation + 1,
+      });
+      else if (path === "purchasing/b1/preference") Object.assign(brand, body, { generation: brand.generation + 1 });
       else throw Error("Unexpected write");
       return send({ message: "Request confirmed." });
     }
@@ -557,6 +561,9 @@ try {
   assert.ok(await button("Test connection").isDisabled());
   await page.getByLabel("Connected brand").selectOption("b1");
   assert.ok(await page.locator(".ops-approval input").isDisabled());
+  const purchasingChoice = page.getByRole("combobox", { name: "Purchasing preference", exact: true });
+  assert.equal(await purchasingChoice.inputValue(), "manual");
+  assert.equal(await purchasingChoice.locator("option:disabled").count(), 2);
   assert.equal(writes.length, 0);
   purchase.liveEnabled = true;
   await page.goto(root + "/admin/operations?brand=b1", { waitUntil: "domcontentloaded" });
@@ -591,6 +598,20 @@ try {
       expensesPaise: 2000,
     },
   ]);
+  assert.equal(await purchasingChoice.inputValue(), "automatic");
+  await purchasingChoice.selectOption("wait");
+  await enter("minutes", "15");
+  await Promise.all([
+    page.waitForResponse(r => r.url().endsWith("/api/admin/purchasing") && r.ok()),
+    button("Save purchasing preference").click(),
+  ]);
+  assert.deepEqual(writes.at(-1), ["purchasing/b1/preference", { preference: "wait", waitMinutes: 15, generation: 1 }]);
+  await purchasingChoice.selectOption("manual");
+  await Promise.all([
+    page.waitForResponse(r => r.url().endsWith("/api/admin/purchasing") && r.ok()),
+    button("Save purchasing preference").click(),
+  ]);
+  assert.deepEqual(writes.at(-1), ["purchasing/b1/preference", { preference: "manual", waitMinutes: 0, generation: 2 }]);
   await click("View purchasing issues (1)");
   await page.getByText(/Do not repurchase/).waitFor();
   await capture("brand", 390);
@@ -602,7 +623,7 @@ try {
   assert.equal(purchase.paused, true);
   page.once("dialog", (dialog) => dialog.dismiss());
   await button("Lift global pause").click();
-  assert.equal(writes.length, 3);
+  assert.equal(writes.length, 5);
   await button("Disable for Motion Supply").click();
   await page.getByText("Policy off").waitFor();
   assert.deepEqual(writes.at(-1), ["purchasing/b1", { enabled: false }]);

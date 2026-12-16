@@ -1,0 +1,12 @@
+.pi-page details.dc-panel { background:#f6f9f6; padding:16px 20px; border:1px solid #d8e3da; overflow-wrap:anywhere }
+.dc-panel>summary { color:#104c40; font-weight:700 }
+.dc-panel>summary span,.dc-panel header span { display:inline-block; font-size:.83rem; font-weight:500; padding:4px 10px; border-radius:16px; background:#deede4; margin-inline-start:6px }
+.dc-panel textarea { font:inherit; font-weight:400; color:inherit; width:100%; resize:vertical; border:1px solid #adbbb2; border-radius:8px; padding:10px }
+.dc-panel label { min-width:0 }
+.dc-panel small { color:#415c53 }
+.dc-panel article { background:#fff; border:1px solid #d8e3da; border-radius:12px; padding:16px; margin:16px 0 0 }
+.dc-panel article header { display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:space-between }
+.dc-panel .pi-actions { margin:14px 0 }
+.dc-panel .pi-actions button[type=button] { color:#104c40; border:1px solid #adc7ba; background:white }
+.dc-choice { display:flex; flex-wrap:wrap; gap:6px 16px; padding:12px; background:#f5f8f6; font-size:14px }
+.dc-panel [role=alert] { color:#933a12 }

@@ -1099,6 +1099,43 @@ function Workforce({ data, signalTime }) {
   );
 }
 
+function PurchasePreference({ brand, submit, busy }) {
+  const [preference, setPreference] = useState(brand.preference);
+  // A server without the versioned endpoint cannot safely accept a new mode.
+  if (!Number.isSafeInteger(brand.generation) ||
+      !["manual", "automatic", "wait"].includes(brand.preference)) return null;
+  function save(event) {
+    event.preventDefault();
+    if (busy || (!brand.enabled && preference !== "manual")) return;
+    const values = new FormData(event.currentTarget);
+    const waitMinutes = preference === "wait" ? Number(values.get("minutes")) : 0;
+    if (preference === "wait" && (!Number.isInteger(waitMinutes) || waitMinutes < 1 || waitMinutes > 1440)) return;
+    submit(brand.id + "/preference", "PUT", { preference, waitMinutes, generation: brand.generation });
+  }
+  return <form onSubmit={save}>
+    <h4>Who places the brand order?</h4>
+    <div className="ops-fields">
+      <label>Purchasing preference
+        <select value={preference} onChange={event => setPreference(event.target.value)} disabled={busy}>
+          <option value="manual">Manual</option>
+          <option value="automatic" disabled={!brand.enabled}>Automatic</option>
+          <option value="wait" disabled={!brand.enabled}>Give me time to take over</option>
+        </select>
+      </label>
+      {preference === "wait" && <label>Time to take over (minutes)
+        <input name="minutes" type="number" inputMode="numeric" min="1" max="1440" step="1"
+          required disabled={busy} defaultValue={brand.waitMinutes || ""} />
+      </label>}
+    </div>
+    <p>{!brand.enabled ? "Manual fulfilment only. Automatic purchasing needs a separately approved policy." :
+      preference === "wait" ? "Claim an item in Orders before the countdown ends. After that, eligible items can be ordered automatically within the approved limits." :
+      preference === "automatic" ? "Eligible items can be ordered automatically within the approved limits." :
+      "Use Orders to take ownership of each item. Submitted supplier orders are unaffected."}</p>
+    <button type="submit" disabled={busy || (!brand.enabled && preference !== "manual") ||
+        (brand.preference === preference && preference !== "wait")}>Save purchasing preference</button>
+  </form>;
+}
+
 function LimitsForm({ brand, snapshot, submit, busy }) {
   const [error, setError] = useState("");
   const [approved, setApproved] = useState(false);
@@ -1169,6 +1206,8 @@ function LimitsForm({ brand, snapshot, submit, busy }) {
           </div>
         )}
       </div>
+      <PurchasePreference key={[brand.id, brand.preference, brand.waitMinutes, brand.generation].join("-")}
+        brand={brand} submit={submit} busy={busy} />
       {!brand.enabled && brand.connected && (
         <form
           onSubmit={enable}
