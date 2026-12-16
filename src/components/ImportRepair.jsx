@@ -214,11 +214,12 @@ export default function ImportRepair({
     : null;
   const problems = importProblems(latest);
   const connectionRequired = latest?.status === "connection-required";
+  const catalogueUnchecked = !verification.checked && (!source.platform || !!verification.problem);
   const revision = latest?._id + "-" + latest?.status;
   useEffect(() => {
     // The live scan has lightweight checkpoints. Rebuilding a catalogue
     // preview on each batch would compete with the worker for the database.
-    if (active || (!source.platform && !verification.checked)) {
+    if (active || catalogueUnchecked) {
       preview(null);
       return;
     }
@@ -287,6 +288,7 @@ export default function ImportRepair({
     active,
     scanning,
     verification.checked,
+    catalogueUnchecked,
     source.platform,
     revision,
     reload,
@@ -590,7 +592,7 @@ export default function ImportRepair({
                 : "Connected"}
         </span>
       </div>
-      <ImportStatus {...{ detail, busy, review, plan }} view={verification}
+      <ImportStatus {...{ detail, busy, review, plan, token, request }} view={verification}
         go={scroll} verify={verifyAll} retry={retryFailures} />
       <div className="pub-totals">
         {[

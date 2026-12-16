@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { indiaDate, rangeError, activityQuery, workerStatus, jobView } from "../src/utils/marketplaceActivity.js";
+import { indiaDate, rangeError, activityQuery, oldestReadyJob, workerStatus, jobView } from "../src/utils/marketplaceActivity.js";
 
 test("marketplace periods use inclusive Indian dates and never include stale custom dates", () => {
   assert.equal(indiaDate(Date.parse("2026-04-03T18:29:59Z")), "2026-04-03");
@@ -29,4 +29,15 @@ test("marketplace scan progress never equates inspected rows to products for sal
   for (const change of [{expected:null},{inspected:30},{state:"partial"},{active:false}])
     assert.equal(jobView({...job, ...change}).percent, null);
   assert.equal(jobView({...job, inspected:30, active:false, state:"completed"}).percent,100);
+});
+
+test("product filter values are encoded and future retries do not count as overdue", () => {
+  const query = activityQuery({ period: "today", search: " 0001&2 ", method: "page", job: "aa", restriction: "mrp" });
+  assert.equal(query, "period=today&search=0001%262&method=page&restriction=mrp&job=aa");
+  const now = "2026-04-03T18:30:00Z";
+  const jobs = [{ name: "Later", queuedAt: "2026-04-03T18:31:00Z" }, { name: "Current", queuedAt: null }];
+  assert.equal(oldestReadyJob(jobs, now), null);
+  jobs.push({ name: "Oldest", queuedAt: "2026-04-03T18:28:00Z" }, { name: "Second", queuedAt: now });
+  assert.equal(oldestReadyJob(jobs, now).name, "Oldest");
+  assert.equal(oldestReadyJob(jobs, now).seconds, 120);
 });

@@ -126,6 +126,7 @@ test("only the assigned admin can use a matching, current brand link", () => {
   assert.equal(purchaseLink({ ...purchase, variantId: "gid://shopify/ProductVariant/123" }), line.sourceUrl);
   for (const override of [
     { assignedToMe: false },
+    { receiptOnly: true },
     { purchasedAt: "2026-11-01" },
     { allowedStatuses: ["Supplier stock issue"] },
     { sourceDomain: null },
@@ -149,4 +150,16 @@ test("problem reporting only offers permitted transitions", () => {
   assert.deepEqual(problemStatuses({
     allowedStatuses: ["Purchased", "Supplier stock issue", "Cancellation requested", "Shipped"],
   }), ["Supplier stock issue", "Cancellation requested"]);
+});
+
+test("a receipt after stock changes requires confirmation and preserves the version", () => {
+  const item = { ...line, receiptOnly: true, allowedStatuses: ["Purchased"] };
+  const draft = {
+    ...purchaseDraft(item), supplierOrderNumber: "LAST-UNIT", purchaseAmount: "799",
+  };
+  assert.throws(() => purchaseUpdate(item, draft), /existing supplier receipt/);
+  assert.deepEqual(purchaseUpdate(item, { ...draft, receiptConfirmed: true }), {
+    version: 2, status: "Purchased", receiptConfirmed: true,
+    purchaseAmount: 799, supplierOrderNumber: "LAST-UNIT",
+  });
 });

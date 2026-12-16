@@ -36,6 +36,7 @@ function Metrics({ entries }) {
 }
 
 function RecordForm({ item, onSave, close, problem, locked }) {
+  const reconcile = !problem && item.receiptOnly;
   const statuses = problem ? problemStatuses(item) :
     item.purchasedAt ? item.allowedStatuses : ["Purchased"];
   const [draft, setDraft] = useState(() => {
@@ -66,10 +67,11 @@ function RecordForm({ item, onSave, close, problem, locked }) {
   return (
     <form onSubmit={submit} autoComplete="off" className="mf-edit">
       <fieldset disabled={saving || locked}>
-        <legend>{problem ? "Report a problem" : "Record this item"}</legend>
+        <legend>{problem ? "Report a problem" : reconcile ? "Record existing receipt" : "Record this item"}</legend>
         <p>
           {problem
             ? "Select the issue. This flags the item for review. No refund or cancellation is sent."
+            : reconcile ? "Use the order number and actual amount from the brand receipt. You can add tracking after saving."
             : "Record totals for the full quantity. Split shared expenses across items once. Leave unknown costs blank. Saving a new purchase records its time."}
         </p>
         <div className="mf-fields">
@@ -113,7 +115,7 @@ function RecordForm({ item, onSave, close, problem, locked }) {
             Include payment fees, taxes and any extra charges in other expenses.
             Enter 0 for confirmed zero costs.
           </p>
-          <div className="mf-fields">
+          {!reconcile && <div className="mf-fields">
             <label>
               Courier
               <input
@@ -148,8 +150,18 @@ function RecordForm({ item, onSave, close, problem, locked }) {
               Expected delivery
               <input {...field("expectedDeliveryDate")} type="date" />
             </label>
-          </div>
+          </div>}
         </>}
+        {reconcile && (
+          <label className="mf-receipt-confirm">
+            <input
+              type="checkbox" required
+              checked={draft.receiptConfirmed === true}
+              onChange={e => setDraft({ ...draft, receiptConfirmed: e.target.checked })}
+            />
+            I checked the existing brand receipt for this item, its options and quantity.
+          </label>
+        )}
         <p>
           Saving only updates this internal record. Manage customer
           notifications, order changes and refunds in{" "}
@@ -211,6 +223,7 @@ export default function ManualPurchaseItem({ item, token, locked, onChanged, onE
   const link = purchaseLink(item);
   const statuses = item.allowedStatuses || [];
   const canRecord = !item.purchasedAt && item.assignedToMe && statuses.includes("Purchased");
+  const canLock = item.assignedToMe && statuses.includes("Awaiting supplier receipt");
   const path = "/" + encodeURIComponent(item.id);
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
@@ -389,7 +402,25 @@ export default function ManualPurchaseItem({ item, token, locked, onChanged, onE
                 </button>}
               </div>
             </>}
-            {canRecord && !link && <p role="alert">Original product link needs review. Do not place a new order.</p>}
+            {canRecord && !link && item.status !== "Awaiting supplier receipt" && <p role="alert">
+              {item.receiptOnly ? "Only record an existing receipt. Do not place another order." :
+                "Original product link needs review. Do not place a new order."}
+            </p>}
+            {canLock && (mode === "lock" ?
+              <div role="alert">
+                <p>If you submitted an order and are waiting for confirmation, lock this item.
+                  You can only record the receipt after that. Automatic purchasing stays paused.</p>
+                <div className="mf-actions">
+                  <button type="button" disabled={busy}
+                    onClick={() => act("save", { version: item.version, status: "Awaiting supplier receipt", submitted: true })}>
+                    Lock for receipt
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => edit("")}>Cancel</button>
+                </div>
+              </div> :
+              <button type="button" disabled={disabled} onClick={() => edit("lock")}>
+                Submitted, waiting for confirmation
+              </button>)}
             {item.canRelease && item.assignedToMe && (mode === "release" ?
               <div role="alert">
                 <p>Release only if you have not submitted an order on the brand site. This can restart automatic purchasing.</p>
@@ -455,7 +486,7 @@ export default function ManualPurchaseItem({ item, token, locked, onChanged, onE
           {!editing && !error && <div className="mf-actions">
             {(canRecord || (item.purchasedAt && statuses.length > 0)) &&
               <button type="button" disabled={disabled} onClick={() => edit("receipt")} className="mf-primary">
-                {canRecord ? "Record supplier order" : "Update details"}
+                {canRecord ? (item.receiptOnly ? "Record existing receipt" : "Record supplier order") : "Update details"}
               </button>}
             {problemStatuses(item).length > 0 &&
               <button type="button" disabled={disabled} onClick={() => edit("problem")}>Report a problem</button>}

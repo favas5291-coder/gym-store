@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { connectionChanges, verificationView } from "../src/utils/importVerification.js";
+import { connectionChanges, connectionView, verificationView, savedConnectionCheck } from "../src/utils/importVerification.js";
 import { updateProgress } from "../src/utils/scanProgress.js";
 
 const source = { id:"brand", revision:2, platform:"" };
@@ -60,4 +60,47 @@ test("a queued follow-up forces a fresh settings read and cosmetic polling does 
   assert.equal(next.jobs[1]._id,"older");
   assert.equal(updateProgress(prior,{...response,verification:{pending:false}}),null);
   assert.equal(updateProgress(prior,{...response,revision:3}),null);
+});
+
+test("a saved feed is a configuration, not evidence of a readable catalogue", () => {
+  const brand = { ...source, origin:"https://brand.example", feed:"https://brand.example/", platform:"feed" };
+  for (const issue of ["homepage","credentials","policy-unknown","needs-access","unreachable"]) {
+    const view = verificationView({...detail,source:brand,verification:{stage:"catalogue",issue}});
+    assert.equal(view.checked,false);
+    assert.equal(view.stage,"Catalogue access");
+    assert.ok(view.problem?.[1]);
+  }
+  const evidence = verificationView({...detail,source:brand,total:12,verification:{stage:"verification",issue:"needs-access"}});
+  assert.equal(evidence.checked,true);
+  assert.equal(evidence.problem[2],"prices");
+  const expired = verificationView({...detail,source:{...brand,mrpAutomation:{expired:true}}});
+  assert.equal(expired.canVerify,true);
+});
+
+test("connection test reveals only known labels and safe field names", () => {
+  const source = {feed:"https://brand.example/?token=secret",origin:"https://brand.example?code=secret"};
+  const failed = connectionView(source,{valid:false,stage:"catalogue",type:"feed",issue:"policy-unknown",
+    fields:["secret=123", "sku"]});
+  assert.equal(failed.origin,"https://brand.example");
+  assert.equal(failed.type,"Feed");
+  assert.equal(failed.problem[0],"Access policy unavailable");
+  assert.deepEqual(failed.fields,[]);
+  const check = connectionView(source,{valid:true,stage:"complete",type:"feed",
+    fields:["sku","sku","name","authorization","https://brand.example?secret", {sku:"not a label"}]});
+  assert.deepEqual(check.fields,["sku","name"]);
+  assert.equal(check.valid,true);
+  assert.doesNotMatch(JSON.stringify([failed,check]),/secret|authorization/);
+  assert.equal(connectionView(source,{valid:true,issue:"homepage"}).valid,false);
+});
+
+test("saved diagnostics never mask a new incident, changed source, or independent MRP issue", () => {
+  const check = {revision:2,checkedAt:"2026-08-02T01:00:00Z",valid:true};
+  const current = {...source,connectionCheck:check};
+  assert.equal(savedConnectionCheck(current, {createdAt:"2026-08-01T01:00:00Z"}), check);
+  assert.equal(savedConnectionCheck(current, {updatedAt:"2026-08-03T01:00:00Z"}), null);
+  assert.equal(savedConnectionCheck(current, {active:true}), null);
+  assert.equal(savedConnectionCheck({...current,revision:3}), null);
+  const view = verificationView({...detail, source:current, verification:{stage:"verification",issue:"mrp-source"}});
+  assert.equal(view.stage,"Price verification");
+  assert.equal(view.problem[2],"prices");
 });

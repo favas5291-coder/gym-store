@@ -40,6 +40,11 @@ export function purchaseUpdate(item, draft) {
     throw Error("Refresh this order to check the available statuses.");
   const previous = purchaseDraft(item);
   const patch = { version: item.version, status: draft.status };
+  if (item.receiptOnly && draft.status === "Purchased") {
+    if (draft.receiptConfirmed !== true)
+      throw Error("Confirm the existing supplier receipt for this exact item.");
+    patch.receiptConfirmed = true;
+  }
   for (const key of editable) {
     const value = String(draft[key] ?? "").trim();
     if (value === previous[key]) continue;
@@ -121,7 +126,7 @@ export function optionText(item) {
 // The server approves the exact destination for this operator. Never rebuild
 // a partner link in the client or fall back to another option when it changes.
 export function purchaseLink(item) {
-  if (item?.assignedToMe !== true || typeof item.sourceDomain !== "string" ||
+  if (item?.assignedToMe !== true || item.receiptOnly || typeof item.sourceDomain !== "string" ||
       !Number.isSafeInteger(item.version) || item.purchasedAt ||
       !item.allowedStatuses?.includes("Purchased")) return "";
   const value = productLink(item.sourceUrl);

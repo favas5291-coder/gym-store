@@ -21,10 +21,14 @@ export function rangeError({ period, from, to }, today = indiaDate()) {
     ? "Choose at most 366 days." : "";
 }
 
-export function activityQuery({ brand, period, from, to, active }) {
+export function activityQuery({ brand, period, from, to, active, search, method, restriction, job }) {
   const params = new URLSearchParams({ period });
   if (brand) params.set("brand", brand);
   if (active) params.set("active", "1");
+  if (search?.trim()) params.set("search", search.trim());
+  if (method) params.set("method", method);
+  if (restriction) params.set("restriction", restriction);
+  if (job) params.set("job", job);
   if (period === "custom") {
     params.set("from", from);
     params.set("to", to);
@@ -49,4 +53,16 @@ export function jobView(job) {
   if (job.mode === "import") return { ...view, title: "Catalogue import" };
   if (job.mode === "sync") return { ...view, title: "Scheduled sync" };
   return view;
+}
+
+// Show only jobs eligible to run. A scheduled retry is not queue congestion.
+export function oldestReadyJob(jobs, asOf) {
+  const now = Date.parse(asOf);
+  let result = null;
+  for (const job of jobs) {
+    const at = Date.parse(job.queuedAt);
+    if (Number.isFinite(at) && at <= now && (!result || at < result.at))
+      result = { at, name: job.name, seconds: Math.floor((now - at) / 1000) };
+  }
+  return result;
 }

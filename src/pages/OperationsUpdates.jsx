@@ -140,7 +140,7 @@ function Samples({ title, rows }) {
       <h3>{title}</h3>
       {rows.length ? (
         <dl className="ops-values">
-          {rows.map(({ metric, device, name, p75, samples, target }) => {
+          {rows.map(({ metric, device, name, p50, p75, p95, samples, target }) => {
             const unit = metric === "CLS" ? "" : " ms";
             const warning = Number.isFinite(p75) && Number.isFinite(target) && p75 > target;
             return (
@@ -148,6 +148,8 @@ function Samples({ title, rows }) {
                 <dt>{name || (device + " · " + (metrics[metric] || metric))}
                   <small>{Number.isFinite(target) && <>{metric && metric + " · "}Target {measurement(target, unit)} · </>}
                     {samples} {samples === 1 ? "sample" : "samples"}</small>
+                  {Number.isFinite(p50) && Number.isFinite(p95) &&
+                    <small>Median {measurement(p50)} · p95 {measurement(p95)}</small>}
                 </dt>
                 <dd>{warning && <span className="ops-tag">Over target</span>} {measurement(p75, unit)}</dd>
               </div>
@@ -157,6 +159,28 @@ function Samples({ title, rows }) {
       ) : <p>No samples recorded.</p>}
     </>
   );
+}
+
+const capacityStatus = {
+  normal: "Normal capacity", protecting: "Giving checkout priority", recovering: "Restoring import capacity",
+};
+const pressure = {
+  checkout: "checkout in progress", latency: "slow checkout", errors: "checkout errors",
+  database: "database demand", memory: "high memory use",
+};
+
+function CheckoutCapacity({ value }) {
+  if (!value || !Object.hasOwn(capacityStatus, value.state)) return null;
+  return <>
+    <h3>Import capacity · This server</h3>
+    <p>{capacityStatus[value.state]}{pressure[value.reason] ? " · " + pressure[value.reason] : ""}</p>
+    <dl className="ops-values">
+      <div><dt>Checkout and payment requests in progress</dt><dd>{value.quotesInFlight}</dd></div>
+      <div><dt>Active catalogue readers</dt><dd>{value.activeReaders}</dd></div>
+      <div><dt>Extra readers allowed</dt><dd>{value.optionalLimit}</dd></div>
+      <div><dt>Optional checks deferred since restart</dt><dd>{value.deferred}</dd></div>
+    </dl>
+  </>;
 }
 
 export function PerformanceReport({ report, time }) {
@@ -182,6 +206,7 @@ export function PerformanceReport({ report, time }) {
         <summary>Speed and availability <ChevronDown aria-hidden="true" size={18} /></summary>
         {valid && (
           <>
+            <CheckoutCapacity value={data.checkoutPriority} />
             <h3>Automated checks</h3>
             <p>Latest result and share of successful checks over the past 24 hours.</p>
             {data.checks.length ? (

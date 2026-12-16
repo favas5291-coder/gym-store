@@ -255,6 +255,20 @@
   gap: 5px;
   font-weight: 600;
 }
+.mf-edit .mf-receipt-confirm {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+  font-weight: 600;
+}
+.mf-page .mf-receipt-confirm input {
+  flex: none;
+  width: 20px;
+  min-height: 20px;
+  margin: 0;
+  accent-color: var(--mf-ink);
+}
 .mf-edit .mf-actions {
   margin-top: 20px;
 }

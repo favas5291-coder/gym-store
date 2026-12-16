@@ -10,3 +10,13 @@
 .dc-panel .pi-actions button[type=button] { color:#104c40; border:1px solid #adc7ba; background:white }
 .dc-choice { display:flex; flex-wrap:wrap; gap:6px 16px; padding:12px; background:#f5f8f6; font-size:14px }
 .dc-panel [role=alert] { color:#933a12 }
+.dc-panel fieldset { min-width:0; padding:0; margin:0; border:0 }
+.dc-panel label { grid-template-columns:minmax(0,1fr) }
+.dc-panel .dc-link { background:transparent; padding:6px 0; color:#104c40; text-decoration:underline; text-underline-offset:4px }
+.dc-panel .dc-preview { background:#fff; border:1px solid #d8e3da; border-radius:12px; padding:14px; margin:6px 0 16px }
+.dc-panel .dc-preview details { margin:0 0 12px; border:0; padding:0 }
+.dc-panel .dc-preview .pi-fields { gap:0 12px }
+.dc-panel .dc-sample { display:grid; gap:10px; margin-top:10px; grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr)) }
+.dc-sample > div { display:grid; align-content:start; gap:5px; padding:10px; border-radius:8px; background:#f4f7f5; font-size:.92rem }
+.dc-panel .dc-rejects { color:#733805; margin-top:12px; padding:12px 12px 0; background:#fff7e8; border-radius:8px }
+.dc-rejects ul { margin:6px 0; padding-left:18px }

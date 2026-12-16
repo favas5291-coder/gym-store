@@ -239,7 +239,9 @@ try {
       ],
       field: [{ device: "mobile", metric: "CLS", p75: 0.03, samples: 8, target: 0.1 },
         { device: "mobile", metric: "Batch", p75: 870, samples: 23, target: null }],
-      apis: [{ name: "Search", p75: 610, samples: 12, target: 400 }],
+      apis: [{ name: "Search", p50: 210, p75: 610, p95: 970, samples: 12, target: 400 }],
+      checkoutPriority: { state: "protecting", reason: "latency", quotesInFlight: 0,
+        activeReaders: 1, optionalLimit: 0, deferred: 3 },
       diagnostics: [{name:"Database · Cards", p75: 48, samples: 13}],
       releases: [{release:"aaaaaaaaaaaa",apis:[{ name:"Catalogue", p75: 211, samples: 13, target:800 }]}],
       errors: [{ name:"Search", client:1,server:0,timeout:2,closed:0 }],
@@ -445,6 +447,8 @@ try {
   await click("Speed and availability");
   await speed.getByText("Review Search", { exact: true }).waitFor();
   await speed.getByText("Over target", { exact: true }).waitFor();
+  await speed.getByText("Giving checkout priority · slow checkout", { exact: true }).waitFor();
+  await speed.getByText("Median 210 ms · p95 970 ms", { exact: true }).waitFor();
   await speed.getByText("0.03", { exact: true }).waitFor();
   await speed.getByText("870 ms", {exact:true}).waitFor();
   await speed.getByText(/2 timeouts/).waitFor();
@@ -458,7 +462,8 @@ try {
   assert.equal(await preference.inputValue(), "off");
   assert.deepEqual(inboxWrites, []);
   for (const width of [390, 1366]) {
-    await page.setViewportSize({width, height: 1350});
+    await page.setViewportSize({width, height: width < 500 ? 3100 : 2100});
+    await page.locator(".ops-updates").evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
     await page.locator(".ops-updates").screenshot({ path: output + "/updates-" + engine.name() + "-" + width + ".png" });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   }

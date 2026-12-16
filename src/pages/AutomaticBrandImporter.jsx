@@ -1,3 +1,4 @@
+import ImportBatches from "./ImportBatches";
 import PrivateCatalogue from "../components/PrivateCatalogue";
 import { connectionChanges, verificationView } from "../utils/importVerification";
 import { importProblems, listingProgress } from "../utils/brandPublication";
@@ -245,11 +246,14 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
   const [supplierError, setSupplierError] = useState("");
   const [loading, setLoading] = useState(false);
   const origin = originFor(form.website);
+  const [privateDraft, setPrivateDraft] = useState(null);
+  const [viewJob, setViewJob] = useState(null);
   const website = useRef(null);
   const fillWebsite = (value) => {
     update({ ...initial, website: value.trim() });
     setSetup(false);
     setReconnect(false);
+    setPrivateDraft(null);
   };
 
   useEffect(() => {
@@ -319,10 +323,12 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
   const set = (k, v) => update((f) => ({ ...f, [k]: v }));
   return (
     <>
-    <PrivateCatalogue {...{ token, request, run, busy }} onConnect={(value) => {
+    <PrivateCatalogue {...{ token, request, run, busy, viewJob }} onConnect={(value) => {
       const url = originFor(value);
       if (!busy && url) {
         fillWebsite(url);
+        // A completed private upload should not be enqueued again as a URL import.
+        setSetup(true);
         website.current?.focus();
       }
     }} />
@@ -349,6 +355,18 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
               });
           if (result.setupRequired) {
             setSetup(true);
+            // The server must confirm that there is no supplier. A short or
+            // outdated list here cannot authorise a second import path.
+            if (!setup && result.canStage === true) {
+              const value = form.website.trim();
+              const entry = new URL(/^[a-z]+:/i.test(value) ? value : "https://" + value);
+              const { results } = await request(token, "/drafts", "POST", {
+                urls: [entry.origin + entry.pathname + entry.search],
+              });
+              const draft = results?.[0];
+              if (!draft?.id || draft.origin !== origin) throw Error("Check private drafts for this website.");
+              setPrivateDraft(draft);
+            }
             return;
           }
           try {
@@ -379,6 +397,13 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
           placeholder="https://coitonic.com"
         />
       </label>
+      {privateDraft && <div className="pi-terms">
+        <p role="status">{privateDraft.queued ? "Private import queued." : "Private import already running."}
+          {" "}You can close this page. Supplier setup is only needed before publication.</p>
+        <button type="button" className="pub-secondary" onClick={() => setViewJob({ id:privateDraft.id })}>
+          View draft progress
+        </button>
+      </div>}
       {setup && (
         <>
           <label>
@@ -522,7 +547,7 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
           ? "Checking brand…"
           : openManagement
             ? "Open connected brand"
-            : "Import All Products"}
+            : "Import all products"}
       </button>
       {existing ? (
         <p>Using saved settings for {existing.name}.</p>
@@ -781,8 +806,14 @@ export default function AutomaticBrandImporter() {
     setPollError("");
     current.current = null;
     if (!id) return;
-    let timer;
+    let timer, reading = false;
+    function visibility() {
+      clearTimeout(timer);
+      if (!document.hidden) poll();
+    }
     async function poll() {
+      if (c.signal.aborted || reading || document.hidden) return;
+      reading = true;
       const snapshot = current.current;
       const previous = snapshot?.detail;
       try {
@@ -800,11 +831,14 @@ export default function AutomaticBrandImporter() {
       } catch {
         if (!c.signal.aborted) setPollError("Could not refresh the catalogue. Retrying automatically.");
       } finally {
-        if (!c.signal.aborted) timer = setTimeout(poll, current.current?.detail?.scan?.active ? 3000 : 4000);
+        reading = false;
+        if (!c.signal.aborted && !document.hidden) timer = setTimeout(poll, current.current?.detail?.scan?.active ? 3000 : 4000);
       }
     }
+    document.addEventListener("visibilitychange", visibility);
     poll();
     return () => {
+      document.removeEventListener("visibilitychange", visibility);
       clearTimeout(timer);
       c.abort();
       current.current = null;
@@ -1001,6 +1035,8 @@ export default function AutomaticBrandImporter() {
                   </button>
                 ))}
               </div>
+              <ImportBatches key={source.id + "-" + source.revision + "-" + source.paused}
+                {...{ source, token, request, run, busy, refresh }} />
               <Edit
                 busy={busy}
                 key={id + "-" + source.revision}

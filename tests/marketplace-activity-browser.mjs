@@ -37,11 +37,12 @@ try {
     return respond(route, {
       asOf, period, brands,
       counts:{brands:total, discovered: total*98, imported:total*90, added:period === "today" ? 3 : 0,
-        adding:2, queued:6, visible:total*90, shoppable:total*26, variants:null, activated:5,
+        adding:2, queued:6, attention:21, visible:total*90, shoppable:total*26, variants:null, activated:5,
         sold:1, held:total*90-total*26-1, mrp:21, unknown:1, errors:1, updated:79, inspected:86},
-      jobs:[{id:"scan", brand:brandId, name:brands[0].name, state:"running", mode:"import", active:true,
-        inspected:52, expected:104, errors:0, adding:2, queued:6, current:"Fixture fitness tee",
-        activatedProducts:4, activatedVariants:8,
+      jobs:[{id:"f".repeat(24), brand:brandId, name:brands[0].name, state:"running", mode:"import", active:true,
+        inspected:52, expected:104, errors:0, adding:2, queued:6, current:"Fixture fitness tee", nextAction:"Check a sample SKU",
+        activatedProducts:4, activatedVariants:8, stage:"import", methodA:50, methodB:2,
+        recovered:2, duplicates:3, imported:4, updated:48, skipped:0, review:0,
         speed:50, startedAt:asOf, lastSuccess:asOf, nextRun:"2026-04-08T06:35:00.000Z"}],
       workers:[{id:"inventory", status:"Active", heartbeat:asOf, lastWork:asOf},
         {id:"pricing", status:"Active", heartbeat:"2026-04-08T06:26:00.000Z", lastWork:asOf}],
@@ -64,8 +65,9 @@ try {
   const button = name => panel.getByRole("button",{name});
   const dialog = panel.getByRole("dialog");
   await button(/Products imported 180/).waitFor();
-  await button(/Added today 3/).waitFor();
+  await button(/Products added today 3/).waitFor();
   await button(/Adding now 2/).waitFor();
+  await button(/Needs action 21/).waitFor();
   const before = calls.length;
   await page.waitForResponse(res => res.url().includes("/admin/operations/marketplace?"));
   assert.equal(calls.length, before+1);
@@ -73,7 +75,12 @@ try {
   await button("All metrics").click();
   await button(/Shoppable variants Unknown/).waitFor();
   const capture = async (width, which, target) => {
-    await page.setViewportSize({width, height:width < 500 && target === panel ? 1900 : 940});
+    await page.setViewportSize({width, height:width < 500 && target === panel ? 2400 : 1060});
+    if (target === panel) {
+      await panel.evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      if (width < 500 && await panel.locator(".gdlive-catalogue").isVisible()) assert.equal(await panel.locator(".gdlive-catalogue")
+        .evaluate(el => getComputedStyle(el).gridTemplateColumns.split(" ").length), 2);
+    }
     assert.ok(await target.evaluate(el => el.scrollWidth <= el.clientWidth));
     if (target === panel)
       assert.equal(await button(/Products imported/).evaluate(el => getComputedStyle(el).color), "rgb(16, 68, 59)");
@@ -83,8 +90,10 @@ try {
   for (const width of [1440,390]) await capture(width,"activity",panel);
   await button(/View activity/).click();
   await dialog.getByText(/Running · 50%/).waitFor();
+  await dialog.getByText(/Check a sample SKU/).waitFor();
   await dialog.getByText(/Activated · 4 products · 8 variants/).waitFor();
   await dialog.getByText("No recent signal").waitFor();
+  await dialog.getByText(/Recovered · 2 · Duplicates skipped · 3/).waitFor();
   assert.match(await dialog.innerText(), /Fixture fitness tee/);
   await capture(390,"jobs",dialog);
   await page.keyboard.press("Escape");
@@ -98,6 +107,19 @@ try {
   await dialog.getByText("Demo leggings 21").waitFor();
   assert.equal(calls.at(-1).page,"2");
   await dialog.getByRole("button",{name:"Close activity"}).click();
+  const refine = panel.locator(".gdlive-refine");
+  await refine.locator("summary").click();
+  await refine.getByLabel("Product or SKU").fill("000-XS");
+  await refine.getByLabel("Last import method").selectOption("page");
+  await refine.getByLabel("Restriction").selectOption("mrp");
+  await refine.getByLabel("Last job").selectOption("f".repeat(24));
+  await button("Apply filters").click();
+  await button(/Needs action 21/).waitFor();
+  assert.deepEqual(calls.at(-1),{period:"today",search:"000-XS",method:"page",restriction:"mrp",job:"f".repeat(24)});
+  await capture(390,"filters",panel);
+  await button("Clear filters").click();
+  await button(/Products imported 180/).waitFor();
+  await refine.locator("summary").click();
   await panel.getByLabel("Filter by brand").selectOption(brandId);
   await button(/Products imported 90/).waitFor();
   await panel.getByLabel("Activity period in India").selectOption("custom");
