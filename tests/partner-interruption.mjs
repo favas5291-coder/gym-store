@@ -11,7 +11,11 @@ process.once("message", async ({ dbName }) => {
   const mongoose = require("mongoose");
   await mongoose.connect(process.env.GYMDROBE_TEST_MONGO_URI, { dbName });
   const { tick } = require("./utils/partner/worker");
-  await tick(async () => {
+  await tick(async (source, url) => {
+    // The child has a fresh access-policy cache. Fail only the feed, so this
+    // tests recovery from an interrupted page, independently of policy denial.
+    if (new URL(url, source.origin).pathname === "/robots.txt")
+      return { buffer: Buffer.from("User-agent: *\nAllow: /\n"), type: "text/plain", url };
     throw Error("Controlled page two outage");
   });
   process.send("checkpointed");

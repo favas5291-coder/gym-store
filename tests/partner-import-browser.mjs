@@ -72,6 +72,8 @@ let largeCatalogue = true;
 const sourceReader = async (_source, url) => {
   const testUrl = new URL(url, origin);
   assert.equal(testUrl.origin, origin);
+  if (testUrl.pathname === "/robots.txt")
+    return { buffer: Buffer.from("User-agent: *\nAllow: /\n"), type: "text/plain", url: testUrl.href };
   if (testUrl.pathname === "/")
     return {
       buffer: Buffer.from(
