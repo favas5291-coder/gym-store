@@ -337,7 +337,8 @@
         const clip = screen.querySelector("video");
         const { firstVisit, request } = gymdrobeHomeStartup;
         gymdrobeHomeStartup = null;
-        const openingLimit = Number(root.dataset.homeBoot) + 900;
+        const boot = Number(root.dataset.homeBoot);
+        const openingLimit = boot + 900;
         const fadeDuration = 160;
         let opening = !!request;
         let interactionDeadline;
@@ -480,7 +481,8 @@
         if (opening) {
           const lead = shell.querySelector("nav img");
           interactionDeadline = setTimeout(() => uncover(true), Math.max(0, openingLimit - performance.now()));
-          fadeDeadline = setTimeout(() => uncover(), Math.max(0, openingLimit - performance.now() - fadeDuration));
+          // Expose the interactive shell early on constrained networks, even if media is pending.
+          fadeDeadline = setTimeout(() => uncover(), Math.max(0, boot + 460 - performance.now()));
           lead.decode().then(() => uncover(), () => uncover());
           if (lead.complete) uncover(true);
           else request.media.then(playOpening).catch(() => uncover());
