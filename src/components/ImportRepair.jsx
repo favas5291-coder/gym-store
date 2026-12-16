@@ -3,6 +3,8 @@ import { matchesOption } from "../utils/importPricing";
 import MrpAutomation from "./MrpAutomation";
 import SalesReadiness from "./SalesReadiness";
 import CatalogueScan from "./CatalogueScan";
+import ImportStatus from "./ImportStatus";
+import { verificationView } from "../utils/importVerification";
 import MissingEvidence from "./MissingEvidence";
 import { orderableOffer } from "../utils/productPurchase";
 import { useState, useEffect, useMemo } from "react";
@@ -201,10 +203,11 @@ export default function ImportRepair({
       .getElementById("publish-action")
       .scrollIntoView({ block: "center" });
   };
+  const verification = verificationView(detail);
   const latest = detail.jobs[0],
-    active = latest?.active,
+    active = !!latest?.active || verification.pending,
     locked = busy || active || source.paused;
-  const scanning = active && latest.discoveryMethod === "sitemap";
+  const scanning = latest?.active && latest.discoveryMethod === "sitemap";
   const lastActivation = detail.jobs.find(job => job.mode === "activate");
   const outcome = latest && ["publish", "import", "sync"].includes(latest.mode)
     ? latest
@@ -215,7 +218,7 @@ export default function ImportRepair({
   useEffect(() => {
     // The live scan has lightweight checkpoints. Rebuilding a catalogue
     // preview on each batch would compete with the worker for the database.
-    if (active) {
+    if (active || (!source.platform && !verification.checked)) {
       preview(null);
       return;
     }
@@ -235,7 +238,7 @@ export default function ImportRepair({
         const available = new Set(data.rows.filter(eligible).map((r) => r.key));
         pick((selected) => selected.filter((key) => available.has(key)));
         notice((old) =>
-          old.startsWith("Verifying supplier") || old.startsWith("Checking the")
+          old.startsWith("Checking the")
             ? ""
             : old,
         );
@@ -283,6 +286,8 @@ export default function ImportRepair({
   }, [
     active,
     scanning,
+    verification.checked,
+    source.platform,
     revision,
     reload,
     form,
@@ -324,7 +329,7 @@ export default function ImportRepair({
   }
   const fix = () =>
     action(async () => {
-      await request(token, "/repair/prepare", "POST", { source: source.id });
+      await request(token, "/repair/prepare", "POST", { source: source.id, revision: source.revision });
       notice(
         "Checking the brand for current details. Your live listings stay unchanged.",
       );
@@ -354,17 +359,32 @@ export default function ImportRepair({
     });
   const verifyAll = (automation, done) =>
     action(async () => {
-      await request(token, "/repair/verify", "POST", {
+      const result = await request(token, "/repair/verify", "POST", {
         source: source.id,
         revision: source.revision,
         automation,
       });
+      if (!result?.success || !result.job) throw Error("Couldn’t confirm verification. Refresh the connection to check.");
       pick([]);
       approve("");
-      notice("Verifying supplier prices. You can leave this page.");
+      // The pending state is refreshed from the server, including when a
+      // follow-up finishes before this tab can poll again.
+      notice("");
       done?.();
       await refresh();
     });
+  const retryFailures = () => {
+    if (busy || !verification.canRetry) return;
+    action(async () => {
+      const result = await request(token, "/repair/retry", "POST", {
+        source: source.id, revision: source.revision,
+      });
+      if (!result?.success || !result.job) throw Error("Couldn’t confirm the retry. Check the import history.");
+      pick([]);
+      approve("");
+      await refresh();
+    });
+  };
   const activateEligible = () => {
     if (locked || !canActivateListings(source)) return;
     action(async () => {
@@ -444,6 +464,8 @@ export default function ImportRepair({
         (r) =>
           (filter === "All" ||
             state(r) === filter ||
+            (filter === "Ready" && eligible(r)) ||
+            (filter === "Fully verified" && r.mrpVerified === true) ||
             label(r) === filter ||
             (filter === "Verified MRP needed" && r.missingVariants > 0) ||
             groups.get(filter)?.keys.has(r.key)) &&
@@ -476,8 +498,8 @@ export default function ImportRepair({
     source.mrpDraftStatus,
   );
   const store = brandFilterPath(brand);
-  const job = active ? listingProgress(latest, source) : null;
-  const progress = job && !source.paused && job.label;
+  const job = latest?.active ? listingProgress(latest, source) : null;
+  const progress = !source.paused && (job?.label || (verification.pending && "Verification queued…"));
   const visibility = verified?.job === revision ? verified : null;
   const causes = [...groups.values()];
   const issue =
@@ -517,8 +539,10 @@ export default function ImportRepair({
   const proceed = () => {
     if (task === "reload") {
       verify(null);
-      fail("");
-      retry(reload + 1);
+      action(async () => {
+        await refresh();
+        retry(reload + 1);
+      });
       return;
     }
     if (confirming) return publish(task === "activate", task === "save");
@@ -538,6 +562,12 @@ export default function ImportRepair({
   const showActivation = !active && canActivateListings(source) &&
     (plan?.salesReadiness?.visible ?? published) > 0;
   const waiting = Math.max(0, found - (visibility?.count ?? published));
+  const review = (filter) => {
+    select(filter);
+    search("");
+    more(12);
+    scroll("product-review");
+  };
   const openGroup = (g) => {
     select(g.title);
     search("");
@@ -550,16 +580,18 @@ export default function ImportRepair({
     <section className="publication">
       <div className="pub-heading">
         <h2>{source.name}</h2>
-        <span data-warning={!!(source.paused || connectionRequired || (source.stale && !scanning))}>
+        <span data-warning={!!(source.paused || connectionRequired || (!source.platform && !active) || (source.stale && !scanning))}>
           {source.paused
             ? "Paused"
             : scanning || (active && !found)
               ? "Discovering products"
-              : source.stale || connectionRequired
+              : !source.platform || source.stale || connectionRequired
                 ? "Check connection"
                 : "Connected"}
         </span>
       </div>
+      <ImportStatus {...{ detail, busy, review, plan }} view={verification}
+        go={scroll} verify={verifyAll} retry={retryFailures} />
       <div className="pub-totals">
         {[
           [found, "Imported"],
@@ -567,7 +599,7 @@ export default function ImportRepair({
           [visibility?.offline || (published && !visibility) ? "–" : waiting, "Unpublished"],
         ].map(([n, s]) => (
           <div key={s}>
-            <b>{n ?? "–"}</b>
+            <b data-unknown={!verification.checked}>{verification.checked ? n ?? "–" : "Not checked"}</b>
             {s}
           </div>
         ))}
@@ -614,7 +646,7 @@ export default function ImportRepair({
         ))}
       </div>
       {detail.scan && <CatalogueScan scan={detail.scan} pages={scanning ? job : null} stage={job?.stage} />}
-      {!error && readiness && (
+      {!error && verification.checked && readiness && (
         <SalesReadiness report={readiness} task={task} paused={source.paused} checking={active}
           openPrices={evidenceTask && !locked ? () => scroll("prices") : null}
           reviewPrices={plan?.rows.length ? () => scroll("product-review") : null}
@@ -644,8 +676,9 @@ export default function ImportRepair({
                 <ActivationCounts job={latest} />
               ) : latest.mode === "prepare" ? (
                 <>
-                  {latest.mrpVerified ?? 0} verified · {latest.mrpMissing ?? 0}{" "}
-                  missing MRP
+                  {latest.discovered > 0
+                    ? count(latest.mrpVerified) + " verified · " + count(latest.mrpMissing) + " missing MRP"
+                    : "MRP results pending"}
                 </>
               ) : scanning && source.awaitingPublication ? (
                 <>{latest.discovered ?? 0} products found · {latest.review ?? 0} held for review</>
@@ -680,7 +713,7 @@ export default function ImportRepair({
           <p role="status">{visibility.offline ? "Store visibility could not be checked." : `${published - visibility.count} active listings still need a store visibility check.`}</p>
         )}
         {error && <p role="alert">{error}</p>}
-        {reason && !(evidenceTask && plan?.salesReadiness?.missingVariants > 0) && (
+        {reason && verification.checked && !(evidenceTask && plan?.salesReadiness?.missingVariants > 0) && (
           <div className="pub-prompt">
             {evidenceTask && <h3>Waiting for official MRP evidence</h3>}
             <strong>{reason}</strong>
@@ -768,7 +801,7 @@ export default function ImportRepair({
         )}
         {showEvidence && <MissingEvidence sourceId={source.id} token={token} request={request}
           deepLink={evidenceLink} openPrices={() => scroll("prices")} />}
-        {evidenceTask ? null : task === "store" || task === "supplier" ? (
+        {evidenceTask || (!verification.checked && !active && !source.paused && !error) ? null : task === "store" || task === "supplier" ? (
           <Link
             className="pub-primary"
             to={task === "store" ? store : "/admin/suppliers"}
@@ -850,9 +883,9 @@ export default function ImportRepair({
             <small>One product can need several checks.</small>
             {[...groups.values()].map((g) => (
               <div key={g.title}>
-                <strong>
+                <button type="button" className="pub-group-filter" onClick={() => review(g.title)}>
                   {g.keys.size} · {g.title}
-                </strong>
+                </button>
                 {g.id === "supplier" ? (
                   <Link to="/admin/suppliers">{g.cta}</Link>
                 ) : (
@@ -1080,7 +1113,7 @@ export default function ImportRepair({
         </details>
         <div className="pub-diagnose">
           <button disabled={locked} className="pub-secondary" onClick={fix}>
-            Automatically Fix All Issues
+            Refresh catalogue preview
           </button>
           <small>
             Refresh missing details from the brand for review. Live prices and
@@ -1121,6 +1154,7 @@ export default function ImportRepair({
                   ...new Set([
                     "All",
                     "Ready",
+                    "Fully verified",
                     "Published",
                     "Ordering paused",
                     "Attention",

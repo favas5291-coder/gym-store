@@ -160,7 +160,53 @@ function ActivityDialog({ title, selection, close, setPage, report }) {
   </dialog>;
 }
 
-export default function MarketplaceActivity({ token, source = "", running = false }) {
+// The existing order monitor counts lines across the store, independently
+// of the brand and date filters. Only request it while metrics are open.
+function PurchaseSignals({ token, request }) {
+  const [report, set] = useState(null);
+  useEffect(() => {
+    let timer, controller;
+    const refresh = async () => {
+      clearTimeout(timer);
+      controller?.abort();
+      if (document.hidden) return;
+      const current = new AbortController();
+      controller = current;
+      const timeout = setTimeout(() => current.abort(), 15000);
+      try {
+        const response = await request(token, "/automation", "GET", null, current.signal);
+        if (current === controller) set({ token, orders: response.orders });
+      } catch {
+        if (current === controller) set({ token });
+      } finally {
+        clearTimeout(timeout);
+        if (current === controller) timer = setTimeout(refresh, 60000);
+      }
+    };
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      clearTimeout(timer);
+      controller?.abort();
+      controller = null;
+    };
+  }, [token, request]);
+  const orders = report?.token === token && report.orders;
+  return <section>
+    <h3>Manual purchases · All brands</h3>
+    {orders ? <>
+      <div className="gdlive-bar">
+        <Link to="/admin/manual-fulfilment">Awaiting purchase · {count(orders.pending)} {orders.pending === 1 ? "item" : "items"}</Link>
+        <Link to="/admin/manual-fulfilment">At risk · {count(orders.urgent)} {orders.urgent === 1 ? "item" : "items"}</Link>
+      </div>
+      <small>Last order check · {orders.lastCheck ? stamp(orders.lastCheck) : "Not checked"}</small>
+    </> : report ? <Link to="/admin/manual-fulfilment">Review orders · Counts unavailable</Link> :
+      <p role="status">Checking orders…</p>}
+  </section>;
+}
+
+export default function MarketplaceActivity({ token, source = "", running = false, request, unchecked = false }) {
   const today = indiaDate();
   const [filters, set] = useState({ period: "today", brand: source, from: today, to: today, active: false });
   const [selection, open] = useState(null);
@@ -176,12 +222,18 @@ export default function MarketplaceActivity({ token, source = "", running = fals
     return labels[key];
   };
   const show = metric => open({ metric, page: 1 });
-  const tile = key => <button type="button" key={key} aria-haspopup="dialog"
-    onClick={() => show(key)} disabled={!data} className="gdlive-count">
-    <span>{label(key)}</span>
-    <strong>{data ? count(data.counts[key]) : "—"}</strong>
-    <ChevronRight size={16} aria-hidden="true" />
-  </button>;
+  const tile = key => {
+    // Store creation events are counts even before the first scan. Stock,
+    // verification and source coverage require measured product records.
+    const unknown = unchecked && data?.counts.imported === 0 &&
+      ["shoppable", "variants", "sold", "held", "mrp", "unknown", "visible", "discovered"].includes(key);
+    return <button type="button" key={key} aria-haspopup="dialog"
+      onClick={() => show(key)} disabled={!data || unknown} className="gdlive-count">
+      <span>{label(key)}</span>
+      {unknown ? <small>Not checked</small> : <strong>{data ? count(data.counts[key]) : "—"}</strong>}
+      {!unknown && <ChevronRight size={16} aria-hidden="true" />}
+    </button>;
+  };
   const active = data?.jobs.filter(job => job.active).length;
   return <section className="gdlive-activity" id="marketplace-activity" aria-labelledby="gdlive-heading">
     <div className="gdlive-bar">
@@ -220,6 +272,13 @@ export default function MarketplaceActivity({ token, source = "", running = fals
       </button>
     </div>
     <div id="gdlive-metrics" hidden={!more}>
+      {source && data && <>
+        <button type="button" aria-haspopup="dialog" onClick={() => show("brands")}>
+          Worker health · {error ? "Update unavailable" : data.workers.length ?
+            data.workers.map(worker => worker.id + " · " + workerStatus(worker, data.asOf)).join(" · ") : "No signals"}
+        </button>
+        {more && request && <PurchaseSignals token={token} request={request} />}
+      </>}
       <h3>Product activity · {periods[filters.period]} (IST)</h3>
       <div className="gdlive-secondary">{["activated", "updated", "inspected"].map(tile)}</div>
       <h3>Current catalogue</h3>

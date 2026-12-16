@@ -225,6 +225,11 @@ try {
     assert.equal(result.status, 200);
     return (await result.json()).items;
   };
+  // Demo gateway receipts must stay blocked. In this disposable loopback
+  // replica only, simulate a reconciled non-demo order with the same payment.
+  const demoRows = await list();
+  assert.ok(demoRows.length && demoRows.every(row => !row.canClaim && !row.deliveryText && !row.sourceUrl));
+  await f.Order.collection.updateOne({ _id: paid._id }, { $set: { "metadata.demo": false } });
   const open = await list();
   assert.equal(open.length, 2);
   const alertRows = await list("urgent");
@@ -245,6 +250,7 @@ try {
         ? process.env.GYMDROBE_WEBKIT_PATH
         : process.env.GYMDROBE_CHROMIUM_PATH) || undefined,
   });
+  let brandOpens = 0;
   const context = await browser.newContext({
     serviceWorkers: "block",
     viewport: { width: 1440, height: 980 },
@@ -262,6 +268,13 @@ try {
   }, f.token(f.admin));
   await context.route("**/*", async (route) => {
     const url = new URL(route.request().url());
+    if (url.hostname === "brand-8311.example.com" && route.request().resourceType() === "document") {
+      assert.equal(url.origin + url.pathname, hoodie.source.url);
+      assert.equal(url.search, "?variant=8411");
+      assert.equal(route.request().headers().referer, undefined);
+      brandOpens++;
+      return route.fulfill({ contentType: "text/html", body: "<h1>Simulated product</h1>" });
+    }
     if (url.origin === f.url) {
       if (url.pathname.startsWith(manualPath)) {
         const response = await route.fetch({
@@ -323,15 +336,69 @@ try {
   };
   await card.waitFor();
   assert.equal(await cards.count(), 2);
-  const link = new URL(
-    await card
-      .getByRole("link", { name: "Open original product" })
-      .getAttribute("href"),
-  );
+  assert.equal(await button(card, "Open original product").count(), 0);
+  assert.equal(await button(card, "Copy delivery details").count(), 0);
+  const before = open.find((r) => r.name === hoodie.source.name);
+  assert.equal(before.canClaim, true);
+  assert.equal(before.sourceUrl, null);
+  assert.equal(before.deliveryText, "");
+  // Take over from Orders, then use the very same assignment from the queue.
+  await page.goto(f.url + "/admin/orders", { waitUntil: "domcontentloaded" });
+  await button(page, "Manage order").first().click();
+  await button(card, "I'll order this myself").click();
+  await card.getByText("Assigned to you", { exact: true }).waitFor();
+  assert.equal(await cards.count(), 2);
+  await card.screenshot({ path: path.join(output, "manual-orders-" + engine.name() + "-item.png"), animations: "disabled" });
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await page.screenshot({path: path.join(output, "manual-orders-" + engine.name() + ".png"), fullPage: true});
+  const was = (await list("all")).find((r) => r.id === before.id);
+  assert.equal(was.assignedToMe, true);
+  assert.equal(was.version, before.version + 1);
+  const colleague = await f.User.create({
+    name: "Second operator", email: "other-operator@example.test",
+    password: "Fixture-" + randomUUID(), role: "admin",
+  });
+  const competing = await request("/" + was.id, colleague);
+  assert.equal(competing.status, 200);
+  const otherView = (await competing.json()).item;
+  assert.equal(otherView.canClaim, false);
+  assert.equal(otherView.assignedToMe, false);
+  assert.equal(otherView.sourceUrl, null);
+  assert.equal(otherView.deliveryText, "");
+  const staleClaim = await fetch(base + "/" + was.id + "/claim", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + f.token(colleague) },
+    body: JSON.stringify({ version: before.version }),
+  });
+  assert.equal(staleClaim.status, 409);
+  assert.equal((await request("/" + was.id, f.customer)).status, 403);
+  console.log("PASS competing admin cannot see private link, copy delivery details or reuse a stale claim");
+  const link = new URL(was.sourceUrl);
   assert.equal(link.origin + link.pathname, hoodie.source.url);
   assert.equal(link.searchParams.get("variant"), "8411");
+  await button(card, "Copy product link").click();
+  await page.waitForFunction((url) => window.testCopy === url, link.href);
+  const tab = context.waitForEvent("page");
+  await button(card, "Open original product").click();
+  const destination = await tab;
+  await destination.getByText("Simulated product").waitFor();
+  assert.equal(await destination.evaluate(() => window.opener), null);
+  assert.equal(brandOpens, 1);
+  await destination.close();
+  await page.bringToFront();
+  await card.locator("xpath=..").getByRole("link", { name: /View this order/ }).click();
+  await heading.waitFor();
+  await card.getByText("Assigned to you", { exact: true }).waitFor();
+  assert.equal((await list("all")).find(r => r.id === was.id).version, was.version);
+  console.log("PASS order takeover shared across screens, selected variant, private link, no submission on open");
   await capture("desktop", 1440, 980);
   await capture("mobile", 390, 844);
+  // Capture the entire mobile-width item without the fixed storefront header
+  // covering the top of the card in a short viewport.
+  await page.setViewportSize({ width: 390, height: 1800 });
+  await card.evaluate(node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+  await card.screenshot({ path: path.join(output, "manual-" + engine.name() + "-item.png"), animations: "disabled" });
+  await page.setViewportSize({ width: 390, height: 844 });
   await button(page, "Urgent").click();
   await card.waitFor({ state: "detached" });
   await cards.filter({ hasText: layer.source.name }).waitFor();
@@ -339,11 +406,14 @@ try {
   await button(page, "Open").click();
   await card.waitFor();
   await button(card, "Copy delivery details").click();
-  await page.waitForFunction(() => window.testCopy?.length > 0);
+  await page.waitForFunction(pin => window.testCopy?.includes(pin), f.fixtures.shippingAddress.pincode);
   const delivery = await page.evaluate(() => window.testCopy);
   assert.ok(delivery.includes(f.fixtures.shippingAddress.pincode));
   assert.doesNotMatch(delivery, /source|1699|1799|₹/i);
-  await button(card, "Record purchase").click();
+  await button(card, "Report a problem").click();
+  await card.getByRole("combobox", {name: "Status"}).selectOption("Supplier stock issue");
+  await button(card, "Cancel").click();
+  await button(card, "Record supplier order").click();
   const input = (name) => card.getByLabel(name, { exact: true });
   await input("Brand order number").fill("EXAMPLE-ORDER");
   await input("Purchase amount (₹)").fill("1699");
@@ -359,9 +429,12 @@ try {
   };
   await save();
   await button(card, "Update details").waitFor();
-  const was = open.find((r) => r.name === hoodie.source.name);
   const updated = (await list("all")).find((r) => r.id === was.id);
   assert.equal(updated.status, "Purchased");
+  assert.ok(Date.parse(updated.purchasedAt));
+  assert.equal(updated.sourceUrl, null);
+  assert.equal(updated.canClaim, false);
+  assert.equal(await button(card, "Open original product").count(), 0);
   assert.equal(updated.version, was.version + 1);
   assert.equal(updated.actualContribution, 1799 - 1699 - 40 - 36);
   const update = {
@@ -394,6 +467,78 @@ try {
     (await f.Order.findById(paid.id)).pricing.finalTotal,
     paid.pricing.finalTotal,
   );
+  // Exercise exceptional presentation states against controlled responses.
+  // No writes below this point leave the browser.
+  const latest = await fetch(f.apiURL + "/orders/admin/orders/" + paid.id, {
+    headers: { Authorization: "Bearer " + f.token(f.admin) },
+  });
+  const detail = await latest.json();
+  assert.ok(detail.order);
+  const supplierUrl = "https://supply.example.com/products/protein?weight=500g&flavour=cocoa";
+  const legacy = {
+    ...was, name: "Classic Protein", brand: "Nutrition Studio", sku: "PROTEIN-CA-500",
+    sizeLabel: "Weight", size: "500 g", colorLabel: "Flavour", color: "Cocoa",
+    sourceDomain: "supply.example.com", sourceUrl: supplierUrl, selectedOptionConfirmed: false,
+    linkSource: "current-product", canRelease: true, image: "",
+  };
+  const uncertain = {
+    ...before, name: "Replacement pending", id: "second", canClaim: false, canRelease: false,
+    status: "Purchase reconciliation", purchaseState: "Purchase reconciliation",
+    sourceUrl: null, deliveryText: "", alerts: ["Supplier response unknown. Do not purchase again."],
+  };
+  const waiting = { ...before, id: "waiting", name: "Sweatpants", waitUntil: new Date(Date.now() + 60000).toISOString(),
+    purchaseState: "Waiting for takeover" };
+  const mockItems = [legacy, uncertain, waiting];
+  const saved = [];
+  let stale = false;
+  await page.route("**/api/admin/manual-fulfilment**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() !== "GET") {
+      saved.push({ path, body: route.request().postDataJSON() });
+      Object.assign(legacy, {
+        assignedToMe: false, assignedTo: null, canRelease: false, sourceUrl: null, deliveryText: "",
+        purchaseState: "Automatic purchasing", version: was.version + 1, allowedStatuses: [],
+      });
+      return route.fulfill({ json: { success: true } });
+    }
+    const item = stale ? { ...legacy, version: legacy.version + 1, sourceUrl: null, assignedToMe: false } : legacy;
+    return route.fulfill({ json: { success: true, ...(path === manualPath ?
+      { total: mockItems.length, pages: 1, page: 1, items: mockItems } : { item }) } });
+  });
+  await page.route("**/api/orders/admin/orders/*", route => route.fulfill({ json: {
+    ...detail, order: { ...detail.order, items: mockItems.map((purchase, index) => ({
+      ...detail.order.items[index % 2], sourcing: { purchase },
+    })) },
+  }}));
+  const older = cards.filter({ hasText: "Classic Protein" });
+  for (const screen of ["manual-fulfilment", "orders"]) {
+    await page.goto(f.url + "/admin/" + screen, { waitUntil: "domcontentloaded" });
+    if (screen === "orders") await button(page, "Manage order").first().click();
+    await older.getByText(/Older order/).waitFor();
+    await older.getByText("Select these options on the brand site").waitFor();
+    await page.getByText(/Time to take over/).waitFor();
+    assert.match(await older.innerText(), /Weight · 500 g \/ Flavour · Cocoa/);
+    assert.equal(await cards.filter({hasText: "Replacement pending"}).getByRole("button").count(), 0);
+    await button(older, "Copy product link").click();
+    await page.waitForFunction(url => window.testCopy === url, supplierUrl);
+    await button(older, "Release assignment").click();
+    await button(older, "Keep assignment").click();
+    assert.equal(saved.length, 0);
+    if (screen === "manual-fulfilment") {
+      stale = true;
+      await button(older, "Copy delivery details").click();
+      await older.getByText(/assignment or product details changed/).waitFor();
+      assert.equal(await page.evaluate(() => window.testCopy), supplierUrl);
+      stale = false;
+    }
+  }
+  await button(older, "Release assignment").click();
+  await button(older, "No order submitted · Release").click();
+  await older.getByText("Automatic purchasing", {exact:true}).waitFor();
+  assert.deepEqual(saved, [{path: manualPath + "/" + legacy.id + "/release",
+    body: { version: was.version, confirmed: true }}]);
+  assert.equal(brandOpens, 1);
+  console.log("PASS simulated older non-Shopify links, exact weight and flavour, countdown, release confirmation, stale or uncertain claims");
   assert.deepEqual(errors, []);
   console.log(
     "PASS manual purchase, stale change protection, tracking, private costs and unchanged customer total",

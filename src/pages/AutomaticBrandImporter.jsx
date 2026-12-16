@@ -1,3 +1,5 @@
+import PrivateCatalogue from "../components/PrivateCatalogue";
+import { connectionChanges, verificationView } from "../utils/importVerification";
 import { importProblems, listingProgress } from "../utils/brandPublication";
 import ImportRepair, { ActivationCounts } from "../components/ImportRepair";
 import MarketplaceActivity from "../components/MarketplaceActivity.jsx";
@@ -243,6 +245,12 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
   const [supplierError, setSupplierError] = useState("");
   const [loading, setLoading] = useState(false);
   const origin = originFor(form.website);
+  const website = useRef(null);
+  const fillWebsite = (value) => {
+    update({ ...initial, website: value.trim() });
+    setSetup(false);
+    setReconnect(false);
+  };
 
   useEffect(() => {
     if (!key) return;
@@ -310,6 +318,14 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
   const openManagement = existing && (existing.paused || !existing.autoPublish);
   const set = (k, v) => update((f) => ({ ...f, [k]: v }));
   return (
+    <>
+    <PrivateCatalogue {...{ token, request, run, busy }} onConnect={(value) => {
+      const url = originFor(value);
+      if (!busy && url) {
+        fillWebsite(url);
+        website.current?.focus();
+      }
+    }} />
     <form
       className="pi-panel pi-brand-form"
       onSubmit={(e) => {
@@ -353,13 +369,12 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
           autoCapitalize="none"
           spellCheck="false"
           autoComplete="url"
+          ref={website}
           value={form.website}
           disabled={busy}
           onChange={(e) => {
             // Never reuse credentials or a supplier confirmation on another site.
-            update({ ...initial, website: e.target.value.trim() });
-            setSetup(false);
-            setReconnect(false);
+            fillWebsite(e.target.value);
           }}
           placeholder="https://coitonic.com"
         />
@@ -517,9 +532,8 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
             <strong>New brand defaults</strong>
             <ul>
               <li>Smart ₹99 pricing</li>
-              <li>Automatic listing</li>
-              <li>Daily stock checks</li>
-              <li>Daily price checks</li>
+              <li>First publication after approval</li>
+              <li>Scheduled stock and price checks</li>
               <li>New product discovery</li>
             </ul>
             <small>
@@ -529,10 +543,17 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
         )
       )}
     </form>
+    </>
   );
 }
-function Edit({ source, save }) {
+function Edit({ source, save, busy }) {
+  // The editor remounts on a saved revision change. A polling refresh must
+  // not turn unchanged settings into edits against a newer platform snapshot.
+  const [baseline] = useState(source);
   const [form, update] = useState(source);
+  const patch = connectionChanges(baseline, form);
+  // A revision-only PATCH would invalidate an in-flight import.
+  const canSave = !busy && Object.keys(patch).length > 1;
   const set = (k, v) => update((f) => ({ ...f, [k]: v }));
   return (
     <details id="catalogue-connection">
@@ -540,7 +561,7 @@ function Edit({ source, save }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          save(form);
+          if (canSave) save(patch);
         }}
       >
         <label>
@@ -583,7 +604,7 @@ function Edit({ source, save }) {
             onChange={(e) => set("webhookKey", e.target.value)}
           />
         </label>
-        <button>Save settings</button>
+        <button disabled={!canSave}>Save settings</button>
       </form>
     </details>
   );
@@ -715,10 +736,9 @@ export default function AutomaticBrandImporter() {
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false),
     [report, setReport] = useState(null);
-  const id =
-    selected === "new"
-      ? ""
-      : (sources?.find((s) => s.id === selected) || sources?.[0])?.id || "";
+  // An outdated deep link must never silently direct a repair to a different brand.
+  const unavailable = !!(selected && selected !== "new" && sources && !sources.some(s => s.id === selected));
+  const id = !sources || unavailable || selected === "new" ? "" : selected || sources[0]?.id || "";
   useEffect(() => {
     const c = new AbortController();
     setSources(null);
@@ -811,10 +831,11 @@ export default function AutomaticBrandImporter() {
   return (
     <div className="pi-page pi-importer">
       <h1>AI Brand Importer</h1>
+      {unavailable && <p role="alert">This saved brand is unavailable. Select a connection or add a brand.</p>}
       {sources && !id && (
         <p className="pi-intro">
-          Paste the brand’s homepage. GymDrobe uses saved supplier settings and
-          lists each product that passes the checks.
+          Start a private catalogue or import using saved supplier settings.
+          New listings stay private until you approve publication.
         </p>
       )}
       {message && <p role="alert">{message}</p>}
@@ -825,12 +846,13 @@ export default function AutomaticBrandImporter() {
           Connected brand
           <select
             disabled={busy}
-            value={id || "new"}
+            value={unavailable ? "" : id || "new"}
             onChange={(e) => {
               setMessage("");
               setParams({ source: e.target.value }, { replace: true });
             }}
           >
+            {unavailable && <option value="" disabled>Select a connection</option>}
             {sources.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -841,7 +863,9 @@ export default function AutomaticBrandImporter() {
         </label>
       )}
       {id && <MarketplaceActivity key={id} token={token} source={id}
-        running={source?.id === id && detail.scan?.active === true} />}
+        request={request}
+        unchecked={source?.id === id && !verificationView(detail).checked}
+        running={source?.id === id && (detail.scan?.active === true || !!detail.verification?.pending)} />}
       {sources && !id && (
         <ConnectionForm
           key={draftKey(user)}
@@ -908,11 +932,11 @@ export default function AutomaticBrandImporter() {
                 </div>
               )}
               <p>
-                {source.origin} · {source.platform || "Detecting platform"} ·{" "}
+                {source.origin} · {source.platform || (detail.verification?.pending ? "Checking catalogue" : "Platform not confirmed")} ·{" "}
                 {source.paused
                   ? "Paused"
                   : source.lastError ||
-                    (source.stale ? "Awaiting fresh inventory" : "Connected")}
+                    (!source.platform ? "Check connection" : source.stale ? "Awaiting fresh inventory" : "Connected")}
               </p>
               {detail.total > 0 && !detail.counts.active && (
                 <p role="status">
@@ -970,7 +994,6 @@ export default function AutomaticBrandImporter() {
                     source.paused ? "resume" : "pause",
                     source.paused ? "Resume" : "Pause",
                   ],
-                  ["retry", "Retry failures"],
                   ["cancel", "Cancel job"],
                 ].map(([k, label]) => (
                   <button key={k} disabled={busy} onClick={() => action(k)}>
@@ -979,6 +1002,7 @@ export default function AutomaticBrandImporter() {
                 ))}
               </div>
               <Edit
+                busy={busy}
                 key={id + "-" + source.revision}
                 source={source}
                 save={(form) =>
@@ -989,14 +1013,14 @@ export default function AutomaticBrandImporter() {
                 }
               />
             </details>
-            <details>
+            <details id="import-history">
               <summary>Import history</summary>
               {detail.jobs.map((j) => {
                 const { checked, expected } = listingProgress(j, source);
                 const problems = importProblems(j);
                 const activation = j.mode === "activate";
                 return (
-                  <article key={j._id}>
+                  <article key={j._id} id={"run-" + j._id}>
                     {j.mode === "prepare" && <p>Private catalogue check</p>}
                     {activation && <p>Live verification and activation</p>}
                     <strong>
@@ -1026,6 +1050,10 @@ export default function AutomaticBrandImporter() {
                       {j.repaired != null && j.repaired + " recovered · "}
                       {j.review || 0} needing review
                     </p>}
+                    {(j.methodA != null || j.methodB != null) &&
+                      <p>Processed by catalogue · {j.methodA ?? "Not checked"} · By product page · {j.methodB ?? "Not checked"}
+                        {j.recovered != null && " · Recovered by page " + j.recovered}
+                        {j.duplicates != null && " · Duplicate rows prevented " + j.duplicates}</p>}
                     {!activation && problems && <p className="pub-problems">{problems}</p>}
                     {j.scanError && (
                       <p>

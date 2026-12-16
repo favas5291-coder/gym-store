@@ -72,6 +72,8 @@ let largeCatalogue = true;
 const sourceReader = async (_source, url) => {
   const testUrl = new URL(url, origin);
   assert.equal(testUrl.origin, origin);
+  if (testUrl.pathname === "/robots.txt")
+    return { buffer: Buffer.from("User-agent: *\nAllow: /\n"), type: "text/plain", url: testUrl.href };
   if (testUrl.pathname === "/")
     return {
       buffer: Buffer.from(
@@ -337,7 +339,8 @@ try {
   assert.equal(await mrpPage.locator("#brand-advanced").count(),0);
   await mrpPage.getByLabel("Connected brand").selectOption(syncSource.id);
   await advanced(mrpPage).click();
-  await mrpPage.getByRole("button", {name:"Automatically Verify All MRPs"}).click();
+  await mrpPage.getByRole("button", {name:/Go to catalogue verification/}).click();
+  await mrpPage.getByRole("button", {name:"Connect, import and verify"}).click();
   await mrpPage.getByText("Verifying MRPs", {exact:true}).waitFor();
   await mrpPage.close();
   const check = await M.Job.findOne({mode:"prepare",active:true});

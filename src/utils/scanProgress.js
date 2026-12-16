@@ -47,6 +47,10 @@ export function updateProgress(detail, response) {
   const prior = detail.jobs[0];
   const { scan, job, revision } = response;
   if (!response.success || !scan || detail.source.revision !== revision) return null;
+  // Pending follow-ups may hand off between jobs without changing the latest
+  // job's status. Refresh settings and the price preview on that boundary.
+  if (!!detail.verification?.pending !== !!response.verification?.pending) return null;
+  if (response.verification) detail = { ...detail, verification: response.verification };
   if (!!detail.source.paused !== (scan.state === "paused")) return null;
   if (!prior && !job && !scan.id) return { ...detail, scan };
   if (!prior || !job || prior._id !== job._id || scan.id !== job._id || prior.active !== job.active ||

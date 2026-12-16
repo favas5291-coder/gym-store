@@ -75,7 +75,7 @@ export default function MrpAutomation({ source, plan, locked, verify, go, showAc
           {saved.expired ? "Approval expired" : phase ? "Settings preview" : "Automatic"}
         </span>
       </div>
-      {list && (
+      {list?.variants > 0 ? (
         <div aria-live="polite">
           <div className="mrp-stats">
             <div><b>{count(list.verified)}</b>Products fully verified</div>
@@ -88,7 +88,7 @@ export default function MrpAutomation({ source, plan, locked, verify, go, showAc
           </small>
           <small>On the store · {count(list.shoppableVariants)} shoppable {list.shoppableVariants === 1 ? "option" : "options"}</small>
         </div>
-      )}
+      ) : <small>{locked ? "Preview pending" : "Not checked"}</small>}
       <small>
         {options[saved.mode]}
         {saved.host ? " · " + saved.host : ""}
@@ -99,8 +99,8 @@ export default function MrpAutomation({ source, plan, locked, verify, go, showAc
       )}
       {["partial", "failed"].includes(phase) && (
         <p role="alert">
-          The check was incomplete. Review supplier access and retry. Live
-          settings are unchanged.
+          The preview is incomplete. Check the reported stage under catalogue verification.
+          Live settings are unchanged.
         </p>
       )}
       {saved.expired && (
@@ -108,10 +108,10 @@ export default function MrpAutomation({ source, plan, locked, verify, go, showAc
       )}
       <button
         className="mrp-scan"
-        disabled={locked || saved.expired}
-        onClick={() => verify()}
+        type="button"
+        onClick={() => go("verification")}
       >
-        Automatically Verify All MRPs
+        Go to catalogue verification ↑
       </button>
       <small>
         Preview only. This checks the whole brand without changing live prices or activating products.
@@ -219,7 +219,7 @@ export default function MrpAutomation({ source, plan, locked, verify, go, showAc
               <small>
                 Connect a direct CSV, JSON or XML export, or a Google Sheet.
                 Include MRP in rupees and a variant ID, SKU, barcode or product
-                URL. A product-only row covers every option. The list refreshes
+                URL. Use a product-only row only when the official MRP covers every option. The list refreshes
                 with each scheduled sync.
               </small>
             </>

@@ -46,9 +46,8 @@ export default function ImportOptionPrices({ row, query }) {
         <dl>
           <div><dt>Source price</dt><dd>{view.source}</dd></div>
           <div><dt>GymDrobe quote</dt><dd>{view.quote}</dd></div>
-          {view.basis === "Verified MRP" ?
-            <div><dt>Comparison basis</dt><dd>{view.basis}</dd></div> :
-            <div><dt>{view.basis || "Comparison"}</dt><dd>{view.comparison || "None"}</dd></div>}
+          <div><dt>Brand compare-at</dt><dd>{view.basis === "Brand compare-at" ? view.comparison : amount(v.compareAt)}</dd></div>
+          {view.basis === "Brand regular price" && <div><dt>{view.basis}</dt><dd>{view.comparison}</dd></div>}
           <div><dt>India MRP</dt><dd>{view.mrp}{view.verified && " · Verified"}</dd></div>
         </dl>
         {view.percent != null && <small>Quote is {view.percent}% below {view.basis === "Verified MRP" ?

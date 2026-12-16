@@ -5,6 +5,7 @@ import {
   purchaseQuery,
   purchaseUpdate,
   productLink,
+  purchaseLink, optionText, problemStatuses,
 } from "../src/utils/manualFulfilment.js";
 
 const line = {
@@ -112,4 +113,40 @@ test("admin order lookup defaults to all statuses when opened by order reference
     filter: "urgent",
     page: "2",
   });
+});
+
+test("only the assigned admin can use a matching, current brand link", () => {
+  const purchase = {
+    ...line,
+    assignedToMe: true,
+    sourceDomain: "example.com",
+    variantId: "123",
+  };
+  assert.equal(purchaseLink(purchase), line.sourceUrl);
+  assert.equal(purchaseLink({ ...purchase, variantId: "gid://shopify/ProductVariant/123" }), line.sourceUrl);
+  for (const override of [
+    { assignedToMe: false },
+    { purchasedAt: "2026-11-01" },
+    { allowedStatuses: ["Supplier stock issue"] },
+    { sourceDomain: null },
+    { version: undefined },
+    { sourceUrl: "https://example.com/product?variation_id=321" },
+    { sourceUrl: "https://other.example.com/item?variant=123" },
+    { sourceUrl: "https://example.com/product?variant=321" },
+    { sourceUrl: "https://example.com/product?variant=123&variant=321" },
+    { sourceUrl: "https://example.com/product?access_token=X" },
+    { sourceUrl: "https://example.com/product?orderId=001" },
+    { sourceUrl: "https://example.com:432/product" },
+  ]) assert.equal(purchaseLink({ ...purchase, ...override }), "");
+  const flavour = { ...purchase, sourceUrl: "https://example.com/whey?weight=500g&flavour=cocoa",
+    size: "500 g", sizeLabel: "Weight", color: "Cocoa", colorLabel: "Flavour", quantity: 2 };
+  assert.equal(purchaseLink(flavour), flavour.sourceUrl);
+  assert.equal(optionText(flavour), "Weight · 500 g / Flavour · Cocoa / Qty 2");
+});
+
+test("problem reporting only offers permitted transitions", () => {
+  assert.deepEqual(problemStatuses(line), []);
+  assert.deepEqual(problemStatuses({
+    allowedStatuses: ["Purchased", "Supplier stock issue", "Cancellation requested", "Shipped"],
+  }), ["Supplier stock issue", "Cancellation requested"]);
 });

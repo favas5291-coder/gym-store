@@ -102,3 +102,39 @@ export function purchaseQuery(search) {
   if (orderId) params.set("orderId", orderId);
   return params;
 }
+
+export function problemStatuses(item) {
+  return (item.allowedStatuses || []).filter(status => [
+    "Supplier stock issue", "Supplier price changed", "Cancellation requested",
+    "Delivery issue", "Return requested",
+  ].includes(status));
+}
+
+export function optionText(item) {
+  return [
+    item.size && (item.sizeLabel || "Size") + " · " + item.size,
+    item.color && (item.colorLabel || "Colour") + " · " + item.color,
+    item.quantity && "Qty " + item.quantity,
+  ].filter(Boolean).join(" / ");
+}
+
+// The server approves the exact destination for this operator. Never rebuild
+// a partner link in the client or fall back to another option when it changes.
+export function purchaseLink(item) {
+  if (item?.assignedToMe !== true || typeof item.sourceDomain !== "string" ||
+      !Number.isSafeInteger(item.version) || item.purchasedAt ||
+      !item.allowedStatuses?.includes("Purchased")) return "";
+  const value = productLink(item.sourceUrl);
+  if (!value) return "";
+  const url = new URL(value);
+  if (url.hostname !== item.sourceDomain.toLowerCase() || url.port || url.hash ||
+      url.pathname === "/" || /[\u0000-\u001f\\]/u.test(item.sourceUrl)) return "";
+  for (const key of url.searchParams.keys()) {
+    if (/token|phone|address|email|customer|order[_-]?id|password|secret|session|auth/i.test(key)) return "";
+  }
+  const variants = [...url.searchParams].filter(([key]) => /^(variant|variant_id|variation_id)$/i.test(key));
+  const identifier = String(item.variantId || "").replace(/^gid:\/\/shopify\/ProductVariant\//, "");
+  if (variants.some(([, value]) => !identifier || value !== identifier) ||
+      new Set(variants.map(([key]) => key.toLowerCase())).size !== variants.length) return "";
+  return value;
+}
