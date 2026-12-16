@@ -80,6 +80,19 @@ test("active roles require a recorded server signal", () => {
   assert.equal(roleStatus({}), "Unknown");
 });
 
+test("a lease deadline ends a processing signal even between report refreshes", () => {
+  const heartbeat = "2026-12-16T09:00:00Z";
+  const validUntil = "2026-12-16T09:00:39Z";
+  for (const status of ["Processing", "Active", "Monitoring"]) {
+    const role = { heartbeat, validUntil, status };
+    assert.equal(roleStatus(role, Date.parse(validUntil) - 1), status);
+    assert.equal(roleStatus(role, Date.parse(validUntil)), "No recent signal");
+    assert.equal(roleStatus({ ...role, validUntil: "invalid" }), "No recent signal");
+    assert.equal(roleStatus({ ...role, heartbeat: null }), "No recent signal");
+  }
+  assert.equal(roleStatus({ status: "Needs review", validUntil }, Infinity), "Needs review");
+});
+
 test("admin report requests validate input and reject missing, empty or mismatched files", async (t) => {
   const get = t.mock.method(globalThis, "fetch");
   const args = ["https://example.test/admin/", "demo-admin", "year", "pdf"];

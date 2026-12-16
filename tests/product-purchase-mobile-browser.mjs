@@ -61,6 +61,16 @@ try {
   assert.match(await page.locator(".detail-price").innerText(), /From ₹599/i);
   await size("L").click();
   assert.match(await page.locator(".detail-price").innerText(), /₹799/);
+  // Reconnecting keeps the chosen size even when several resume events coincide.
+  const previousReads = reads();
+  const resumed = page.waitForResponse(response => new URL(response.url()).pathname === "/api/products/"+product.id);
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("online"));
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await resumed;
+  assert.equal(reads(), previousReads + 1);
+  assert.match(await page.locator(".detail-price").innerText(), /₹799/);
   await page.locator("#product-reviews").scrollIntoViewIfNeeded();
   const actions = page.locator(".product-primary-actions.is-floating");
   await actions.waitFor();
@@ -72,7 +82,23 @@ try {
   await page.getByText("✓ Added to your bag").waitFor();
   await page.getByRole("button",{name:"Buy Now",exact:true}).click();
   await page.waitForURL("**/checkout?mode=buy-now");
-  console.log("Passed mobile restricted preview, explicit and automatic refresh, size eligibility, selected price, sticky bar, Add to Bag and Buy Now.");
+  await page.goto(fixture.url + "/shop?size=L");
+  const available = page.getByRole("button", {name:"Available to buy",exact:true});
+  await available.click();
+  await page.waitForURL("**/shop?size=L&availability=in-stock");
+  await page.getByRole("button", {name:"Available to buy", pressed:true}).waitFor();
+  const card = page.locator(".shop-results .gm-product-card").first();
+  await card.waitFor();
+  assert.match(await card.locator(".gm-product-price").innerText(), /₹799/);
+  assert.equal(new URL(await card.locator(".gm-product-image").getAttribute("href"),fixture.url).searchParams.get("size"),"L");
+  if (process.env.PDP_EVIDENCE) await page.screenshot({path:process.env.PDP_EVIDENCE+"/shop-available.png"});
+  await card.getByRole("button", {name:/Quick add/}).click();
+  const quick = page.getByRole("dialog");
+  await quick.getByRole("button", {name:/Buy Now/i}).waitFor();
+  assert.match(await quick.locator(".detail-price").innerText(), /₹799/);
+  await quick.getByRole("button", {name:/Buy Now/i}).click();
+  await page.waitForURL("**/checkout?mode=buy-now");
+  console.log("Passed mobile restricted preview, explicit and automatic refresh, reconnect, filtered Quick add, size selection, sticky bar, Add to Bag and Buy Now.");
 } finally {
   await browser?.close();
   await fixture.server.close();

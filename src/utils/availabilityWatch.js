@@ -31,6 +31,12 @@ export function soldSizes(product, color, now = Date.now()) {
   });
 }
 
+// A purchase hold or a missing quote can coexist with confirmed supplier stock.
+export function unavailableSelection(product, size, color) {
+  return product.stockStatus === "out-of-stock" || soldSizes(product, color).includes(size || "")
+    ? "Out of stock" : "Temporarily unavailable";
+}
+
 export function canAlert(watch, product) {
   return !!product && String(product.id || product._id) === watch.id && !product.catalogueOnly &&
     Number(product.price) > 0 && purchaseState(product, watch.size, watch.color, 1).canBuy;

@@ -74,6 +74,19 @@ async function request(
   return data;
 }
 
+export async function getMarketplaceActivity(token, query, signal) {
+  const data = await request("/admin/operations/marketplace?" + query, token, { signal });
+  const records = list => Array.isArray(list) && list.every(item => item && typeof item === "object");
+  if (
+    typeof data.asOf !== "string" || !Number.isFinite(Date.parse(data.asOf)) || !data.counts ||
+    !records(data.brands) || !records(data.jobs) || !records(data.workers) ||
+    (data.detail && !records(data.detail.rows))
+  ) {
+    throw new Error("The activity report is incomplete.");
+  }
+  return data;
+}
+
 export async function getPaymentHealth(token, { signal } = {}) {
   const { health } = await request("/payments/admin/health", token, { signal });
   if (

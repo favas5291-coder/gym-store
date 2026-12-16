@@ -8,10 +8,11 @@ function comparisonPercent(product) {
 import { brandKey } from "./brandIdentity.js";
 import { catalogueOffer } from "./catalogueOffer.js";
 import { reviewStats } from "./reviews.js";
-import { searchCatalogue } from "./smartSearch.js";
+import { normalizeSearchText, searchCatalogue } from "./smartSearch.js";
+import { discoveryConstraints } from "./discovery.js";
+import { purchaseState } from "./productPurchase.js";
 
 import {
-  getDiscountedPrice,
   getDiscountPercentage,
   number,
 } from "./productPricing.js";
@@ -321,7 +322,21 @@ export function matchesSearch(product, query) {
     .every((word) => haystack.includes(word));
 }
 
-export function filterProducts(
+export function shopSearchOptions(params) {
+  const constraints = discoveryConstraints(params);
+  constraints.available = params.get("availability") === "in-stock" ||
+    ["need", "workout", "refine"].some(key => params.has(key));
+  constraints.colors = constraints.colors.map(normalizeSearchText);
+  constraints.sizes = constraints.sizes.map(normalizeSearchText);
+  return { strict: params.get("literal") === "1", constraints };
+}
+
+export function filterProducts(...args) {
+  return catalogueResults(...args).products;
+}
+
+// Keep the exact qualifying selection for the price, link and Quick add.
+export function catalogueResults(
   catalogue,
   parameters = new URLSearchParams(),
   precomputedSearch = null,
@@ -335,11 +350,10 @@ export function filterProducts(
   const specialQuery = ["bestseller", "bestsellers", "new", "new arrivals", "trending", "featured", "top rated"]
     .includes(normalizeCatalogText(queryText));
   const searchData = queryText && !specialQuery
-    ? precomputedSearch || searchCatalogue(catalogue, queryText, { strict: params.get("literal") === "1" })
+    ? precomputedSearch || searchCatalogue(catalogue, queryText, shopSearchOptions(params))
     : null;
-  const searchScores = searchData
-    ? new Map(searchData.matches.map(({ product, score }) => [product, score]))
-    : null;
+  const matchedOffers = new Map(searchData?.matches.map(match => [match.product, match]));
+  const buyable = new Set();
 
   const selected = (key) =>
     String(params.get(key) || "")
@@ -366,21 +380,19 @@ export function filterProducts(
     choices.some((choice) => same(choice, value));
 
   const amounts = new Map();
-  function publicPrice(product) {
-    if (!amounts.has(product)) amounts.set(product, product.catalogueOnly
-      ? previewStatus(product).price : getDiscountedPrice(product));
-    return amounts.get(product);
-  }
+  const budget = {
+    minimum: number(params.get("minPrice")),
+    maximum: params.get("maxPrice") ? number(params.get("maxPrice"), Infinity) : Infinity,
+  };
+  const hasBudget = params.get("minPrice") || params.get("maxPrice");
   function sortAmount(a, b, direction) {
-    const x = publicPrice(a), y = publicPrice(b);
+    const x = amounts.get(a), y = amounts.get(b);
     if (x == null || y == null) return Number(x == null) - Number(y == null);
     return (x - y) * direction;
   }
   const result = catalogProducts(catalogue).filter(
     (product) => {
-      const price = publicPrice(product);
       if (product.catalogueOnly && availability) return false;
-      if (price == null && (params.get("minPrice") || params.get("maxPrice"))) return false;
 
       if (
         department &&
@@ -389,7 +401,7 @@ export function filterProducts(
         return false;
       }
 
-      if (searchScores ? !searchScores.has(product) : !matchesSearch(product, queryText)) {
+      if (searchData ? !matchedOffers.has(product) : !matchesSearch(product, queryText)) {
         return false;
       }
 
@@ -456,20 +468,6 @@ export function filterProducts(
       }
 
       if (
-        availability !== "in-stock" && params.get("minPrice") &&
-        price < number(params.get("minPrice"))
-      ) {
-        return false;
-      }
-
-      if (
-        availability !== "in-stock" && params.get("maxPrice") &&
-        price > number(params.get("maxPrice"), Infinity)
-      ) {
-        return false;
-      }
-
-      if (
         params.get("rating") &&
         reviewStats(product).rating <
           number(params.get("rating"))
@@ -485,21 +483,27 @@ export function filterProducts(
         return false;
       }
 
+      const matchingColors = productColors.length ? productColors.filter(color => contains(colors, color)) : [null];
+      const matchingSizes = productSizes.length ? productSizes.filter(size => contains(sizes, size)) : [null];
+      const offer = matchedOffers.get(product) || product.discoveryOffer ||
+        catalogueOffer(product, matchingColors, matchingSizes, budget);
+      const price = product.catalogueOnly
+        ? previewStatus(product, colors.length ? offer?.color : null, sizes.length ? offer?.size : null).price
+        : offer?.price;
+      if (hasBudget && (price == null || price < budget.minimum || price > budget.maximum)) return false;
+      amounts.set(product, price);
+      if (colors.length || sizes.length || product.discoveryOffer || product.variantPrices?.length ||
+          availability === "in-stock") {
+        // An unpriced match must never inherit another variant's checkout price.
+        matchedOffers.set(product, offer || {
+          color: matchingColors[0], size: matchingSizes[0], available: false, price: null,
+        });
+      }
+      if (offer?.available && offer.price > 0 &&
+          purchaseState(product, offer.size, offer.color, 1).canBuy) buyable.add(product);
+
       if (availability === "in-stock") {
-        if (product.purchasable === false || product.purchaseEligible === false ||
-            product.delivery?.available === false) return false;
-        // The same selection must have a checkout price and available stock.
-        // Supplier preview inventory alone cannot make an item orderable.
-        const offer = catalogueOffer(
-          product,
-          productColors.length ? productColors.filter(color => contains(colors, color)) : [null],
-          productSizes.length ? productSizes.filter(size => contains(sizes, size)) : [null],
-          {
-            minimum: number(params.get("minPrice")),
-            maximum: params.get("maxPrice") ? number(params.get("maxPrice"), Infinity) : Infinity,
-          },
-        );
-        if (!offer?.available || !(offer.price > 0)) return false;
+        if (!buyable.has(product)) return false;
       } else if (availability === "out-of-stock") {
         if (getTotalStock(product) > 0) {
           return false;
@@ -537,9 +541,8 @@ export function filterProducts(
   };
 
   const recommended = (a, b) =>
-    (searchScores ? (searchScores.get(b) || 0) - (searchScores.get(a) || 0) : 0) ||
-    Number(getTotalStock(b) > 0) -
-      Number(getTotalStock(a) > 0) ||
+    (searchData ? matchedOffers.get(b).score - matchedOffers.get(a).score : 0) ||
+    Number(buyable.has(b)) - Number(buyable.has(a)) ||
     Number(Boolean(b.isFeatured)) -
       Number(Boolean(a.isFeatured));
 
@@ -551,5 +554,5 @@ export function filterProducts(
     ? comparators[sortKey]
     : recommended;
 
-  return result.sort(sort);
+  return { products: result.sort(sort), matchedOffers };
 }

@@ -168,9 +168,9 @@ export function purchaseState(
 
 // A stock signal alone can refer to a size with no approved retail price.
 // Use the same exact selection check as Buy Now, including product holds.
-export function orderableOffer(product, colors) {
+export function orderableOffer(product, colors, sizes) {
   if (!product || product.catalogueOnly) return null;
-  const offer = catalogueOffer(product, colors);
+  const offer = catalogueOffer(product, colors, sizes);
   return offer?.available && purchaseState(product, offer.size, offer.color, 1).canBuy
     ? offer : null;
 }

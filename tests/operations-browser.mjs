@@ -125,6 +125,7 @@ const heads = [
   ["communications", "Customer communication", "Customer Communication Manager"],
   ["founder", "Executive communications", "Founder Personal Assistant"],
   ["speed", "Site speed", "Performance & Speed Manager"],
+  ["activation", "Product verification and sales activation", "Sales activation lead"],
 ].map(([id, department, lead], index) => ({
   id, department, lead,
   backup: "Operations director",
@@ -132,6 +133,9 @@ const heads = [
   open: index < 2 ? 1 : 0,
   overdue: index === 1 ? 1 : 0,
   verified24h: index === 2 ? 1 : 0,
+  opened24h: index < 3 ? 1 : 0, reopened24h: 0, attempts: index ? 0 : 3,
+  priority: index ? null : { owner: lead, brand: "Motion Supply", reason: "Verify official MRP" },
+  heartbeat: index === 3 || index >= 5 ? null : now,
   status: ["Needs review", "Needs review", "Active", "Not configured", "Active", "No recent signal"][index] || "Waiting",
   lastWork: index === 3 || index >= 5 ? null : now,
   action: index ? "Review latest checks" : "Collect official price evidence",
@@ -407,11 +411,13 @@ try {
   await panel.getByText("Not configured").waitFor();
   await panel.locator("summary", { hasText: "Pricing lead" }).click();
   await panel.getByText(/Official sources, Variant matching/).waitFor();
+  await panel.getByText(/Motion Supply · Verify official MRP/).waitFor();
+  await panel.locator(".ops-assigned[open]").getByLabel("Team activity").getByText("3", {exact:true}).waitFor();
   await capturePanel("teams-desktop", 1440);
   await capturePanel("teams-mobile", 390);
   await panel.getByText(/Show more/).click();
   await panel.getByText(/Show more/).click();
-  assert.equal(await panel.locator("summary").count(), 19);
+  assert.equal(await panel.locator("summary").count(), 20);
   await panel.getByText("No recent signal", { exact: true }).waitFor();
   for (const head of heads) {
     await filter.selectOption({ label: head.department });

@@ -267,8 +267,6 @@ function score(item, terms, queryText, originalQuery, index) {
   else if (item.name.normalized === queryText) total += 1500;
   else if (item.name.normalized.includes(queryText)) total += 260;
   if (item.brand.normalized === queryText || item.category.normalized === queryText) total += 450;
-  // Availability is a tie-breaker, never a replacement for relevance.
-  if (Number(item.product.stock) > 0) total += 1;
   return total;
 }
 
@@ -319,7 +317,9 @@ export function searchCatalogue(productsOrIndex, query, { strict = false, limit 
       relevant.push({ ...match, ...offer });
     }
   }
-  relevant.sort((a, b) => b.score - a.score);
+  // Only the matching variant can break a relevance tie. Aggregate stock
+  // can belong to an unrelated size or a listing still held for review.
+  relevant.sort((a, b) => b.score - a.score || Number(b.available) - Number(a.available));
   const counts = (property) => {
     const tally = new Map();
     for (const { product } of relevant) {

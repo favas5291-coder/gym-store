@@ -1,5 +1,6 @@
 import { importProblems, listingProgress } from "../utils/brandPublication";
 import ImportRepair, { ActivationCounts } from "../components/ImportRepair";
+import MarketplaceActivity from "../components/MarketplaceActivity.jsx";
 import PriceRule from "../components/PriceRule";
 import { priceMethods } from "../utils/smartPrice";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -839,6 +840,8 @@ export default function AutomaticBrandImporter() {
           </select>
         </label>
       )}
+      {id && <MarketplaceActivity key={id} token={token} source={id}
+        running={source?.id === id && detail.scan?.active === true} />}
       {sources && !id && (
         <ConnectionForm
           key={draftKey(user)}
