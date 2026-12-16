@@ -472,3 +472,14 @@
   .pub-methods strong { font-size: 15px; }
   .pub-totals b[data-unknown="true"] { font-size: 14px; }
 }
+.pub-verify .pub-ready-head { gap: 8px 12px; }
+.pub-verify .pub-ready-head > button { font-size: 14px; }
+.pub-verify .pub-needed[data-valid="true"] {
+  border-color: #237359;
+  background: #ecf6ef;
+  color: #17493d;
+}
+.pub-verify .pub-needed small { display: block; margin: 6px 0 0; }
+@media (max-width: 455px) {
+  .pub-verify .pub-ready-head > button { width: 100%; }
+}

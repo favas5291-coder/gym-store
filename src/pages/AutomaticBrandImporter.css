@@ -271,3 +271,9 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.pi-batches .pub-ready-head { align-items: center; gap: 10px; }
+.pi-batches .pub-review { margin: 10px 0; }
+.pi-batches .pub-review > div { border-top: 1px solid #e6e9e4; padding: 8px 0; }
+.pi-batches .pub-review button { margin: 6px 8px 0 0; }
+.pi-batches .pub-review button:disabled { opacity: .6; }
+.pi-batches > div { margin-top: 10px; }

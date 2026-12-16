@@ -467,6 +467,37 @@ try {
     (await f.Order.findById(paid.id)).pricing.finalTotal,
     paid.pricing.finalTotal,
   );
+  // The second brand sold out. A receipt already obtained by the assigned
+  // operator can be reconciled without exposing links or ordering again.
+  const secondCard = cards.filter({ hasText: layer.source.name });
+  await button(secondCard, "I'll order this myself").click();
+  await button(secondCard, "Submitted, waiting for confirmation").click();
+  await button(secondCard, "Lock for receipt").click();
+  await secondCard.getByText("Check supplier receipt", { exact: true }).waitFor();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await button(secondCard, "Record existing receipt").click();
+  for (const name of ["Open original product", "Copy delivery details", "Release assignment"])
+    assert.equal(await button(secondCard, name).count(), 0);
+  await secondCard.getByLabel("Brand order number").fill("EXAMPLE-ORDER-LAYER");
+  await secondCard.getByLabel("Purchase amount (₹)").fill("1199");
+  const acknowledgement = secondCard.getByRole("checkbox", { name: /existing brand receipt/ });
+  assert.equal(await acknowledgement.isChecked(), false);
+  await acknowledgement.check();
+  await page.setViewportSize({ width: 390, height: 2400 });
+  await secondCard.evaluate(node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+  await secondCard.screenshot({
+    path: path.join(output, "manual-" + engine.name() + "-reconcile.png"),
+    animations: "disabled",
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(secondCard, "Save changes").click();
+  await button(secondCard, "Update details").waitFor();
+  const reconciled = (await list("all")).find(r => r.id === alertRows[0].id);
+  assert.equal(reconciled.supplierOrderNumber, "EXAMPLE-ORDER-LAYER");
+  assert.equal(reconciled.status, "Purchased");
+  assert.equal(brandOpens, 1);
+  await customerOrder();
+  console.log("PASS receipt-only review survives reload and reconciles an unavailable option privately");
   // Exercise exceptional presentation states against controlled responses.
   // No writes below this point leave the browser.
   const latest = await fetch(f.apiURL + "/orders/admin/orders/" + paid.id, {

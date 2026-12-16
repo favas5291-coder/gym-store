@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Activity, ChevronDown, ChevronRight, RefreshCw, X } from "lucide-react";
 import { getMarketplaceActivity } from "../services/adminApi.js";
 import { count, stamp } from "../utils/salesReadiness.js";
-import { activityQuery, indiaDate, jobView, periods, rangeError, workerStatus } from "../utils/marketplaceActivity.js";
+import { activityQuery, indiaDate, jobView, oldestReadyJob, periods, rangeError, workerStatus } from "../utils/marketplaceActivity.js";
 import "./MarketplaceActivity.css";
 
 const clock = new Intl.DateTimeFormat("en-IN", {
@@ -11,13 +11,24 @@ const clock = new Intl.DateTimeFormat("en-IN", {
   hour: "numeric", minute: "2-digit", second: "2-digit",
 });
 const labels = {
-  imported: "Products imported", adding: "Adding now", shoppable: "Shoppable products",
+  attention: "Needs action", imported: "Products imported", adding: "Adding now", shoppable: "Shoppable products",
   discovered: "Products discovered", queued: "Queued to add", visible: "Visible products",
   variants: "Shoppable variants", sold: "Sold out", held: "Held for review",
   mrp: "Awaiting MRP", unknown: "Stock unconfirmed", errors: "Technical errors",
   activated: "Activated", updated: "Updated", inspected: "Last inspected",
 };
-const main = ["imported", "added", "adding", "shoppable"];
+const main = ["imported", "added", "adding", "shoppable", "attention"];
+const restrictions = {
+  mrp: "Missing MRP", approval: "Publication approval", conflict: "Price conflict",
+  identity: "Product matching", stock: "Stock verification", source: "Source verification",
+  dispatch: "Supplier or dispatch", photo: "Missing photo", link: "Missing link",
+  protected: "Protected", retired: "Discontinued", other: "Other review",
+};
+const methods = { bulk: "Bulk catalogue", page: "Product page" };
+const stages = {
+  detection: "Platform detection", verification: "Product verification",
+  retry: "Item retry", import: "Catalogue import", complete: "Finished",
+};
 const other = ["brands", "discovered", "queued", "visible", "variants", "sold", "held", "mrp", "unknown", "errors"];
 const brandUrl = id => "/admin/automatic-brand-importer?source=" + encodeURIComponent(id);
 
@@ -77,7 +88,9 @@ function useActivity(token, filters, selection, running) {
 }
 
 function ActivityJobs({ data, error, close }) {
+  const waiting = !error && oldestReadyJob(data.jobs, data.asOf);
   return <>
+    {waiting && <p>Longest queue wait · {waiting.name} · {count(waiting.seconds)} seconds</p>}
     {!data.jobs.length && <p>No matching brands.</p>}
     {data.jobs.map(job => {
       const view = jobView(job);
@@ -86,6 +99,7 @@ function ActivityJobs({ data, error, close }) {
           <Link onClick={close} to={brandUrl(job.brand)}>{job.name}</Link>
           <strong>{error ? "Last recorded" : view.status}{!error && view.percent !== null && " · " + view.percent + "%"}</strong>
         </div>
+        {!error && job.nextAction && <p><strong>Next step</strong> · {job.nextAction}</p>}
         {view.percent !== null && !error && <progress aria-label={job.name + " scan"} max={view.expected} value={view.checked} />}
         {job.current && <p>{error ? "Last product" : "Current product"} · {job.current}</p>}
         {job.id && <p>{view.title} · {count(view.checked)}{view.expected !== null && " of " + count(view.expected)} inspected
@@ -93,9 +107,18 @@ function ActivityJobs({ data, error, close }) {
         {job.id && <>
           {(job.adding > 0 || job.queued > 0) && <p>{count(job.adding)} adding · {count(job.queued)} queued to add</p>}
           {(job.activatedProducts != null || job.activatedVariants != null) && <p>Activated · {count(job.activatedProducts)} products · {count(job.activatedVariants)} variants</p>}
+          {job.stage && stages[job.stage] && <p>Stage · {stages[job.stage]}</p>}
+          {(job.methodA != null || job.methodB != null) && <>
+            <p>Bulk catalogue · {count(job.methodA)} · Product pages · {count(job.methodB)}<br />
+              Recovered · {count(job.recovered)} · Duplicates skipped · {count(job.duplicates)}</p>
+            <small>Methods can overlap. A product may need both checks.</small>
+          </>}
+          {job.imported != null && <p>Imported · {count(job.imported)} · Updated · {count(job.updated)}<br />
+            Skipped · {count(job.skipped)} · For review · {count(job.review)}</p>}
           <p>Started · {stamp(job.startedAt)}{job.finishedAt && <><br />Finished · {stamp(job.finishedAt)}</>}</p>
         </>}
-        <p>Last stock sync · {stamp(job.lastSuccess)}<br />Next check · {stamp(job.nextRun)}</p>
+        <p>Last stock sync · {stamp(job.lastSuccess)}<br />
+          Last price sync · {stamp(job.lastPrice)}<br />Next check · {stamp(job.nextRun)}</p>
       </div>;
     })}
     <h4>Automation workers</h4>
@@ -105,6 +128,7 @@ function ActivityJobs({ data, error, close }) {
         <strong>{worker.id === "pricing" ? "Pricing" : worker.id === "inventory" ? "Inventory" : worker.id}</strong>
         <span>{error ? "Update unavailable" : workerStatus(worker, data.asOf)}</span>
       </div>
+      {worker.delayed > 0 && <p>Refresh delayed · {count(worker.delayed)} of {count(worker.brands)} brands</p>}
       <p>Heartbeat · {stamp(worker.heartbeat)}<br />Last work · {stamp(worker.lastWork)}</p>
     </div>)}
     <Link to="/admin/operations" onClick={close}>See department assignments →</Link>
@@ -138,7 +162,7 @@ function ActivityDialog({ title, selection, close, setPage, report }) {
           <p role="status">{detail.total === 0 ? "No matching products." :
             count(detail.total) + (detail.total === 1 ? " product" : " products") + " · Page " + detail.page + " of " + detail.pages}</p>
           <ul>{detail.rows.map(row => <li key={row.brand + "-" + row.id}>
-            <small>{row.brandName} · {row.state}</small>
+            <small>{[row.brandName, row.state, methods[row.method]].filter(Boolean).join(" · ")}</small>
             <strong>{row.visible && row.productId ?
               <Link to={"/product/" + encodeURIComponent(row.productId)}>{row.name}</Link> : row.name}</strong>
             {selection.metric === "variants" && <p>Shoppable variants · {count(row.variants)}</p>}
@@ -146,7 +170,7 @@ function ActivityDialog({ title, selection, close, setPage, report }) {
             {row.next && <p>{row.next}</p>}
             <div className="gdlive-bar">
               <small>{[row.owner, row.at && stamp(row.at)].filter(Boolean).join(" · ")}</small>
-              <Link onClick={close} to={brandUrl(row.brand) + (selection.metric === "mrp" ? "&missingEvidence=1" : "")}>
+              <Link onClick={close} to={brandUrl(row.brand) + (selection.metric === "mrp" || row.restriction === "mrp" ? "&missingEvidence=1" : "")}>
                 Review brand →
               </Link>
             </div>
@@ -169,6 +193,7 @@ function PurchaseSignals({ token, request }) {
     const refresh = async () => {
       clearTimeout(timer);
       controller?.abort();
+      controller = null;
       if (document.hidden) return;
       const current = new AbortController();
       controller = current;
@@ -206,18 +231,64 @@ function PurchaseSignals({ token, request }) {
   </section>;
 }
 
+const emptyProductFilters = { search: "", method: "", restriction: "", job: "" };
+
+function ProductFilters({ jobs, value, apply }) {
+  const [draft, setDraft] = useState(value);
+  const field = name => ({ value: draft[name],
+    onChange: event => setDraft({ ...draft, [name]: event.target.value }) });
+  const active = Object.keys(emptyProductFilters).filter(key => value[key]).length;
+  const known = jobs.filter(job => /^[a-f0-9]{24}$/.test(job.id));
+  return <details className="gdlive-refine">
+    <summary>Product filters{active ? " · " + active + " active" : ""}</summary>
+    <form className="gdlive-fields" onSubmit={event => {
+      event.preventDefault();
+      apply({ ...draft, search: draft.search.trim() });
+    }}>
+      <label>Product or SKU<input type="search" maxLength={100} {...field("search")} /></label>
+      <label>Last import method<select {...field("method")}>
+        <option value="">All methods</option>
+        {Object.entries(methods).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      </select></label>
+      <label>Restriction<select {...field("restriction")}>
+        <option value="">All restrictions</option>
+        {Object.entries(restrictions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      </select></label>
+      <label>Last job<select {...field("job")}>
+        <option value="">All jobs</option>
+        {draft.job && !known.some(job => job.id === draft.job) &&
+          <option value={draft.job}>Previous job · {draft.job.slice(-6)}</option>}
+        {known.map(job => <option key={job.id} value={job.id}>{job.name} · {job.id.slice(-6)}</option>)}
+      </select></label>
+      <div className="gdlive-bar">
+        <button type="submit">Apply filters</button>
+        <button type="button" onClick={() => {setDraft(emptyProductFilters); apply(emptyProductFilters);}}>
+          Clear filters
+        </button>
+      </div>
+    </form>
+    <p>Filters apply to product counts and lists. Job and method use the latest saved observation.
+      Jobs and workers still show all activity for the selected brands.</p>
+  </details>;
+}
+
 export default function MarketplaceActivity({ token, source = "", running = false, request, unchecked = false }) {
   const today = indiaDate();
   const [filters, set] = useState({ period: "today", brand: source, from: today, to: today, active: false });
+  const [productFilters, setProductFilters] = useState(emptyProductFilters);
   const [selection, open] = useState(null);
   const [more, expand] = useState(false);
-  const field = name => ({ value: filters[name], onChange: e => set({ ...filters, [name]: e.target.value }) });
+  const field = name => ({ value: filters[name], onChange: e => {
+    set({ ...filters, [name]: e.target.value });
+    if (name === "brand") setProductFilters(state => ({ ...state, job: "" }));
+  } });
   const invalid = rangeError(filters, today);
-  const report = useActivity(token, invalid ? "" : activityQuery(filters), selection?.metric === "brands" ? null : selection, running);
+  const report = useActivity(token, invalid ? "" : activityQuery({ ...filters, ...productFilters }), selection?.metric === "brands" ? null : selection, running);
   const { data, error, brands } = report;
   const label = key => {
     if (key === "brands") return "Brands";
-    if (key === "added") return filters.period === "today" ? "Added today" :
+    if (key === "shoppable" && !unchecked) return "Shoppable now";
+    if (key === "added") return filters.period === "today" ? "Products added today" :
       filters.period === "yesterday" ? "Added yesterday" : "Added in period";
     return labels[key];
   };
@@ -225,8 +296,9 @@ export default function MarketplaceActivity({ token, source = "", running = fals
   const tile = key => {
     // Store creation events are counts even before the first scan. Stock,
     // verification and source coverage require measured product records.
-    const unknown = unchecked && data?.counts.imported === 0 &&
-      ["shoppable", "variants", "sold", "held", "mrp", "unknown", "visible", "discovered"].includes(key);
+    const unknown = (key === "attention" && data?.counts.attention == null) ||
+      unchecked && data?.counts.imported === 0 && !data?.counts.discovered &&
+      ["shoppable", "variants", "sold", "held", "mrp", "unknown", "visible", "discovered", "attention"].includes(key);
     return <button type="button" key={key} aria-haspopup="dialog"
       onClick={() => show(key)} disabled={!data || unknown} className="gdlive-count">
       <span>{label(key)}</span>
@@ -260,6 +332,8 @@ export default function MarketplaceActivity({ token, source = "", running = fals
       <label className="gdlive-current"><input type="checkbox" checked={filters.active}
         onChange={e => set({ ...filters, active: e.target.checked })} />Brands processing now</label>
     </div>
+    <ProductFilters key={filters.brand} jobs={data?.jobs || []}
+      value={productFilters} apply={setProductFilters} />
     {(invalid || error) ? <p role="alert">{invalid || error}</p> :
       !data && <p role="status">Checking marketplace activity…</p>}
     <div className="gdlive-primary">{main.map(tile)}</div>
@@ -282,9 +356,14 @@ export default function MarketplaceActivity({ token, source = "", running = fals
       <h3>Product activity · {periods[filters.period]} (IST)</h3>
       <div className="gdlive-secondary">{["activated", "updated", "inspected"].map(tile)}</div>
       <h3>Current catalogue</h3>
-      <div className="gdlive-secondary">{other.map(tile)}</div>
+      <div className="gdlive-secondary gdlive-catalogue">{other.map(tile)}</div>
       <p>Counts can overlap. Adding now and queued to add count new products in the current batches only.
-        Last inspected counts products whose most recent check falls in the selected period.</p>
+        Last inspected counts products whose most recent check falls in the selected period.
+        Needs action includes incomplete options and failed imports, excluding protected and discontinued products.</p>
+      <div className="gdlive-bar">
+        <Link to="/admin/operations">Review incidents and checkout →</Link>
+        <Link to="/admin/operations#ops-speed">Site speed and import capacity →</Link>
+      </div>
     </div>
     {selection && <ActivityDialog title={selection.metric === "brands" ? "Brands and workers" : label(selection.metric)}
       selection={selection} report={report} close={() => open(null)}

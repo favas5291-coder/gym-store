@@ -212,7 +212,7 @@ try {
   );
   await page.getByLabel("Official brand website").fill(origin);
   await page
-    .getByRole("button", { name: "Import All Products", exact: true })
+    .getByRole("button", { name: "Import all products", exact: true })
     .first()
     .click();
   const supplierSelect = page.getByLabel("Supplier", { exact: true });
@@ -231,7 +231,7 @@ try {
   assert.equal(await supplierSelect.inputValue(),supplierChoice);
   assert.equal(await page.getByLabel("Calculate markup on").inputValue(), "supplierCost");
   assert.equal(await page.getByLabel("Supplier ships directly to customers").isChecked(),false);
-  await page.getByRole("button", { name: "Import All Products" }).click();
+  await page.getByRole("button", { name: "Import all products", exact: true }).click();
   await page.getByRole("combobox", { name: "Connected brand" }).waitFor();
   await page.reload();
   await page.getByRole("combobox", { name: "Connected brand" }).waitFor();
@@ -340,7 +340,7 @@ try {
   await mrpPage.getByLabel("Connected brand").selectOption(syncSource.id);
   await advanced(mrpPage).click();
   await mrpPage.getByRole("button", {name:/Go to catalogue verification/}).click();
-  await mrpPage.getByRole("button", {name:"Connect, import and verify"}).click();
+  await mrpPage.getByRole("button", {name:"Import all products"}).click();
   await mrpPage.getByText("Verifying MRPs", {exact:true}).waitFor();
   await mrpPage.close();
   const check = await M.Job.findOne({mode:"prepare",active:true});
