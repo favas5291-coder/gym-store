@@ -129,19 +129,19 @@ function publicCatalogueStartup(env, mode) {
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), {
-    name: "web-opening-wordmark",
+    name: "web-opening-poster",
     transformIndexHtml: {
       order: "post",
       handler(html) {
         if (["ios", "android"].includes(mode)) return html;
-        const logo = readFileSync(new URL("./public/brand/gymdrobe-wordmark-cream.webp", import.meta.url));
+        const poster = readFileSync(new URL("./public/media/campaign/gymdrobe-opening-v1.webp", import.meta.url));
         // Parse the static entrance before WebKit encounters module startup resources.
         const resources = [];
         html = html.replace(/<script type="module"[^>]* src="[^"]+"[^>]*><\/script>|<link rel="modulepreload"[^>]+>/g, tag => {
           resources.push(tag);
           return "";
         }).replace("</body>", resources.join("\n") + "\n</body>");
-        return html.replace('src="/brand/gymdrobe-wordmark-cream.png"', 'src="data:image/webp;base64,' + logo.toString("base64") + '"')
+        return html.replace('src="/media/campaign/gymdrobe-opening-v1.webp"', 'src="data:image/webp;base64,' + poster.toString("base64") + '"')
           .replace(/<link rel="stylesheet" crossorigin href="([^"]+)">/g, (tag, href) => {
             // On the homepage the inline opening and shell can paint while the main CSS downloads.
             return `<script data-home-styles>

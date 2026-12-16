@@ -16,7 +16,9 @@ const launcherIcons = [
 ];
 
 function headTags(html, tag) {
-  const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] || "";
+  // A commented tag or a string used by a script is not an initial HTML link.
+  const head = (html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1] || "")
+    .replace(/<!--[\s\S]*?-->|<(script|template|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
   return [...head.matchAll(new RegExp(`<${tag}\\b[^>]*>`, "gi"))].map(([element]) =>
     Object.fromEntries([...element.matchAll(/\s([\w:-]+)\s*=\s*(["'])(.*?)\2/g)]
       .map(([, name, , value]) => [name.toLowerCase(), value])),
@@ -38,7 +40,9 @@ export function verifyIconHead(html, documentName) {
 
   const expected = ["/favicon.ico", ...browserSizes.map(favicon)];
   assert.deepEqual(icons.map(link => link.href).sort(), expected.sort(), `${documentName}: browser icon URLs`);
-  assert.equal(icons.find(link => link.href === "/favicon.ico").sizes, "any", documentName);
+  // "any" describes scalable artwork. The ICO directory contains three PNG frames.
+  assert.equal(icons.find(link => link.href === "/favicon.ico").sizes, "16x16 32x32 48x48",
+    `${documentName}: ICO frame sizes`);
   for (const size of browserSizes) {
     const link = icons.find(link => link.href === favicon(size));
     assert.equal(link.sizes, `${size}x${size}`, documentName);
@@ -67,7 +71,7 @@ async function verifyBuild() {
   const dist = path.join(root, "dist");
   const assets = [
     "/favicon.ico", ...browserSizes.map(favicon), "/favicon-64-v1.png", appleIcon,
-    manifestPath, ...launcherIcons.map(icon => icon.src), "/gymdrobe-share-v2.png",
+    manifestPath, ...launcherIcons.map(icon => icon.src), "/gymdrobe-share-v2.png", "/robots.txt",
   ];
   for (const file of assets) {
     const [source, build] = await Promise.all([

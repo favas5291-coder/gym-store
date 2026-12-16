@@ -210,6 +210,68 @@ try {
     await standalone.c.close();
   });
 
+  await check("one silent opening on a cold homepage, no replay after reload or back", async () => {
+    const { c, page } = await context({ serviceWorkers: "block", reducedMotion: "no-preference" });
+    let resume;
+    const loading = new Promise(resolve => { resume = resolve; });
+    const intros = [];
+    try {
+      page.on("request", request => {
+        if (request.url().endsWith("/gymdrobe-opening-v1.mp4")) intros.push(request.url());
+      });
+      await c.route(/\/women-hoodie-\d+\.webp/, async route => { await loading; await route.continue(); });
+      await page.addInitScript(() => {
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () {
+          if (this.closest("#gymdrobe-opening")) {
+            window.openingPlayback = [this.muted, this.playsInline, this.controls, this.loop];
+          }
+          return play.call(this);
+        };
+      });
+      await page.goto(origin, { waitUntil: "domcontentloaded" });
+      await page.locator("#gymdrobe-opening").waitFor({ state: "detached", timeout: 2500 });
+      assert.equal(intros.length, 1);
+      assert.deepEqual(await page.evaluate(() => window.openingPlayback), [true, true, false, false]);
+      assert.equal(await page.locator("#home-boot-shell").evaluate(el => el.inert), false);
+      resume();
+      await page.locator("#app .department-tile").first().waitFor();
+      await page.reload();
+      await page.locator("#app .department-tile").first().waitFor();
+      await page.goto(origin + "/cart");
+      await page.goBack();
+      await page.locator("#app .department-tile").first().waitFor();
+      assert.equal(intros.length, 1);
+      assert.equal(await page.locator("#gymdrobe-opening").count(), 0);
+    } finally {
+      resume();
+      await c.close();
+    }
+  });
+
+  await check("reduced motion, data saver and direct shopping routes skip the MP4", async () => {
+    for (const mode of ["reduce", "data", "direct"]) {
+      const { c, page } = await context({
+        serviceWorkers: "block", reducedMotion: mode === "reduce" ? "reduce" : "no-preference"
+      });
+      try {
+        if (mode === "data") await page.addInitScript(() =>
+          Object.defineProperty(navigator, "connection", { value: { saveData: true } }));
+        const requests = [];
+        page.on("request", request => {
+          if (request.url().includes("gymdrobe-opening-v1.mp4")) requests.push(request.url());
+        });
+        for (const path of mode === "direct" ? ["/?search=tee", "/shop", "/checkout?mode=buy-now"] : ["/"]) {
+          await page.goto(origin + path, { waitUntil: "domcontentloaded" });
+          assert.equal(await page.locator("#gymdrobe-opening").count(), 0);
+        }
+        assert.deepEqual(requests, []);
+      } finally {
+        await c.close();
+      }
+    }
+  });
+
   await check("first visit exposes shopping while the app photo is still decoding", async () => {
     const home = await context({ serviceWorkers: "block" });
     try {
