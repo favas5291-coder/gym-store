@@ -549,7 +549,7 @@ try{
  });
  for (const width of [390, 1440]) {
   const view = await context(width, { browser: { reducedMotion: 'no-preference' } });
-  await check(width + 'px home loads a static hero and makes zero video requests', async () => {
+  await check(width + 'px home requests only the first-visit opening and keeps the hero static', async () => {
    const videoRequests = [];
    view.p.on('request', request => {
     if (request.resourceType() === 'media' || /\.(mp4|webm|m3u8)(?:[?#]|$)/i.test(request.url())) {
@@ -559,7 +559,13 @@ try{
    await visit(view.p, '/');
    await view.p.locator('.athletic-category-grid img').first().evaluate(image => image.decode());
    await view.p.waitForLoadState('networkidle');
+   await view.p.locator('#gymdrobe-opening').waitFor({state:'detached'});
    assert.equal(await view.p.locator('main video').count(), 0);
+   assert.deepEqual(videoRequests, [new URL('/media/campaign/gymdrobe-opening-v1.mp4', f.url).href]);
+   videoRequests.length = 0;
+   await view.p.reload({waitUntil:'networkidle'});
+   await view.p.locator('.athletic-category-grid img').first().evaluate(image => image.decode());
+   assert.equal(await view.p.locator('video, #gymdrobe-opening').count(), 0);
    assert.deepEqual(videoRequests, []);
   });
   await view.c.close();
