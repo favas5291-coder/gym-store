@@ -125,6 +125,7 @@ const statusLabels = {
 };
 const metrics = {
   LCP: "Main content", INP: "Interaction delay", CLS: "Layout shift", TTFB: "First byte",
+  Batch: "Next batch of cards", RoutePaint: "Link to route paint", Image: "First image request",
 };
 function Status({ status }) {
   const [label, state] = statusLabels[status] || ["Unknown", "Off"];
@@ -145,7 +146,8 @@ function Samples({ title, rows }) {
             return (
               <div key={name || device + metric}>
                 <dt>{name || (device + " · " + (metrics[metric] || metric))}
-                  <small>{metric && metric + " · "}Target {measurement(target, unit)} · {samples} samples</small>
+                  <small>{Number.isFinite(target) && <>{metric && metric + " · "}Target {measurement(target, unit)} · </>}
+                    {samples} {samples === 1 ? "sample" : "samples"}</small>
                 </dt>
                 <dd>{warning && <span className="ops-tag">Over target</span>} {measurement(p75, unit)}</dd>
               </div>
@@ -161,6 +163,7 @@ export function PerformanceReport({ report, time }) {
   const { data, error } = report;
   const valid = [data?.checks, data?.field, data?.apis].every(Array.isArray);
   const problems = valid && data.checks.filter((row) => ["failed", "slow", "missed"].includes(row.status));
+  const trends = data?.fieldTrends?.filter(row => row.over) || [];
   return (
     <section id="ops-speed" className="ops-card" aria-labelledby="ops-speed-title">
       <div className="ops-flex">
@@ -172,6 +175,7 @@ export function PerformanceReport({ report, time }) {
           <p>{problems.length ? "Review " + problems.map((row) => row.label).join(", ")
             : "Automated checks and response times"}</p>
           <small>Latest check · {time(data.lastCheckAt)}</small>
+          {trends.length > 0 && <p>Speed team review · {trends.map(row => row.device + " " + row.metric).join(", ")} exceeded target in two consecutive 15-minute periods.</p>}
         </>
       ) : <ReportState error={error || Boolean(data)} label="speed checks" />}
       <details className="ops-update-panel">
@@ -187,15 +191,26 @@ export function PerformanceReport({ report, time }) {
                     <dt>{row.label}<small>{time(row.checkedAt)} · Every {row.intervalMinutes} min</small></dt>
                     <dd><Status status={row.status} /> {measurement(row.ms)}
                       <small>{Number.isFinite(row.uptimePct) ? measurement(row.uptimePct, "%") + " passed" : "No success rate yet"}</small>
+                      {row.attempts > 0 && <small>{row.attempts} checks · {row.timeouts} timeouts</small>}
                     </dd>
                   </div>
                 ))}
               </dl>
             ) : <p>No checks recorded.</p>}
             <h3>75th percentile · Past 24 hours</h3>
-            <p>Three in four samples were at or below each result. Lower is better.</p>
+            <p>Three in four samples were at or below each result. Device samples come from customers who opted in.</p>
             <Samples title="Customer devices" rows={data.field} />
+            {data.field.some(row => !Number.isFinite(row.target)) &&
+              <p>Batch timing runs from requesting more cards to their first paint. Route timing ends when the new page shell paints. Image timing measures the first observed image transfer.</p>}
             <Samples title="API responses" rows={data.apis} />
+            {!!data.errors?.length && <><h3>API failures</h3>
+              {data.errors.map(row => <p key={row.name}>{row.name} · {row.client} client errors · {row.server} server errors · {row.timeout} timeouts · {row.closed} disconnects</p>)}</>}
+            {(!!data.diagnostics?.length || !!data.releases?.length) && <details className="ops-update-panel">
+              <summary>Server timings and releases <ChevronDown aria-hidden="true" size={18} /></summary>
+              <p>Startup measures process start to listening. Starting covers the first 30 seconds of process life. Warm covers later requests. Scanning means a catalogue reader was running when the quote arrived.</p>
+              <Samples title="Server timings" rows={data.diagnostics || []} />
+              {data.releases?.map(row => <Samples key={row.release} title={"API release " + row.release} rows={row.apis} />)}
+            </details>}
           </>
         )}
       </details>

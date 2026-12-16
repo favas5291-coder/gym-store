@@ -236,8 +236,12 @@ try {
         { name: "home", label: "Home", intervalMinutes: 1, checkedAt: now, ms: 480, status: "ok", uptimePct: 99.9 },
         { name: "search", label: "Search", intervalMinutes: 5, checkedAt: now, ms: 520, status: "slow", uptimePct: 100 },
       ],
-      field: [{ device: "mobile", metric: "CLS", p75: 0.03, samples: 8, target: 0.1 }],
+      field: [{ device: "mobile", metric: "CLS", p75: 0.03, samples: 8, target: 0.1 },
+        { device: "mobile", metric: "Batch", p75: 870, samples: 23, target: null }],
       apis: [{ name: "Search", p75: 610, samples: 12, target: 400 }],
+      diagnostics: [{name:"Database · Cards", p75: 48, samples: 13}],
+      releases: [{release:"aaaaaaaaaaaa",apis:[{ name:"Catalogue", p75: 211, samples: 13, target:800 }]}],
+      errors: [{ name:"Search", client:1,server:0,timeout:2,closed:0 }],
     });
     if (req.method() !== "GET") {
       const body = req.postDataJSON();
@@ -438,6 +442,11 @@ try {
   await speed.getByText("Review Search", { exact: true }).waitFor();
   await speed.getByText("Over target", { exact: true }).waitFor();
   await speed.getByText("0.03", { exact: true }).waitFor();
+  await speed.getByText("870 ms", {exact:true}).waitFor();
+  await speed.getByText(/2 timeouts/).waitFor();
+  await speed.getByText("Server timings and releases").click();
+  await speed.getByText("48 ms", {exact:true}).waitFor();
+  await speed.getByText("API release aaaaaaaaaaaa").waitFor();
   await speed.getByText("99.9% passed", { exact: true }).waitFor();
   assert.deepEqual(await inbox.locator("a").evaluateAll(links => links.map(a => a.getAttribute("href"))),
     ["/notifications", "/admin/manual-fulfilment"]);

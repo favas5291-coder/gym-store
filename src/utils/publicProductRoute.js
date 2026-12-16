@@ -34,3 +34,20 @@ export function publicProductRoute(pathname, search, collections) {
   if (gender) query.set("gender", gender);
   return "/products?" + query + direct;
 }
+
+// Numbered links can start in the middle of a list. Continue with a cursor
+// when available, without combining it with the mutually exclusive page.
+export function continuationPath(path, entry) {
+  const base = path.replace(/&page=\d+$/, "");
+  if (entry.cursor) return base + "&after=" + encodeURIComponent(entry.cursor);
+  if (entry.nextPage) return base + "&page=" + entry.nextPage;
+  return path;
+}
+
+// Real links remain available for crawlers and shared or bookmarked slices.
+export function listingPageLink(pathname, parameters, number) {
+  const query = new URLSearchParams(parameters);
+  if (number > 1) query.set("page", String(number));
+  else query.delete("page");
+  return pathname + (query.size ? "?" + query : "");
+}

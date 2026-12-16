@@ -161,6 +161,21 @@ export default defineConfig(({ mode }) => ({
       },
     },
   }, directShoppingRoutes(mode), publicCatalogueStartup(loadEnv(mode, process.cwd()), mode)],
+  // Group the modules every shopping route already requests. Otherwise
+  // each small shared helper is a separate request on a cold mobile visit.
+  // Keep page and native-only modules lazy.
+  build: ["ios", "android"].includes(mode) ? {} : {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "react-runtime", test: /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom)[\\/]/, priority: 10 },
+            { name: "storefront", test: /[\\/]src[\\/]main\.js$/ },
+          ],
+        },
+      },
+    },
+  },
   server: {
     allowedHosts: ["terminal.local"],
     port: 5173,

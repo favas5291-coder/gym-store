@@ -56,8 +56,9 @@ export default function ProductCard({
   ...legacy
 }) {
   const item = product || legacy;
+  const swatchKey = typeof rememberSwatch === "string" ? rememberSwatch : item.id;
   const [cardColor, setCardColor] = useState(() => {
-    const saved = rememberSwatch && window.history.state?.gymdrobeCardColors?.[item.id];
+    const saved = rememberSwatch && window.history.state?.gymdrobeCardColors?.[swatchKey];
     return item.colors?.includes(saved) ? saved : null;
   });
   function previewColor(color) {
@@ -65,7 +66,7 @@ export default function ProductCard({
     if (rememberSwatch) {
       const state = window.history.state;
       window.history.replaceState({ ...state, gymdrobeCardColors: {
-        ...state?.gymdrobeCardColors, [item.id]: color,
+        ...state?.gymdrobeCardColors, [swatchKey]: color,
       } }, "");
     }
   }

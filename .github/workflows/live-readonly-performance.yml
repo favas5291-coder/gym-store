@@ -1,5 +1,11 @@
 name: Read-only public HTTP performance probe
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/components/ProductFeed.jsx'
+      - 'scripts/probe-shop-scroll.cjs'
+      - '.github/workflows/live-readonly-performance.yml'
   pull_request:
     paths:
       - 'scripts/probe-public-http.mjs'
@@ -10,17 +16,25 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Allow the storefront release to propagate
+        if: github.event_name == 'push'
+        run: sleep 150
       - name: Sample public homepage, shop and catalogue (read-only)
         run: node scripts/probe-public-http.mjs
+      - name: Check continuous scrolling and Back on the deployed shop
+        if: github.event_name != 'pull_request'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/probe" --no-save --ignore-scripts playwright-core@1.56.1
+          NODE_PATH="$RUNNER_TEMP/probe/node_modules" node scripts/probe-shop-scroll.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: public-http-timings
-          path: test-results/performance/public-http.json
+          path: test-results/performance/
           retention-days: 14

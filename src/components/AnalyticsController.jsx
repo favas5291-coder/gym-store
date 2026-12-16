@@ -33,11 +33,12 @@ function speedAllowed() {
 // opts in now, we never transmit timing entries from before that choice.
 const landing = typeof window === "undefined" ? "" : window.location.pathname;
 const firstGroup = landing === "/shop" && new URLSearchParams(window.location.search).has("search");
-let activeVisit = Boolean(endpoint && landing && speedAllowed() &&
+const activeVisit = Boolean(endpoint && landing && speedAllowed() &&
   document.visibilityState === "visible" && Math.random() < 0.1);
+let sampledPath = landing, sampledSearch = firstGroup;
 if (activeVisit) {
   import("../utils/storefrontVitals.js").then(({ observeStorefront }) => {
-    if (!activeVisit || window.location.pathname !== landing) return;
+    if (!activeVisit || window.location.pathname !== landing || sampledPath !== landing) return;
     observeStorefront({ browser: window, endpoint, allowed: speedAllowed, send: fetch });
   }).catch(() => {});
 }
@@ -48,8 +49,9 @@ export default function AnalyticsController() {
   const [problem, setProblem] = useState(false);
   const searchPage = pathname === "/shop" && new URLSearchParams(search).has("search");
   useEffect(() => {
-    if (activeVisit && (pathname !== landing || searchPage !== firstGroup)) {
-      activeVisit = false;
+    if (activeVisit && (pathname !== sampledPath || searchPage !== sampledSearch)) {
+      sampledPath = pathname;
+      sampledSearch = searchPage;
       window.dispatchEvent(new Event("gymdrobe-document-end"));
     }
   }, [pathname, searchPage]);
@@ -76,7 +78,7 @@ export default function AnalyticsController() {
       <details style={{ padding: "14px 20px", maxWidth: 720, margin: "0 auto" }}>
         <summary style={{ cursor: "pointer" }}>Page speed preferences</summary>
         <p>Help GymDrobe spot slow pages. We sample 1 in 10 visits after you opt in.
-          Reports include timings, page type and screen size group. We leave out
+          Reports include page, navigation, image and scrolling times, page type and screen size group. We leave out
           product names, search terms, order details and account identifiers.</p>
         <label style={{ display: "flex", gap: 8, alignItems: "center", minHeight: 44 }}>
           <input type="checkbox" checked={speed} onChange={e => setSharing(e.target.checked)} />

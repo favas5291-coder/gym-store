@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { readProductDetail, readProductPage, startupProductData } from "../services/productApi.js";
 
+import { continuationPath } from "../utils/publicProductRoute.js";
+import { acceptPage, emptyPage } from "../utils/productPages.js";
 import { monitorProduct } from "../utils/productRefresh.js";
 import { firstOptions } from "../utils/cartUtils.js";
 import { productImageSources } from "../utils/productImages.js";
@@ -26,29 +28,6 @@ const lifetime = 30000;
 const emptyRows = [];
 const productKeys = product => [product.id, product._id, product.slug, product.legacyId].filter(key => key != null && key !== "").map(String);
 
-function emptyPage() {
-  return {rows: [], cursor: null, total: 0, time: Date.now(), finished: false, error: null};
-}
-
-function acceptPage(entry, data, details, normalize) {
-  const cursor = entry.cursor;
-  if (data.nextCursor != null && (typeof data.nextCursor !== "string" || !data.nextCursor || data.nextCursor === cursor || !data.products.length)) {
-    throw new Error("The catalogue changed while paging. Please retry.");
-  }
-  const rows = data.products.map(row => normalize(data.view === "cards" ? {...row, cardSummary: true} : row)).filter(row => row?.isActive);
-  const oldIds = new Set(entry.rows.map(row => row.id));
-  entry.rows = [...entry.rows, ...rows.filter(row => !oldIds.has(row.id))];
-  entry.placement = data.placement;
-  entry.cursor = data.nextCursor ?? null;
-  // A numbered slice is complete by itself, including on a clamped last
-  // page. A previous deployment may still return a normal cursor response.
-  if (Number.isSafeInteger(data.offset) && data.offset >= 0) entry.offset = data.offset;
-  entry.finished = details || entry.offset !== undefined || !entry.cursor;
-  entry.total = Number.isSafeInteger(data.total) ? data.total : entry.rows.length;
-  entry.time = Date.now();
-  return rows;
-}
-
 export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
   const cache = useRef(new Map());
   const records = useRef(new Map());
@@ -57,6 +36,7 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
   const invalidate = useCallback(() => {
+    for (const entry of cache.current.values()) entry.controller?.abort();
     cache.current.clear();
     records.current.clear();
     if (live.current) update();
@@ -67,7 +47,9 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
       for (const key of productKeys(row)) {
         const previous = records.current.get(key);
         if (detailed || !previous?.detailed || Date.now() - previous.time >= lifetime) {
+          records.current.delete(key);
           records.current.set(key, {row, detailed, time: Date.now()});
+          if (records.current.size > 2400) records.current.delete(records.current.keys().next().value);
         }
       }
     }
@@ -92,35 +74,55 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
     }
   }
 
-  const load = useCallback(async (key, required = 1, fresh = false, background = false) => {
+  const load = useCallback(async (key, required = 1, fresh = false, background = false, append = false) => {
     if (!key || key === "/products") return;
     let entry = cache.current.get(key);
+    if (append && (!entry || entry.pending || entry.finished)) return;
     const previous = background && entry?.rows.length ? entry : null;
-    if (!entry || (!entry.pending && (fresh || Date.now() - entry.time >= lifetime))) {
+    if (!entry || (!append && !entry.pending && (fresh || (!entry.expanded && Date.now() - entry.time >= lifetime)))) {
       entry = emptyPage();
       if (previous) entry.previous = previous;
       cache.current.set(key, entry);
     }
     if (entry.error && !fresh) return;
     const details = key.startsWith("/products/");
-    while (!entry.finished && entry.rows.length < required) {
+    while (!entry.finished && (append || (entry.offset === undefined && entry.consumed < required))) {
       if (!entry.pending) {
-        const cursor = entry.cursor;
+        const continuation = entry.consumed > 0;
         const legacyPath = key.replace(/&page=\d+$/, "");
+        const controller = new AbortController();
+        entry.controller = controller;
+        const options = {fresh: fresh || !!entry.moreError, pageSignal: controller.signal};
+        entry.moreError = null;
         const fetch = details
           ? readProductDetail(key, {fresh}).then(product => ({products: [product]}))
-          : readProductPage(cursor ? legacyPath + "&after=" + encodeURIComponent(cursor) : key, {fresh})
+          : readProductPage(continuationPath(key, entry), options)
             .catch(error => {
-              if (!cursor && error.status === 400 && legacyPath !== key) return readProductPage(legacyPath, {fresh});
+              if (!continuation && error.status === 400 && legacyPath !== key) return readProductPage(legacyPath, options);
               throw error;
             });
         entry.pending = fetch.then(data => {
-          if (cache.current.get(key) !== entry) return;
+          if (controller.signal.aborted || cache.current.get(key) !== entry) return;
           const rows = acceptPage(entry, data, details, normalize);
+          if (append) entry.expanded = true;
+          // Bound secondary list caches. The active catalogue stays available for Back.
+          cache.current.delete(key);
+          cache.current.set(key, entry);
+          let retained = 0, lists = 0;
+          for (const [oldKey, old] of [...cache.current].reverse()) {
+            if (oldKey === key || old.pending) continue;
+            retained += old.rows.length;
+            if (retained > 12000 || ++lists >= 32) cache.current.delete(oldKey);
+          }
           remember(rows, details || data.view !== "cards");
           // Client-side collection taps do not receive a new document with parser hints.
-          if (!cursor && !details && !data.placement && key.includes("limit=12") && !key.includes("placement=")) warmFirstRow(rows);
+          if (!continuation && !details && !data.placement && key.includes("limit=12") && !key.includes("placement=")) warmFirstRow(rows);
         }).catch(error => {
+          if (controller.signal.aborted) return;
+          if (append) {
+            entry.moreError = error;
+            return;
+          }
           // A failed background check must not replace a viewed product with
           // a network error. Price/offer timers still expire independently.
           if (previous && cache.current.get(key) === entry &&
@@ -133,19 +135,33 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
           entry.finished = true;
         }).finally(() => {
           entry.pending = null;
+          delete entry.controller;
           delete entry.previous;
           if (live.current && cache.current.get(key) === entry) update();
         });
       }
+      const controller = entry.controller;
       await entry.pending;
-      if (cache.current.get(key) !== entry) return;
+      if (append || controller.signal.aborted || cache.current.get(key) !== entry) return;
     }
   }, [normalize, remember]);
 
   const cardPage = path?.startsWith("/products?");
   const direct = path?.startsWith("/products/");
-  const needs = cardPage ? Math.max(1, page) * (new URLSearchParams(path.split("?")[1]).get("limit") || 12) : 1;
-  useEffect(() => { if (!cardPage || !haveFullCatalog) load(path, needs); }, [path, needs, load, cardPage, haveFullCatalog]);
+  // Offset links land directly on a slice. An older cursor-only service
+  // needs to walk to the bookmarked slice, never beyond it.
+  const needs = cardPage && page > 1 ? page * (new URLSearchParams(path.split("?")[1]).get("limit") || 12) : 1;
+  const activeList = useRef(null);
+  useEffect(() => {
+    const oldKey = activeList.current;
+    if (oldKey && oldKey !== path) {
+      const old = cache.current.get(oldKey);
+      old?.controller?.abort();
+      if (!old?.rows.length) cache.current.delete(oldKey);
+    }
+    activeList.current = cardPage ? path : null;
+    if (!cardPage || !haveFullCatalog) load(path, needs);
+  }, [path, needs, load, cardPage, haveFullCatalog]);
   const current = cache.current.get(path);
   const scope = current?.previous || current;
   const detail = direct && scope?.rows[0];
@@ -157,7 +173,7 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
   useEffect(() => {
     if (monitoring) return monitorProduct(expiry, () => load(path, 1, true, true));
   }, [expiry, path, load, monitoring]);
-  const ready = Boolean(scope && (scope.finished || scope.rows.length >= needs));
+  const ready = Boolean(scope && (scope.finished || scope.offset !== undefined || scope.consumed >= needs));
   const lookup = useCallback(id => records.current.get(String(id)), []);
   const getPage = useCallback(key => cache.current.get(key), []);
   const readError = useCallback(key => cache.current.get(key)?.error, []);
@@ -169,7 +185,9 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
     return [...rows];
   }, []);
   const refresh = useCallback(() => load(path, needs, true), [load, path, needs]);
-  return {revision, load, remember, lookup, readError, allKnown, invalidate, refresh, getPage, placement: scope?.placement,
+  const loadMore = useCallback(() => load(path, 1, false, false, true), [load, path]);
+  return {revision, loadMore, load, remember, lookup, readError, allKnown, invalidate, refresh, getPage, placement: scope?.placement,
     monitoring, active: Boolean(cardPage || direct), cardPage, direct, ready, rows: scope?.rows || emptyRows, total: scope?.total || 0,
-    offset: scope?.offset, error: scope?.error, hasMore: Boolean(scope?.cursor)};
+    offset: scope?.offset, error: scope?.error, hasMore: !!scope?.paged && !scope.finished,
+    expanded: !!(scope?.expanded || scope?.moreError), paged: !!scope?.paged, moreError: scope?.moreError};
 }

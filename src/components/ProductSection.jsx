@@ -1,16 +1,13 @@
 import { brandKey } from "../utils/brandIdentity.js";
 import {
   useEffect,
-  useLayoutEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 
 import {
   Link,
   useLocation,
-  useNavigationType,
   useSearchParams,
 } from "react-router-dom";
 
@@ -29,11 +26,12 @@ import {
 import { STOREFRONT_COLLECTIONS, collectionMatchesProduct } from "../utils/storefrontCollections.js";
 import { discoveryLabel, discoveryOffer, refinementChoices } from "../utils/discovery.js";
 import { shopFacets } from "../utils/shopFacets.js";
-import ProductCard from "./ProductCard.jsx";
+import ProductFeed from "./ProductFeed.jsx";
 import { indexForCatalogue, searchCatalogue } from "../utils/smartSearch.js";
 import { ProductImage } from "./StorefrontShared.jsx";
 import Modal from "./Modal.jsx";
-import { isNativeApp } from "../native/platform.js";
+import { listingPageLink } from "../utils/publicProductRoute.js";
+import { distinctCards } from "../utils/productPages.js";
 
 const PAGE_SIZE = 12;
 const SHOP_PREVIEW_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
@@ -519,27 +517,8 @@ export default function ProductSection({ storefrontCollection }) {
     refreshProducts,
   } = useCatalog();
 
-  const { key: historyKey } = useLocation();
-  const navigationType = useNavigationType();
-  useLayoutEffect(() => {
-    if (isNativeApp() || loadError) return;
-    // Remember the offset on the results history entry before a product link
-    // changes it. That entry survives a reload on the product detail page.
-    const saved = window.history.state?.gymdrobeResultsY;
-    if (!loading && navigationType === "POP" && Number.isFinite(saved)) {
-      window.scrollTo({ top: saved, behavior: "instant" });
-    }
-    const remember = (event) => {
-      if (!event.target.closest?.('a[href]')) return;
-      const state = window.history.state;
-      if (state?.gymdrobeResultsY !== window.scrollY) {
-        window.history.replaceState({ ...state, gymdrobeResultsY: window.scrollY }, "");
-      }
-    };
-    document.addEventListener("click", remember, true);
-    return () => document.removeEventListener("click", remember, true);
-  }, [historyKey, navigationType, loading, loadError]);
-
+  const { key: historyKey, pathname } = useLocation();
+  const [shown, setShown] = useState(PAGE_SIZE);
   const [shopPreview] = useState(readShopPreview);
   const [query, setParams] = useSearchParams();
   const showShopPreview = loading && !storefrontCollection && !query.size && shopPreview.length > 0;
@@ -608,59 +587,24 @@ export default function ProductSection({ storefrontCollection }) {
     return searchCatalogue(indexForCatalogue(discoveryProducts), term, shopSearchOptions(params));
   }, [discoveryProducts, params]);
 
-  const { products: result, matchedOffers } = useMemo(
-    () => catalogueResults(discoveryProducts, params, searchData),
-    [discoveryProducts, params, searchData],
-  );
+  const remote = !loaded && publicRoute.cardPage && publicRoute.paged && !previewCollection;
+  const { products: result, matchedOffers } = useMemo(() => {
+    // Card pages already have a stable rank + ID ordering. Re-sorting an
+    // accumulating result would move products the shopper already passed.
+    if (remote) return { products: discoveryProducts };
+    const filtered = catalogueResults(discoveryProducts, params, searchData);
+    return { ...filtered, products: distinctCards(filtered.products) };
+  }, [discoveryProducts, params, searchData, remote]);
 
   const availableOnly = params.get("availability") === "in-stock";
   const singleSize = splitValues(params.get("size")).length === 1;
-
-  const directPage = !discoveryActive && !loaded && publicRoute.cardPage && publicRoute.offset !== undefined;
-  const total = !discoveryActive && !loaded && publicRoute.cardPage && (directPage || publicRoute.hasMore)
-    ? Math.max(result.length, publicRoute.total) : result.length;
-  const pages = Math.max(
-    1,
-    Math.ceil(total / PAGE_SIZE),
-  );
-
-  const page = Math.min(
-    pages,
-    Math.max(
-      1,
-      Number.parseInt(
-        params.get("page") || "1",
-        10,
-      ) || 1,
-    ),
-  );
-
-  const gridRef = useRef(null);
-  const [nearbyPhotos, setNearbyPhotos] = useState(() => new Set());
-  useEffect(() => {
-    if (!gridRef.current || !window.IntersectionObserver) return;
-    const observer = new IntersectionObserver(entries => {
-      const visible = entries.filter(entry => entry.isIntersecting);
-      if (!visible.length) return;
-      for (const { target } of visible) observer.unobserve(target);
-      setNearbyPhotos(previous => {
-        const next = new Set(previous);
-        for (const { target } of visible) next.add(target.dataset.productId);
-        return next;
-      });
-    }, { rootMargin: "200px 0px" });
-    for (const card of Array.from(gridRef.current.children).slice(2)) observer.observe(card);
-    return () => observer.disconnect();
-  }, [page, result, loading, loadError]);
-
-  const startIndex = result.length
-    ? (page - 1) * PAGE_SIZE + 1
-    : 0;
-
-  const endIndex = Math.min(
-    page * PAGE_SIZE,
-    directPage ? publicRoute.offset + result.length : result.length,
-  );
+  const total = remote ? Math.max(result.length, publicRoute.total) : result.length;
+  const requestedPage = Math.max(1, Number.parseInt(params.get("page"), 10) || 1);
+  const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / PAGE_SIZE)));
+  const offset = remote && publicRoute.offset !== undefined ? publicRoute.offset : (page - 1) * PAGE_SIZE;
+  const rows = remote && publicRoute.offset !== undefined ? result : result.slice(offset);
+  const startIndex = rows.length ? offset + 1 : 0;
+  const endIndex = offset + (remote ? rows.length : Math.min(shown, rows.length));
 
   const searchQuery =
     params.get("search") || "";
@@ -712,15 +656,6 @@ export default function ProductSection({ storefrontCollection }) {
     }
 
     setParams(next);
-
-    if (values.page) {
-      document
-        .getElementById("shop-results")
-        ?.scrollIntoView({
-          block: "start",
-          behavior: "smooth",
-        });
-    }
   }
 
   function reset() {
@@ -1096,58 +1031,11 @@ export default function ProductSection({ storefrontCollection }) {
                   </span>
                 </div>
 
-                <div className="product-grid" ref={gridRef}>
-                  {(directPage ? result : result.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE))
-                    .map((product, index) => (
-                      <ProductCard
-                        priority={index < 2}
-                        loadPhoto={index < 2 || !window.IntersectionObserver || nearbyPhotos.has(String(product.id || product._id))}
-                        key={historyKey + ":" + (product.id || product._id)}
-                        product={product}
-                        matchedOffer={matchedOffers.get(product)}
-                        singleSize={singleSize}
-                        rememberSwatch
-                      />
-                    ))}
-                </div>
-
-                {!loading && pages > 1 && (
-                  <nav
-                    className="pagination"
-                    aria-label="Product pages"
-                  >
-                    <button
-                      type="button"
-                      disabled={page === 1}
-                      onClick={() =>
-                        change({
-                          page: String(page - 1),
-                        })
-                      }
-                    >
-                      Previous
-                    </button>
-
-                    <span>
-                      Page{" "}
-                      <strong>{page}</strong>{" "}
-                      of{" "}
-                      <strong>{pages}</strong>
-                    </span>
-
-                    <button
-                      type="button"
-                      disabled={page === pages}
-                      onClick={() =>
-                        change({
-                          page: String(page + 1),
-                        })
-                      }
-                    >
-                      Next
-                    </button>
-                  </nav>
-                )}
+                <ProductFeed key={historyKey} rows={rows}
+                  remote={remote ? publicRoute : null} ready={!loading}
+                  singleSize={singleSize} offers={matchedOffers} onCount={setShown}
+                  previousLink={offset ? listingPageLink(pathname, params, Math.ceil(offset / PAGE_SIZE)) : null}
+                  nextLink={listingPageLink(pathname, params, Math.ceil(endIndex / PAGE_SIZE) + 1)} />
               </>
             )}
 
