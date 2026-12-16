@@ -436,6 +436,10 @@ export default function CatalogProvider({
         return;
       }
 
+      // The open supplier detail has its own deadline-aware refresh. Avoid
+      // competing timers or clearing a valid selection during reconnect.
+      if (route.monitoring && (!event || ["focus", "online", "visibilitychange"].includes(event.type))) return;
+
       const force =
         event?.type === "storage" ||
         event?.type === "online" ||
@@ -545,7 +549,7 @@ export default function CatalogProvider({
         scheduleRefresh,
       );
     };
-  }, [refreshProducts, route.active, route.direct, route.refresh, route.invalidate, separate]);
+  }, [refreshProducts, route.active, route.direct, route.refresh, route.invalidate, route.monitoring, separate]);
 
   useEffect(() => {
     const warmDestination = event => {

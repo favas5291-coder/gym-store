@@ -1,3 +1,4 @@
+import { unavailableSelection } from "./availabilityWatch.js";
 import { catalogueOffer } from "./catalogueOffer.js";
 import { getDiscountPercentage, getOriginalPrice } from "./productPricing.js";
 import { brandOffer, inr } from "./brandOffer.js";
@@ -48,7 +49,7 @@ export function comparisonOffer(product, prefs = {}, now = Date.now()) {
     selectedColor: color, selectedSize: size,
     discount: percent,
     until: deal?.until,
-    stock: available ? "In stock" : offer.available ? "Temporarily unavailable" : "Out of stock",
+    stock: available ? "In stock" : unavailableSelection(product, size, color),
   };
 }
 

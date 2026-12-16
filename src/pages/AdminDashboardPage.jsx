@@ -12,6 +12,7 @@ import {
   formatOrderStatus,
 } from "../components/OrderPaymentDetails.jsx";
 
+import MarketplaceActivity from "../components/MarketplaceActivity.jsx";
 import "./AdminDashboardPage.css";
 
 const currency = new Intl.NumberFormat("en-IN", {
@@ -770,6 +771,8 @@ function Dashboard({ user, token }) {
       <AdminMenu />
 
       <PaymentHealth token={token} />
+
+      <MarketplaceActivity token={token} />
 
       <div className="gd-admin-controls">
         <label htmlFor="admin-report-days">

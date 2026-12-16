@@ -21,12 +21,13 @@ import {
 import {
   SHOP_DEPARTMENTS,
   catalogProducts,
-  filterProducts,
+  catalogueResults,
+  shopSearchOptions,
   normalizeCatalogText,
 } from "../utils/catalog.js";
 
 import { STOREFRONT_COLLECTIONS, collectionMatchesProduct } from "../utils/storefrontCollections.js";
-import { discoveryConstraints, discoveryLabel, discoveryOffer, refinementChoices } from "../utils/discovery.js";
+import { discoveryLabel, discoveryOffer, refinementChoices } from "../utils/discovery.js";
 import { shopFacets } from "../utils/shopFacets.js";
 import ProductCard from "./ProductCard.jsx";
 import { indexForCatalogue, searchCatalogue } from "../utils/smartSearch.js";
@@ -604,15 +605,16 @@ export default function ProductSection({ storefrontCollection }) {
   const searchData = useMemo(() => {
     const term = params.get("search") || "";
     if (!term || ["bestseller", "bestsellers", "new", "new arrivals", "trending", "featured", "top rated"].includes(normalizeCatalogText(term))) return null;
-    return searchCatalogue(indexForCatalogue(discoveryProducts), term, { strict: params.get("literal") === "1", constraints: discoveryActive ? discoveryConstraints(params) : undefined });
-  }, [discoveryActive, discoveryProducts, params]);
+    return searchCatalogue(indexForCatalogue(discoveryProducts), term, shopSearchOptions(params));
+  }, [discoveryProducts, params]);
 
-  const result = useMemo(
-    () => filterProducts(discoveryProducts, params, searchData),
+  const { products: result, matchedOffers } = useMemo(
+    () => catalogueResults(discoveryProducts, params, searchData),
     [discoveryProducts, params, searchData],
   );
 
-  const matchedOffers = useMemo(() => new Map(searchData?.matches.map(match => [match.product, match])), [searchData]);
+  const availableOnly = params.get("availability") === "in-stock";
+  const singleSize = splitValues(params.get("size")).length === 1;
 
   const directPage = !discoveryActive && !loaded && publicRoute.cardPage && publicRoute.offset !== undefined;
   const total = !discoveryActive && !loaded && publicRoute.cardPage && (directPage || publicRoute.hasMore)
@@ -854,6 +856,17 @@ export default function ProductSection({ storefrontCollection }) {
           )}
         </div>
 
+        <button
+          type="button"
+          className="buyable-filter"
+          aria-pressed={availableOnly}
+          aria-controls="shop-results"
+          onClick={() => change({ availability: availableOnly ? "" : "in-stock" })}
+        >
+          <span aria-hidden="true">{availableOnly ? "✓" : ""}</span>
+          Available to buy
+        </button>
+
         {searchQuery && (
           <button
             type="button"
@@ -880,7 +893,6 @@ export default function ProductSection({ storefrontCollection }) {
 
       {!storefrontCollection && !query.size && !loading && !loadError && (
         <nav className="shop-category-links" aria-label="Shop by category">
-          <Link to="/shop?availability=in-stock">Shop available products</Link>
           {Object.entries(STOREFRONT_COLLECTIONS)
             .filter(([, group]) => products.some(product => collectionMatchesProduct(group, product)))
             .map(([path, group]) => <Link key={path} to={path}>{group.heading}</Link>)}
@@ -1092,7 +1104,8 @@ export default function ProductSection({ storefrontCollection }) {
                         loadPhoto={index < 2 || !window.IntersectionObserver || nearbyPhotos.has(String(product.id || product._id))}
                         key={historyKey + ":" + (product.id || product._id)}
                         product={product}
-                        matchedOffer={matchedOffers.get(product) || product.discoveryOffer}
+                        matchedOffer={matchedOffers.get(product)}
+                        singleSize={singleSize}
                         rememberSwatch
                       />
                     ))}
@@ -1143,7 +1156,9 @@ export default function ProductSection({ storefrontCollection }) {
             result.length === 0 && (
               <div className="empty-state">
                 <h2>
-                  {products.length === 0
+                  {availableOnly
+                    ? "No matching products are available to buy right now"
+                    : products.length === 0
                     ? "No products are available yet"
                     : searchQuery
                       ? `No results for “${searchQuery}”`
@@ -1151,10 +1166,16 @@ export default function ProductSection({ storefrontCollection }) {
                 </h2>
 
                 <p>
-                  {products.length === 0
+                  {availableOnly
+                    ? "Try other filters or check back later."
+                    : products.length === 0
                     ? "Products added to GymDrobe will appear here."
                     : "Try another category or remove some filters to explore the collection."}
                 </p>
+
+                {availableOnly && (storefrontCollection || chips.length > 1) && (
+                  <Link className="button" to="/shop?availability=in-stock">See all available products</Link>
+                )}
 
                 {searchData?.broaderQuery && (
                   <button type="button" className="button secondary"

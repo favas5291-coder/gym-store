@@ -47,6 +47,7 @@ import useProductReviews from "../hooks/useProductReviews.js";
 export default function ProductCard({
   product,
   matchedOffer,
+  singleSize = false,
   rememberSwatch = false,
   priority = false,
   featured = false,
@@ -85,7 +86,8 @@ export default function ProductCard({
   const [quick, setQuick] =
     useState(false);
 
-  const offer = cardColor ? catalogueOffer(item, [cardColor]) :
+  const filteredSize = singleSize ? matchedOffer?.size : null;
+  const offer = cardColor ? catalogueOffer(item, [cardColor], filteredSize ? [filteredSize] : undefined) :
     matchedOffer || (item.variantPrices?.length ? catalogueOffer(item) : null);
   const initialQuickColor =
     cardColor || offer?.color || (Array.isArray(item.colors) &&
@@ -94,7 +96,7 @@ export default function ProductCard({
       : firstOptions(item).selectedColor);
   // Keep the exact offer in links to its detail page. Quick add should
   // ask for a size before putting a multi-size product straight in the bag.
-  const initialQuickSize = item.sizes?.length > 1 ? item.selectedSize : offer?.size;
+  const initialQuickSize = filteredSize || (item.sizes?.length > 1 ? item.selectedSize : offer?.size);
 
   const changeQuickColor = useCallback(
     (color, size) => {
@@ -144,13 +146,14 @@ export default function ProductCard({
   useDeadline(item.previewStatus?.retailUntil);
   const available = offer
     ? offer.available && purchaseState(item, offer.size, offer.color, 1).canBuy
-    : !!orderableOffer(item, [initialQuickColor || null]);
+    : !filteredSize && !!orderableOffer(item, [initialQuickColor || null]);
   const alternative = !available && initialQuickColor && item.colors?.length > 1
-    ? orderableOffer(item, item.colors.filter(value => value !== initialQuickColor))
+    ? orderableOffer(item, item.colors.filter(value => value !== initialQuickColor), filteredSize ? [filteredSize] : undefined)
     : null;
   const sold = !item.catalogueOnly && !available && !alternative &&
     (item.stockStatus === "out-of-stock" ||
       soldSizes(item, initialQuickColor).length === (item.sizes?.length || 1));
+  const missingPrice = item.variantPrices?.length > 0 && offer?.price == null;
   const price = priceDetails(offer ? { ...item, selectedColor: offer.color, selectedSize: offer.size } : item);
 
   const {
@@ -171,7 +174,7 @@ export default function ProductCard({
   const selectedSource = sources[0];
   const path = productPath(item.id, {
     selectedColor: cardColor || offer?.color || item.selectedColor,
-    selectedSize: offer?.size,
+    selectedSize: filteredSize || offer?.size,
   });
   const photoState = loadedPhoto?.source === selectedSource ? {gymdrobeCardPhoto: loadedPhoto} : undefined;
   const rememberPhoto = event => {
@@ -217,7 +220,7 @@ export default function ProductCard({
           )}
         </Link>
 
-        {(item.badge || (featured && item.offerUntil==null && price.discount > 0)) && (
+        {(item.badge || (featured && !missingPrice && item.offerUntil==null && price.discount > 0)) && (
           <span className="gm-product-badge">
             {item.badge || `${price.discount}% off`}
           </span>
@@ -270,10 +273,10 @@ export default function ProductCard({
         {colourDescription && <p className="gm-product-colour">{colourDescription}</p>}
         <p className="gm-product-price">
 <BrandPrice product={item} size={offer?.size} color={item.catalogueOnly ? initialQuickColor : offer?.color} price={price.selling}>          <strong>
-            {!offer && item.variantPrices?.length ? "Price unavailable" : money(price.selling)}
+            {missingPrice ? "Price unavailable" : money(price.selling)}
           </strong>
 
-          {item.offerUntil==null && price.discount > 0 && (
+          {!missingPrice && item.offerUntil==null && price.discount > 0 && (
             <>
               <del>
                 {money(price.price)}
@@ -316,7 +319,7 @@ export default function ProductCard({
             >Quick add</PremiumButton>
           ) : alternative ? (
             <PremiumButton variant="outline" className="button full"
-              to={productPath(item.id, { selectedColor: alternative.color })}>See {alternative.color}</PremiumButton>
+              to={productPath(item.id, { selectedColor: alternative.color, selectedSize: filteredSize })}>See {alternative.color}</PremiumButton>
           ) : (
             <PremiumButton variant="outline" className="button full" to={path}>View product</PremiumButton>
           )}

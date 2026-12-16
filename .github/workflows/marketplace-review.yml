@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: favas5291-coder/gym-drobe-backend
-          ref: 91cbf81f98424e45ac31d9dda27a0cae7c296ac6
+          ref: 668d79821ea345e19fd5bb520612f5c8f98c54ff
           path: .qa-marketplace-backend
       - run: npm ci --prefix .qa-marketplace-backend
       - name: Isolated browser tooling
@@ -63,6 +63,7 @@ jobs:
           PIN_ENGINE=webkit PIN_WIDTHS=390 PIN_ARTIFACTS=test-results/pin-webkit node tests/pin-checkout-browser.mjs
           node tests/admin-payment-health-browser.mjs
           IMPORTER_PROOF=test-results/marketplace/importer node tests/importer-evidence-browser.mjs
+          ACTIVITY_PROOF=test-results/marketplace/activity node tests/marketplace-activity-browser.mjs
           node tests/pricing-evidence-browser.mjs
       - name: Start disposable replica set
         run: |
@@ -77,7 +78,7 @@ jobs:
         env:
           GYMDROBE_TEST_MONGO_URI: mongodb://127.0.0.1:27018/gymdrobe_fixture_marketplace_browser_ci?replicaSet=rs0&directConnection=true
           GYMDROBE_MARKETPLACE_BACKEND_DIR: .qa-marketplace-backend
-          GYMDROBE_MARKETPLACE_BACKEND_SHA: 91cbf81f98424e45ac31d9dda27a0cae7c296ac6
+          GYMDROBE_MARKETPLACE_BACKEND_SHA: 668d79821ea345e19fd5bb520612f5c8f98c54ff
         run: |
           node tests/paired-checkout-browser.mjs
           node tests/marketplace-browser.mjs

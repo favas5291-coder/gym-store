@@ -82,6 +82,34 @@ function useReport(path, revision = 0, polling = true) {
   return state.token === token && state.path === path && state.revision === revision ? state : {};
 }
 
+// A lease can expire before the next report arrives. Follow the server's
+// clock using elapsed time and refresh badges without another API call.
+function useSignalTime(data) {
+  const [clock, setClock] = useState(null);
+  useEffect(() => {
+    if (!data) return;
+    const initial = Date.parse(data.asOf);
+    if (!Number.isFinite(initial)) return;
+    const received = performance.now();
+    const deadlines = [data.roles, data.dispatch?.heads].filter(Array.isArray)
+      .flatMap(list => list.map(row => Date.parse(row?.validUntil)));
+    deadlines.push(Date.parse(data.dispatch?.asOf) + 360000);
+    let timer;
+    function schedule(now) {
+      const next = Math.min(...deadlines.filter(t => t > now));
+      if (Number.isFinite(next)) timer = setTimeout(() => {
+        const current = initial + performance.now() - received;
+        setClock({ initial, now: current });
+        schedule(current);
+      }, next - now + 1);
+    }
+    schedule(initial);
+    return () => clearTimeout(timer);
+  }, [data]);
+  const initial = Date.parse(data?.asOf);
+  return clock?.initial === initial ? clock.now : initial;
+}
+
 function ReadState({ error, name }) {
   return error ? (
     <p role="alert">Couldn’t load {name}. Retrying automatically.</p>
@@ -631,8 +659,8 @@ function AssignedCase({ item, asOf }) {
   );
 }
 
-function DepartmentHead({ head, stale }) {
-  const status = stale ? "Last known" : roleStatus({ status: head.status, heartbeat: head.lastWork });
+function DepartmentHead({ head, stale, signalTime }) {
+  const status = stale ? "Last known" : roleStatus(head, signalTime);
   return (
     <details className="ops-assigned">
       <summary>
@@ -644,14 +672,27 @@ function DepartmentHead({ head, stale }) {
         <span className="ops-tag" data-state={status}>{status}</span>
         <ChevronDown size={17} aria-hidden="true" />
       </summary>
-      <div className="ops-next"><p><strong>Next</strong> · {head.action || "No action recorded"}</p></div>
+      <div className="ops-next">
+        {head.priority && <p><strong>{head.priority.owner}</strong> · {[head.priority.brand, head.priority.reason].filter(Boolean).join(" · ")}</p>}
+        <p><strong>Next</strong> · {head.action || "No action recorded"}</p>
+      </div>
+      {head.detail && <p>{head.detail}</p>}
+      {Number.isSafeInteger(head.attempts) && <dl className="ops-case-counts" aria-label="Team activity">
+        <div><dt>Opened in 24h</dt><dd>{number(head.opened24h)}</dd></div>
+        <div><dt>Reopened in 24h</dt><dd>{number(head.reopened24h)}</dd></div>
+        <div><dt>Verified in 24h</dt><dd>{number(head.verified24h)}</dd></div>
+        <div><dt>Attempts on open cases</dt><dd>{number(head.attempts)}</dd></div>
+      </dl>}
+      {head.timedCases > 0 && Number.isFinite(head.meanResolutionMs) &&
+        <p>Mean time to resolution · {(head.meanResolutionMs / 60000).toFixed(1)} min for {number(head.timedCases)} closed in the past 24h and still resolved.</p>}
       <TeamDetails item={head} />
-      <p>Last successful check · {time(head.lastWork)}</p>
+      {head.cadence && <p>Schedule · {head.cadence}</p>}
+      <p>Last signal · {time(head.heartbeat)}<br />Last activity · {time(head.lastWork)}</p>
     </details>
   );
 }
 
-function DepartmentCases({ dispatch, asOf }) {
+function DepartmentCases({ dispatch, asOf, signalTime }) {
   const [view, setView] = useState("Open");
   const [department, selectDepartment] = useState("");
   const [limit, setLimit] = useState(5);
@@ -663,9 +704,9 @@ function DepartmentCases({ dispatch, asOf }) {
       </section>
     );
   }
-  const age = Date.parse(asOf) - Date.parse(dispatch.asOf);
+  const age = signalTime - Date.parse(dispatch.asOf);
   // A snapshot older than two three-minute supervisor checks may be misleading.
-  const stale = dispatch.stale || !Number.isFinite(age) || age > 6 * 60000;
+  const stale = dispatch.stale || !Number.isFinite(age) || age >= 6 * 60000;
   const selected = (item) => !department || item.department === department;
   const heads = dispatch.heads.filter(selected);
   const cases = dispatch.cases.filter((item) =>
@@ -706,7 +747,7 @@ function DepartmentCases({ dispatch, asOf }) {
       {view === "Teams" && <p>Specialists are listed by assignment. <a href="#ops-health">Check worker signals ↓</a></p>}
       {!items.length && <p>No {view === "Teams" ? "teams" : view.toLowerCase() + " cases"} in this report.</p>}
       {items.slice(0, limit).map((item) => view === "Teams"
-        ? <DepartmentHead head={item} stale={stale} key={item.id} />
+        ? <DepartmentHead head={item} stale={stale} signalTime={signalTime} key={item.id} />
         : <AssignedCase item={item} asOf={asOf} key={item.id} />)}
       {limit < items.length && (
         <button className="ops-outline" type="button" onClick={() => setLimit((n) => n + 10)}>
@@ -980,10 +1021,10 @@ function Supervisor({ revision, report }) {
   );
 }
 
-function Workforce({ data }) {
+function Workforce({ data, signalTime }) {
   const [review, setReview] = useState(false);
   const { counts } = data;
-  const statuses = data.roles.map(roleStatus);
+  const statuses = data.roles.map(r => roleStatus(r, signalTime));
   const total = (status) => number(statuses.filter((value) => value === status).length);
   return (
     <section className="ops-card">
@@ -996,12 +1037,12 @@ function Workforce({ data }) {
         Processing · {total("Processing")} &nbsp; Needs review · {total("Needs review")} &nbsp; No recent signal · {total("No recent signal")}
       </p>
       <div className="ops-roles">
-        {data.roles.map((r) => (
+        {data.roles.map((r, index) => (
           <details key={r.id}>
             <summary>
               <span>{r.name}{r.department && <small>{r.department}</small>}</span>
-              <span className="ops-tag" data-state={roleStatus(r)}>
-                {roleStatus(r)}
+              <span className="ops-tag" data-state={statuses[index]}>
+                {statuses[index]}
               </span>
             </summary>
             <p>{r.detail}</p>
@@ -1425,9 +1466,9 @@ function Snapshot({ data }) {
   );
 }
 
-function Shortcuts({ data, supervisor }) {
+function Shortcuts({ data, supervisor, signalTime }) {
   const recent = supervisor?.recent?.[0];
-  const active = data.roles.filter((role) => ["Active", "Processing"].includes(roleStatus(role))).length;
+  const active = data.roles.filter((role) => ["Active", "Processing"].includes(roleStatus(role, signalTime))).length;
   const issues = recent && !supervisor.stale && !supervisor.errorAt ? number(recent.issues.length) : "—";
   return (
     <nav className="ops-shortcuts" aria-label="Operations shortcuts">
@@ -1466,6 +1507,7 @@ export default function OperationsPage() {
   const [revision, refresh] = useState(0);
   const { data, error } = useReport("operations?period=" + period, revision);
   const supervisor = useReport("operations/supervisor?limit=10", revision);
+  const signalTime = useSignalTime(data);
   const ready = data?.counts && data?.finance && Array.isArray(data?.roles);
   return (
     <div className="ops-page">
@@ -1500,18 +1542,18 @@ export default function OperationsPage() {
       {ready ? (
         <>
           <Snapshot data={data} />
-          <Shortcuts data={data} supervisor={supervisor.data} />
+          <Shortcuts data={data} supervisor={supervisor.data} signalTime={signalTime} />
         </>
       ) : (
         <ReadState error={error || Boolean(data)} name="business overview" />
       )}
       <Spending refresh={revision} />
       {token && <OfficeUpdates key={user?.id || user?._id} token={token} revision={revision} />}
-      {ready && <DepartmentCases dispatch={data.dispatch} asOf={data.asOf} />}
+      {ready && <DepartmentCases dispatch={data.dispatch} asOf={data.asOf} signalTime={signalTime} />}
       <Supervisor revision={revision} report={supervisor} />
       {ready && (
         <>
-          <Workforce data={data} />
+          <Workforce data={data} signalTime={signalTime} />
           <Business data={data} period={period} revision={revision} />
         </>
       )}

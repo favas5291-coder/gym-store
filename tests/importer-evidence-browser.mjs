@@ -55,6 +55,13 @@ try {
     const path = url.pathname.replace("/api/admin/partner-imports", "");
     if (path.startsWith("/supplier-request/") && req.method() !== "GET") violations.push(path);
     if (path === "/api/auth/me") return send({user:{id:"demo", role:"admin",name:"Test Admin"}});
+    if (path === "/api/admin/operations/marketplace") {
+      assert.equal(req.method(), "GET");
+      assert.equal(url.searchParams.get("brand"),source.id);
+      return send({asOf:salesReadiness.asOf, brands:[{id:source.id,name:source.name}],
+        counts:{imported:products.length, added:0, adding:0, shoppable:salesReadiness.shoppable},
+        jobs:jobs.length ? [{...scan,brand:source.id,name:source.name}] : [], workers:[]});
+    }
     if (path === "") return send({sources:[source]});
     if (path === "/brand1") {
       detailReads++;
@@ -195,6 +202,7 @@ try {
   await page.goto(origin + "/admin/automatic-brand-importer?source=brand1");
   await report.getByText(/7 of 1,325 variants verified/).waitFor();
   await page.locator(".pub-scan").getByText("Completed · 100%").waitFor();
+  await page.getByRole("region",{name:"Live Marketplace Operations"}).getByRole("button",{name:/Products imported 90/}).waitFor();
   assert.equal(await report.locator("progress").count(),0);
   assert.match(await report.innerText(),/1,318 variants awaiting MRP across 89 products/);
   assert.match(await report.innerText(),/Shoppable variants · 7/);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { readProductDetail, readProductPage, startupProductData } from "../services/productApi.js";
 
+import { monitorProduct } from "../utils/productRefresh.js";
 import { firstOptions } from "../utils/cartUtils.js";
 import { productImageSources } from "../utils/productImages.js";
 import { productPhotoAttributes } from "../utils/responsiveProductImage.js";
@@ -97,6 +98,7 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
     const previous = background && entry?.rows.length ? entry : null;
     if (!entry || (!entry.pending && (fresh || Date.now() - entry.time >= lifetime))) {
       entry = emptyPage();
+      if (previous) entry.previous = previous;
       cache.current.set(key, entry);
     }
     if (entry.error && !fresh) return;
@@ -131,6 +133,7 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
           entry.finished = true;
         }).finally(() => {
           entry.pending = null;
+          delete entry.previous;
           if (live.current && cache.current.get(key) === entry) update();
         });
       }
@@ -143,45 +146,17 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
   const direct = path?.startsWith("/products/");
   const needs = cardPage ? Math.max(1, page) * (new URLSearchParams(path.split("?")[1]).get("limit") || 12) : 1;
   useEffect(() => { if (!cardPage || !haveFullCatalog) load(path, needs); }, [path, needs, load, cardPage, haveFullCatalog]);
-  const scope = cache.current.get(path);
+  const current = cache.current.get(path);
+  const scope = current?.previous || current;
   const detail = direct && scope?.rows[0];
   const monitorStock = Boolean(detail?.catalogueOnly || detail?.availabilityOptions?.length || detail?.variantPrices?.length);
   const expiry = Math.min(...[
     detail?.previewStatus?.expires, detail?.previewStatus?.retailUntil, detail?.offerUntil,
   ].filter(until => Number.isFinite(until) && until > 0));
+  const monitoring = monitorStock || Number.isFinite(expiry);
   useEffect(() => {
-    if (!monitorStock && !Number.isFinite(expiry)) return;
-    // Only recheck an open detail page. Never poll each card or variant.
-    let timer, active = true, checking = false, last = Date.now();
-    const check = async () => {
-      clearTimeout(timer);
-      if (!active || checking || document.visibilityState === "hidden") return;
-      checking = true;
-      last = Date.now();
-      try {
-        await load(path, 1, true, true);
-      } finally {
-        checking = false;
-        if (active) timer = setTimeout(check, 60000);
-      }
-    };
-    const refreshBy = monitorStock ? 300000 : 2147483647;
-    const resume = () => {
-      if (checking) return;
-      clearTimeout(timer);
-      if (document.visibilityState === "hidden") return;
-      const now = Date.now();
-      const due = Math.min(last + 60000, expiry - 30000);
-      timer = setTimeout(check, Math.max(0, due - now, last + 5000 - now));
-    };
-    timer = setTimeout(check, Math.max(5000, Math.min(refreshBy, expiry - Date.now() - 30000)));
-    document.addEventListener("visibilitychange", resume);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", resume);
-    };
-  }, [expiry, path, load, monitorStock]);
+    if (monitoring) return monitorProduct(expiry, () => load(path, 1, true, true));
+  }, [expiry, path, load, monitoring]);
   const ready = Boolean(scope && (scope.finished || scope.rows.length >= needs));
   const lookup = useCallback(id => records.current.get(String(id)), []);
   const getPage = useCallback(key => cache.current.get(key), []);
@@ -195,6 +170,6 @@ export function usePublicProductRoute(path, page, normalize, haveFullCatalog) {
   }, []);
   const refresh = useCallback(() => load(path, needs, true), [load, path, needs]);
   return {revision, load, remember, lookup, readError, allKnown, invalidate, refresh, getPage, placement: scope?.placement,
-    active: Boolean(cardPage || direct), cardPage, direct, ready, rows: scope?.rows || emptyRows, total: scope?.total || 0,
+    monitoring, active: Boolean(cardPage || direct), cardPage, direct, ready, rows: scope?.rows || emptyRows, total: scope?.total || 0,
     offset: scope?.offset, error: scope?.error, hasMore: Boolean(scope?.cursor)};
 }

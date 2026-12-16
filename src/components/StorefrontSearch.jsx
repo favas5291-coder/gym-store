@@ -1,3 +1,4 @@
+import { unavailableSelection } from "../utils/availabilityWatch.js";
 import BrandPrice from "./BrandPrice.jsx";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -558,7 +559,7 @@ export default function StorefrontSearch({
                 <strong>{option.label}</strong>
                 {option.product && <small><BrandPrice product={option.product} size={option.size} color={option.color} price={option.price}>{option.price == null ? "Price unavailable" : "₹" + option.price.toLocaleString("en-IN")}</BrandPrice>
                   {option.product.gender && <span className="gs-variant"> · {option.product.gender}</span>}
-                  {!option.available && !option.product.catalogueOnly ? " · Out of stock" : ""}</small>}
+                  {!option.available && !option.product.catalogueOnly ? " · " + unavailableSelection(option.product, option.size, option.color) : ""}</small>}
               </span>
               {option.type === "brand" || ((query || recent.length > 0) && option.type === "category") ?
                 <span className="gs-option-kind">{option.type === "brand" ? "Brand" : "Category"}</span> : null}

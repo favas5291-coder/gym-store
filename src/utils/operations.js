@@ -10,8 +10,12 @@ export const formatPaise = (value) =>
 
 // Roles can share a worker. Count the roles reporting activity, never infer a
 // headcount from process IDs or treat a missing signal as a running worker.
-export function roleStatus(role) {
-  if (["Active", "Processing"].includes(role.status) && !Number.isFinite(Date.parse(role.heartbeat)))
+export function roleStatus(role, asOf = Date.now()) {
+  const heartbeat = Date.parse(role.heartbeat);
+  if (["Active", "Processing"].includes(role.status) && !Number.isFinite(heartbeat))
+    return "No recent signal";
+  if (["Active", "Processing", "Monitoring"].includes(role.status) && role.validUntil != null &&
+      (!Number.isFinite(heartbeat) || !(Date.parse(role.validUntil) > asOf)))
     return "No recent signal";
   return role.status || "Unknown";
 }
