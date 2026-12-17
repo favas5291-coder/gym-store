@@ -277,3 +277,14 @@
 .pi-batches .pub-review button { margin: 6px 8px 0 0; }
 .pi-batches .pub-review button:disabled { opacity: .6; }
 .pi-batches > div { margin-top: 10px; }
+
+.pub-shared-request {
+  background: #f0f6f3;
+  color: #123c33;
+  border-radius: 10px;
+  padding: 16px;
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.pub-shared-request small { display:block; margin-top:10px; line-height:1.5; }
+.pub-shared-request button { white-space:normal; max-width:100%; }

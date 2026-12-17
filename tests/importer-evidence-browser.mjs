@@ -24,7 +24,8 @@ const products = rows.map(({productId:id,name,catalogueOnly}) => ({
 }));
 const csv = "Brand,Product ID,Variant ID,SKU,Product,Colour,Size,URL,Currency,MRP\r\n" +
   "Fixture,p_1,v_1,SKU1,Test leggings 1,Lavender,M,https://example.test/p/1,INR,";
-const packet = { csv, filename:"fixture.csv", draft:"Please confirm current Indian MRPs.", count:1,
+const sharedCsv = "Product ID,URL,Currency,MRP for all variants (INR)\r\np_1,https://example.test/p/1,INR,";
+const packet = { csv, groupRequest:{csv:sharedCsv,count:1}, filename:"fixture.csv", draft:"Please confirm current Indian MRPs.", count:1,
   products:1, excluded:2, warnings:["Two variant identities need review."] };
 const salesReadiness = {
   asOf:"2026-12-15T11:55:00.000Z",visible:4,shoppable:1,soldOut:0,paused:3,
@@ -111,6 +112,7 @@ try {
   await finder.getByRole("combobox", {name:"Exact size"}).selectOption("M");
   assert.match(await finder.locator("li").innerText(), /SKU SKU1 · v_1/);
   assert.match(await finder.locator("li").innerText(), /Lavender · M/);
+  assert.equal(await download("Download shared MRP form (1 product)"),sharedCsv);
   const result = await download("Download missing MRPs (CSV)");
   assert.equal(result,csv);
   const file = new File([result + "1299"], "received.csv");

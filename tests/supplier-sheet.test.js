@@ -164,3 +164,18 @@ test("barcode evidence is searchable and must agree with the exact variant on im
     ["Variant ID","Barcode","EAN","MRP"], ["v_456","00012345600012","12345600012",1199],
   ], catalogue), /Unmatched/);
 });
+
+test("shared MRP uploads only cover matched current variant IDs", () => {
+  const h = ["Product ID","URL","Currency","MRP for all variants (INR)"];
+  const url = "https://brand.example/hoodie";
+  const source = { ...rows[0], url, variants: rows[0].variants.map(v=>({...v,verificationStatus:"missing"})) };
+  const line = ["p_123",url,"INR","1299"];
+  assert.equal(matchRows([h,line,["p_777","","INR",""]],[source]),"v_456,1299\nv_789,1299");
+  for (const bad of [[...h,"SKU"],["Product ID","Size","Currency",h[3]]])
+    assert.throws(()=>matchRows([bad,line],[source]));
+  for (const bad of [[...line,"M"],["p_123",url,"USD",100],["p_123",url+"?variant=456","INR",100],["p_123",url,"INR","=100"]])
+    assert.throws(()=>matchRows([h,bad],[source]));
+  for (const v of [{mrp:999},{verificationStatus:"conflict"},{key:"v_789"}])
+    assert.throws(()=>matchRows([h,line],[{...source,variants:[{...source.variants[0],...v},source.variants[1]]}]));
+  assert.throws(()=>matchRows([h,line,line],[source]));
+});

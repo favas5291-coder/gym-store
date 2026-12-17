@@ -1152,3 +1152,33 @@ test(
     assert.doesNotMatch(text(tree), /out of stock/i);
   },
 );
+
+test("a blocked product link offers only the requested size with a verified price in another colour", async () => {
+  const product = {
+    ...fixture(),
+    selectedSize: "M",
+    selectedColor: "Black",
+    variantPrices: [
+      { color: "Blue", size: "L", customerUnitAmount: 39900 },
+      { color: "Blue", size: "M", customerUnitAmount: 59900 },
+      { color: "White", size: "M", customerUnitAmount: 79900 },
+    ],
+  };
+  const selections = [];
+  const app = await optionsHarness(product, (color, size) => selections.push([color, size]));
+  const tree = app.render();
+  const recovery = tree => nodes(tree).find(row => row.props.className?.includes?.("gd-alternate-option"));
+  const buy = tree => nodes(tree).find(row => row.props.className === "button secondary buy-now");
+  assert.ok(button(tree, "Colour Black, unavailable").props["aria-pressed"]);
+  assert.equal(buy(tree).props.disabled, true);
+  assert.match(text(recovery(tree)), /Choose\s+M\s+in\s+White/);
+  assert.deepEqual(selections, []);
+  recovery(tree).props.onClick();
+  assert.deepEqual(selections, [["White", "M"]]);
+  const switched = app.render();
+  assert.ok(button(switched, "Size M").props["aria-pressed"]);
+  assert.equal(buy(switched).props.disabled, false);
+  assert.equal(recovery(switched), undefined);
+  const held = await optionsHarness({ ...product, purchasable: false });
+  assert.equal(recovery(held.render()), undefined);
+});

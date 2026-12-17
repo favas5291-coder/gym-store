@@ -34,6 +34,7 @@ try {
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     page.setDefaultTimeout(5500);
+    page.setDefaultNavigationTimeout(30000);
     await page.goto(fixture.url + "/product/" + product.id + "?colour=Black");
     const panel = page.locator(".product-options");
     const button = name => panel.getByRole("button",{name,exact:true});
@@ -57,9 +58,17 @@ try {
     assert.equal(await panel.locator(".sizes [aria-pressed=true]").count(), 0);
     assert.ok(await button("Size L, unavailable for this selection").isDisabled());
     assert.match(await panel.locator(".detail-price").innerText(),/₹999/);
-    await button("Colour White").click();
+    // Raw supplier availability without approved selling prices is not orderable.
+    await button("Colour White, unavailable").click();
     assert.ok(await buy.isDisabled());
     assert.doesNotMatch(await panel.locator(".detail-price").innerText(),/₹/);
+    const sameSize = button("Choose L in Black · ₹899.00");
+    assert.equal(await panel.locator(".sizes [aria-pressed=true]").count(), 0);
+    await sameSize.click();
+    assert.equal(await button("Size L").getAttribute("aria-pressed"), "true");
+    assert.ok(await buy.isEnabled());
+    await page.waitForURL(url => url.searchParams.get("size") === "L" && url.searchParams.get("colour") === "Black");
+    await page.goto(fixture.url + "/product/" + product.id + "?colour=White");
     await button("See available options in Black").click();
     assert.equal(await button("Colour Black").getAttribute("aria-pressed"), "true");
     assert.equal(await panel.locator(".sizes [aria-pressed=true]").count(), 0);

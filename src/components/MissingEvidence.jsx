@@ -112,6 +112,15 @@ export default function MissingEvidence({ sourceId, token, request, deepLink, op
         : !packet ? <p role="status">Preparing the current variant list…</p> : <>
           {packet.count > 0 ? <>
             <p><b>{packet.count}</b> {packet.count === 1 ? "variant" : "variants"} across <b>{packet.products}</b> {packet.products === 1 ? "product" : "products"}</p>
+            {packet.groupRequest?.count > 0 && packet.groupRequest.csv && <div className="pub-shared-request">
+              <strong>One MRP for every size and colour?</strong>
+              <p>Ask the manufacturer to fill one row per product only when the same India MRP applies to <b>every</b> variant. Leave other rows blank and use the variant file for exceptions.</p>
+              <button type="button" onClick={() => save(packet.groupRequest.csv,
+                packet.filename.replace(/\.csv$/i, "-shared.csv"), "text/csv")}>
+                Download shared MRP form ({packet.groupRequest.count} {packet.groupRequest.count === 1 ? "product" : "products"})
+              </button>
+              <small>Upload a confirmed file to preview current variants. Connect a recurring list only if the declaration also covers future variants through the approval expiry.</small>
+            </div>}
             <EvidenceFinder packet={packet} />
             <button type="button" onClick={() => save(packet.csv, packet.filename, "text/csv")}>Download missing MRPs (CSV)</button>
             <details>
