@@ -811,3 +811,18 @@
     flex: 1 1 100%;
   }
 }
+
+.gd-seo {
+  padding: 16px 20px;
+  margin: 16px 0;
+  color: #103e37;
+  background: #fff;
+  border: 1px solid #dae5de;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.gd-seo summary { cursor: pointer; font-weight: 700; }
+.gd-seo p { margin: 14px 0; line-height: 1.5; }
+.gd-seo nav, .gd-seo-row { display:flex; flex-wrap:wrap; gap:8px 20px; }
+.gd-seo-row { justify-content:space-between; border-bottom:1px solid #dae5de; padding:8px 0; }
+.gd-seo a { text-decoration: underline; text-underline-offset: 3px; }

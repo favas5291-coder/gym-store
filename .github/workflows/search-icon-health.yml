@@ -1,0 +1,29 @@
+name: Search icon health
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/favicon-assets.test.js
+      - name: Allow time for production deployment
+        if: github.event_name == 'push'
+        run: sleep 90
+      - run: node scripts/check-search-icons.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: search-icon-report
+          path: search-icon-report.json
+          retention-days: 14

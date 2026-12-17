@@ -1,3 +1,4 @@
+import SearchIconHealth from "../components/SearchIconHealth.jsx";
 import {
   useCallback,
   useEffect,
@@ -773,6 +774,7 @@ function Dashboard({ user, token }) {
       <PaymentHealth token={token} />
 
       <MarketplaceActivity token={token} />
+      <SearchIconHealth />
 
       <div className="gd-admin-controls">
         <label htmlFor="admin-report-days">
