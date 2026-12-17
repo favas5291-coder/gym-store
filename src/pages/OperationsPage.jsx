@@ -1540,6 +1540,113 @@ function greeting(name) {
     (first && !first.includes("@") ? ", " + first : "");
 }
 
+const workerGroups = [
+  ["catalogue", "Brand sync", "Imports, stock, prices and eligible product activation"],
+  ["drafts", "Private imports", "Product research and draft processing"],
+  ["outreach", "Scheduled outreach", "Shopping reminders, promotional alerts and marketing delivery"],
+];
+
+function IdentityReview({brand}) {
+  const [show,setShow]=useState(false);
+  const {data,error}=useReport(show ? "operations/automation/" + brand.id + "/identity-review" : null,0,false);
+  return <div className="identity-review">
+    <button className="ops-outline" type="button" aria-expanded={show} onClick={() => setShow(!show)}>
+      {show ? "Close review" : "Check conflicting products (" + brand.identityReviews + ")"}
+    </button>
+    {show && <>
+      <p>Ask the brand to identify each product by variant ID. A shared SKU can refer to different products.</p>
+      {error ? "Review unavailable" : !data ? "Loading…" : data.rows?.map(row =>
+        <details key={row.url}>
+          <summary>{row.name} · {row.productId}</summary>
+          <a href={row.url} target="_blank" rel="noopener noreferrer">Open original product ↗</a>
+          {row.variants.map((v,index)=><p key={index}>{[v.color,v.size,v.sku,v.id].filter(Boolean).join(" · ")}</p>)}
+        </details>)}
+      {data?.more && <p>Showing the first 100 conflicts.</p>}
+    </>}
+  </div>;
+}
+
+function AutomationControls({ revision, refresh }) {
+  const { token } = useAuth();
+  const { data, error } = useReport("operations/automation", revision);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const guard = useRef(false);
+  const settings = data?.settings;
+  const valid = settings && Number.isSafeInteger(data.revision) &&
+    ["automation", ...workerGroups.map(([key]) => key)].every(key => typeof settings[key] === "boolean");
+  const master = valid && settings.automation;
+  async function save(field, value) {
+    if (guard.current || !valid) return;
+    if (field === "automation" && !window.confirm(value
+      ? "Resume saved automation for new work? Approved brands can place new orders within their spending limits if live purchasing is enabled. Existing pauses remain."
+      : "Switch to manual mode? New automated purchases and catalogue changes will stop. Already submitted orders still need reconciliation.")) return;
+    guard.current = true;
+    setBusy(true);
+    setNote("");
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    try {
+      await request(token, "operations/automation", controller.signal, "PUT", { field, value, revision: data.revision });
+      setNote("Saved. Checking the current settings…");
+    } catch (e) {
+      setNote(e.name === "Error" ? e.message : "Change unconfirmed. Check the current settings before retrying.");
+    } finally {
+      clearTimeout(timeout);
+      guard.current = false;
+      setBusy(false);
+      refresh(n => n + 1);
+    }
+  }
+  useEffect(() => {
+    if (data || error) setNote(n => n.startsWith("Saved.") ? "" : n);
+  }, [data, error]);
+  const spend = !master ? "Manual mode" : data.spendingPaused ? "Spending paused" :
+    !data.live ? "Live ordering off" : !data.policies ? "No automatic brands" : "Enabled for approved brands";
+  return <section className="ops-card store-control" aria-labelledby="store-mode">
+    <div className="ops-flex">
+      <div>
+        <h2 id="store-mode">Store automation</h2>
+        {valid && <p>{master ? "On · Saved rules apply" : "Off · Manual mode"}
+          {data.changedAt && " · Changed " + time(data.changedAt)}</p>}
+      </div>
+      {valid && <button type="button" disabled={busy} onClick={() => save("automation", !master)}>
+        {master ? "Switch to manual mode" : "Resume store automation"}
+      </button>}
+    </div>
+    <div role="status">{note || (!valid && (error || data ? "Settings unavailable. Refresh to check the server." : "Checking settings…"))}</div>
+    {valid && <>
+      <p>Payment checks, order reconciliation and safety alerts continue in manual mode. Check outstanding orders before buying from a supplier.</p>
+      <div className="store-summary">
+        <div><strong>Supplier purchases</strong><span>{spend}</span></div>
+        <div><strong>In flight or awaiting confirmation</strong><span>{number(data.locked)}</span></div>
+        <div><a href="#ops-spending">Spending controls</a><Link to="/admin/manual-fulfilment">Open manual orders →</Link></div>
+      </div>
+      <details open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
+        <summary>Manage workers and brand checks</summary>
+        {workerGroups.map(([key, title, detail]) => <div className="store-row" key={key}>
+          <div><strong>{title}</strong><p>{detail}</p></div>
+          <button type="button" role="switch" aria-label={title} aria-checked={master && settings[key]}
+            disabled={busy || !master} onClick={() => save(key, !settings[key])}>
+            {master ? settings[key] ? "On" : "Off" : settings[key] ? "Paused" : "Off"}
+          </button>
+        </div>)}
+        <p>These switches control permission to run. Check actual progress below. Changes take effect at safe checkpoints.</p>
+        {data.brands?.map(brand => <div className="store-row" key={brand.id}>
+          <div><strong>{brand.name} · {brand.state}</strong>
+            <p>Stock · {time(brand.stock)}<br />Prices · {time(brand.price)}</p>
+            {brand.identityReviews > 0 && <IdentityReview brand={brand} />}
+            {brand.lastRead && <p>Last page read · {time(brand.lastRead)}</p>}
+            {master && settings.catalogue && brand.next && <p>Next check · {time(brand.next)}</p>}
+          </div>
+          <Link to={"/admin/automatic-brand-importer?source=" + encodeURIComponent(brand.id)}>Review brand →</Link>
+        </div>)}
+      </details>
+    </>}
+  </section>;
+}
+
 export default function OperationsPage() {
   const { user, token } = useAuth();
   const [period, setPeriod] = useState("today");
@@ -1578,6 +1685,7 @@ export default function OperationsPage() {
           </button>
         </div>
       </header>
+      <AutomationControls revision={revision} refresh={refresh} />
       {ready ? (
         <>
           <Snapshot data={data} />
