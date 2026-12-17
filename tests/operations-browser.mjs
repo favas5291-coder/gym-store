@@ -186,6 +186,8 @@ try {
   page.setDefaultTimeout(12000);
   page.on("pageerror", (error) => clientErrors.push(error.message));
   await page.addInitScript(() => localStorage.setItem("gymdrobe-auth-token", "demo-admin"));
+  const switches = { automation: true, catalogue: true, drafts: true, outreach: true };
+  let controlRevision = 0;
   await page.route("**/*", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
@@ -213,6 +215,15 @@ try {
     }
     if (!/^(operations|purchasing)/.test(path)) return send({ products: [], orders: [], brands: [] });
     assert.equal(req.headers().authorization, "Bearer demo-admin");
+    if (path === "operations/automation") {
+      if (req.method() === "PUT") {
+        const {field, value, revision} = req.postDataJSON();
+        assert.equal(revision, controlRevision++);
+        switches[field] = value;
+      }
+      return send({ settings:switches, revision:controlRevision, locked:0, live:false,
+        policies:0, spendingPaused:false, brands:[{id:"b1",name:"Motion Supply",state:switches.automation ? "scanning" : "Manual",lastRead:now}] });
+    }
     if (path === "operations/founder/read" || path === "operations/founder/settings") {
       assert.equal(req.method(), "POST");
       const body = req.postDataJSON();
@@ -367,6 +378,27 @@ try {
   const button = (name) => page.getByRole("button", { name, exact: true });
   await page.goto(root + "/admin/operations", { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: "Automation health" }).waitFor();
+  const controls = page.locator(".store-control");
+  await controls.locator("summary").click();
+  const drafts = controls.getByRole("switch", {name:"Private imports"});
+  await drafts.click();
+  await controls.locator('button[role="switch"][aria-checked="false"]').first().waitFor();
+  page.once("dialog", d => d.accept());
+  await button("Switch to manual mode").click();
+  await button("Resume store automation").waitFor();
+  assert(!switches.automation);
+  assert(await drafts.isDisabled());
+  await page.setViewportSize({width:390,height:844});
+  await controls.screenshot({path:output+"/manual-"+engine.name()+".png"});
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  page.once("dialog", d => d.accept());
+  await button("Resume store automation").click();
+  await button("Switch to manual mode").waitFor();
+  assert.equal(await drafts.getAttribute("aria-checked"),"false");
+  assert.equal(controlRevision,3);
+  await page.setViewportSize({width:1440,height:1060});
+  await controls.screenshot({path:output+"/controls-"+engine.name()+".png"});
+  await controls.locator("summary").click();
   await page.getByText(/Live spending off/).waitFor();
   await page.getByText("Review purchasing →", { exact: true }).waitFor();
   const sourceLink = page.getByRole("link", { name: "Review MRP source for Motion Supply →" });
