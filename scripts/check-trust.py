@@ -74,6 +74,9 @@ def run(full):
                      'HTTP www':lambda:inspect(SITE,False),'HTTP apex':lambda:inspect(ROOT,False),
                      'Sitemap':lambda:inspect(SITE,path='/sitemap.xml')})
     failed=False
+    expiry = 'unknown'
+    dns_state = 'pending'
+    recovered = 0
     lines=['## Storefront health','',time.strftime('%Y-%m-%d %H:%M UTC',time.gmtime()),'']
     for name,job in jobs.items():
         for attempt in range(3):
@@ -85,10 +88,20 @@ def run(full):
                 state,data='Failed',str(exc)[:180]
                 if attempt<2:
                     time.sleep(3*(attempt+1))
+        recovered += int(state == 'Recovered on retry')
+        if name == 'Homepage' and state != 'Failed':
+            expiry = str(int(ssl.cert_time_to_seconds(data['expires'])))
+        if name == 'DNS':
+            dns_state = 'failed' if state == 'Failed' else 'ok'
         failed |= state=='Failed'
         lines.append('- '+name+' · '+state+' · '+json.dumps(data))
     report='\n'.join(lines)
     print(report)
+    if os.getenv('GITHUB_OUTPUT') and full:
+        with open('health-report.txt','w') as file:
+            print(report,file=file)
+        with open(os.environ['GITHUB_OUTPUT'],'a') as file:
+            print(f"snapshot=trust-{expiry}-{dns_state}-{recovered}",file=file)
     if os.getenv('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as output:
             print(report,file=output)

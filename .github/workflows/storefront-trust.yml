@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths: ['scripts/check-trust.py', '.github/workflows/storefront-trust.yml']
+    paths: ['scripts/check-storefront-browser.cjs', 'scripts/check-trust.py', '.github/workflows/storefront-trust.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +21,7 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Check public storefront
+        id: probe
         env:
           CADENCE: ${{ github.event.schedule }}
         run: |
@@ -29,3 +30,22 @@ jobs:
           else
             python3 scripts/check-trust.py
           fi
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.probe.outputs.snapshot
+        with:
+          name: ${{ steps.probe.outputs.snapshot }}
+          path: health-report.txt
+          retention-days: 2
+  browsers:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/check-storefront-browser.cjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - run: npm install --ignore-scripts --no-audit --no-fund playwright@1.56.1
+      - run: node scripts/check-storefront-browser.cjs
