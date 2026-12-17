@@ -1,0 +1,31 @@
+name: Public storefront health
+on:
+  schedule:
+    - cron: '2,32 * * * *'
+    - cron: '7,12,17,22,27,37,42,47,52,57 * * * *'
+  push:
+    branches: [main]
+  pull_request:
+    paths: ['scripts/check-trust.py', '.github/workflows/storefront-trust.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/check-trust.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Check public storefront
+        env:
+          CADENCE: ${{ github.event.schedule }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" != schedule || "$CADENCE" == '2,32 * * * *'  ]]; then
+            python3 scripts/check-trust.py --full
+          else
+            python3 scripts/check-trust.py
+          fi
