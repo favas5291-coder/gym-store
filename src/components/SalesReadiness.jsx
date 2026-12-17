@@ -35,6 +35,12 @@ export default function SalesReadiness({ report, task, draft, paused, checking, 
             <small>Pricing lead</small>
           </div>
           <p>{coverage.missing}</p>
+          {Number.isInteger(report.stockedMissing) && report.stockedMissing > 0 &&
+            <p>The brand reported stock for <b>{count(report.stockedMissing)}</b> options with missing MRPs.</p>}
+          {report.comparisonCandidates > 0 && <p>
+            <b>{count(report.comparisonCandidates)}</b> options missing an MRP have a brand comparison price.
+            Ask the supplier to confirm in writing which amounts are India MRPs before using them.
+          </p>}
           {next && <p>{next}</p>}
           {openPrices && <button type="button" onClick={openPrices}>Connect official prices →</button>}
         </div>

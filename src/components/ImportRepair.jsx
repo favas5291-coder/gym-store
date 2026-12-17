@@ -1107,7 +1107,9 @@ export default function ImportRepair({
           <small>
             CSV or Excel (.xlsx), up to 5 MB. Include MRP and a SKU, ID, barcode
             or product URL. Use the first sheet and plain values. Each upload
-            replaces your unsaved prices.
+            replaces your unsaved prices. For the shared MRP form, use only
+            manufacturer-confirmed amounts covering all variants. The preview
+            matches current variant IDs. Review and apply each file before uploading another.
           </small>
           {form.mrps && (
             <button onClick={() => update({ mrps: "" })}>Clear upload</button>

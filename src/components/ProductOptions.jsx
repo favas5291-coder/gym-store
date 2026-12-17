@@ -220,6 +220,7 @@ function ProductOptionsContent({
 
     return {
       size: selectable(initialSize, initialColor) ? initialSize : null,
+      requestedSize: initialSize,
 
       color: initialColor,
       quantity: "1",
@@ -284,9 +285,16 @@ function ProductOptionsContent({
 
   const totalStock = getTotalStock(product);
   const sold = soldSizes(product, color);
-  const selectedColorUnavailable = Boolean(colors.length && color && colorStock(color) <= 0);
-  const alternative = ready && color && colors.length > 1 && !orderableOffer(product, [color])
-    ? orderableOffer(product, colors.filter(option => option !== color))
+  // A stocked colour can have no priced sizes. Keep the colour visible for
+  // gallery previews, but only recommend combinations checkout can accept.
+  const selectedColorUnavailable = Boolean(color && !hasPricedStock(color));
+  const otherColors = ready && color ? colors.filter(option => option !== color) : [];
+  const requestedSize = selection.requestedSize;
+  const sameSize = !size && requestedSize && otherColors.length && !selectable(requestedSize, color)
+    ? orderableOffer(product, otherColors, [requestedSize])
+    : null;
+  const alternative = !sameSize && selectedColorUnavailable && otherColors.length
+    ? orderableOffer(product, otherColors)
     : null;
   const optionsIncomplete = Boolean(
     (sizes.length && !size) || (colors.length && !color),
@@ -298,7 +306,7 @@ function ProductOptionsContent({
     : [];
   const availablePrices = variantPrices.filter(row => getVariantStock(product, row.size, row.color) > 0);
   // A price for a sold size cannot be used for a different, in-stock size.
-  const amounts = (selectedColorUnavailable || totalStock <= 0 ? variantPrices : availablePrices)
+  const amounts = (sold.length === (sizes.length || 1) || totalStock <= 0 ? variantPrices : availablePrices)
     .map(row => row.customerUnitAmount);
   const sellingPrice = amounts.length ? Math.min(...amounts) / 100 : getDiscountedPrice(product, size, color);
   const displayPrice = state.priceAvailable && (!needVariantPrice || amounts.length > 0);
@@ -370,6 +378,9 @@ function ProductOptionsContent({
     setSelection((current) => ({
       ...current,
       ...update,
+      // Remember the last requested size only for an explicit alternative.
+      // A colour change may clear the size but must never pick another one.
+      requestedSize: update.size ?? current.requestedSize,
     }));
 
     setError("");
@@ -378,27 +389,10 @@ function ProductOptionsContent({
     lastAdded.current = "";
   }
 
-  function colorStock(nextColor) {
-    if (sizes.length) {
-      // Shared stock must not be multiplied
-      // by the number of option labels.
-      return Math.max(
-        0,
-        ...sizes.map((nextSize) =>
-          getVariantStock(
-            product,
-            nextSize,
-            nextColor,
-          ),
-        ),
-      );
-    }
-
-    return getVariantStock(
-      product,
-      null,
-      nextColor,
-    );
+  function hasPricedStock(nextColor) {
+    return sizes.length
+      ? sizes.some(nextSize => selectable(nextSize, nextColor))
+      : selectable(null, nextColor);
   }
 
   function chooseColor(nextColor) {
@@ -671,7 +665,8 @@ function ProductOptionsContent({
     const label = colors.length && !color ? labels.color : labels.size;
     stockMessage = `Choose an available ${label.toLowerCase()}${color ? " for " + color : ""}.`;
   } else if (ready && totalStock > 0 && selectedColorUnavailable) {
-    stockMessage = `${color} is ${stockLabel.toLowerCase()}. Choose another ${labels.color.toLowerCase()}.`;
+    stockMessage = `${color} is ${stockLabel.toLowerCase()}.`;
+    if (alternative || sameSize) stockMessage += ` Choose another ${labels.color.toLowerCase()}.`;
   } else if (ready && !displayPrice && state.priceAvailable) {
     stockMessage = "No price is available for this selection.";
   }
@@ -749,7 +744,7 @@ function ProductOptionsContent({
 
           <div className="option-list">
             {colors.map((option) => {
-              const unavailable = colorStock(option) <= 0;
+              const unavailable = !hasPricedStock(option);
               const status = unavailable && soldSizes(product, option).length === sizeCount
                 ? "Out of stock"
                 : "Unavailable";
@@ -952,6 +947,14 @@ function ProductOptionsContent({
           {stockMessage}
         </span>
       </div>
+
+      {sameSize && (
+        <button type="button" className="button secondary gd-alternate-option"
+          disabled={busy}
+          onClick={() => changeSelection({ color: sameSize.color, size: sameSize.size, quantity: "1" })}>
+          Choose {sameSize.size} in {sameSize.color} · {money(sameSize.price)}
+        </button>
+      )}
 
       {alternative && (
         <button type="button" className="button secondary gd-alternate-option"

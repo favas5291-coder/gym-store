@@ -103,12 +103,47 @@ function canonical(value) {
     return "";
   }
 }
+function sharedRows(data, rows) {
+  const header = ["Product ID", "URL", "Currency", "MRP for all variants (INR)"];
+  if (data[0].length !== 4 || header.some((s,i) => data[0][i] !== s))
+    throw Error("Keep the four columns of the shared MRP template unchanged.");
+  const products = new Map(), unique = new Set(), duplicates = new Set();
+  for (const row of rows) {
+    products.set(row.key, products.has(row.key) ? null : row);
+    for (const v of row.variants) {
+      if (unique.has(v.key)) duplicates.add(v.key);
+      unique.add(v.key);
+    }
+  }
+  const out = new Map();
+  data.slice(1).forEach((cells,i) => {
+    const [id, url, currency, value] = cells.map(v => String(v ?? "").trim());
+    if (!value) return;
+    const row = products.get(id);
+    const price = value.replace(/^₹\s*/, "");
+    if (!row || !/^p_[A-Za-z0-9_:/-]{1,180}$/.test(id) ||
+        cells.length !== 4 || currency !== "INR" || !canonical(url) ||
+        canonical(url) !== canonical(row.url) || !/^\d{1,8}(\.\d{1,2})?$/.test(price) ||
+        Number(price) <= 0 || row.variants.length < 2 || row.pendingSource ||
+        row.variants.some(v => !/^v_[A-Za-z0-9_:/-]{1,180}$/.test(v.key) ||
+          v.key === "v_undefined" || duplicates.has(v.key) || out.has(v.key) ||
+          v.mrp != null || v.verificationStatus !== "missing"))
+      throw Error("Row " + (i+2) + " · Check the product, URL and currency. Use the variant template for changed or partly verified products.");
+    for (const v of row.variants) out.set(v.key,price);
+  });
+  if (!out.size) throw Error("No filled MRP cells were found.");
+  return [...out].map(pair => pair.join(",")).join("\n");
+}
+
 export function matchRows(data, rows) {
   const names = (data[0] || []).map((x) =>
     code(x)
       .toLowerCase()
       .replace(/[^a-z0-9]/g, ""),
   );
+  // For one-off declarations bind the ceiling to the exact current
+  // variant IDs. Future variants need new evidence or a scoped live feed.
+  if (names.includes("mrpforallvariantsinr")) return sharedRows(data, rows);
   const col = (...keys) => names.findIndex((k) => keys.includes(k));
   const barcodeCols = names.flatMap((name, i) => ["barcode", "gtin", "ean"].includes(name) ? [i] : []);
   const amount = col("mrp", "mrpinr", "maximumretailprice", "verifiedmrp"),
