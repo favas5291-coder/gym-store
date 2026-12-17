@@ -1,4 +1,5 @@
 name: Public storefront health
+run-name: ${{ github.event.schedule == '7,12,17,22,27,37,42,47,52,57 * * * *' && 'Availability' || 'Full health' }}
 on:
   schedule:
     - cron: '2,32 * * * *'
