@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { productMetadata, getImages, listingFilters, LISTING_FILTER_KEYS } from "../src/utils/seoMetadata.js";
+import { productMetadata, getImages, listingFilters, LISTING_FILTER_KEYS, productSeoState, liveProductOffer } from "../src/utils/seoMetadata.js";
 import { metadataHtml, publicCatalogueSnapshot, writeStorefrontDocuments } from "../scripts/storefront-documents.mjs";
 const origin = "https://www.gymdrobe.com", id = "6ad2351ed8f991271e3d1a8b";
 const product = { id, slug: "compression-tee-" + id, name: 'Training tee "A"', description: "<p>A real product description.</p>", brand: "Fixture Brand", image: "https://images.example.test/tee.jpg", price: 1000, discount: 30.1, stock: 5, supplierCost: 200, supplierLink: "private-source-marker" };
@@ -44,7 +44,7 @@ test("actual file generator preserves the app bundle and writes only known publi
   try {
     await fs.writeFile(path.join(directory, "index.html"), template);
     const count = await writeStorefrontDocuments({ directory, snapshot: publicCatalogueSnapshot(origin, [product]) });
-    assert.equal(count, 7);
+    assert.equal(count, 8);
     for (const route of [id, product.slug]) {
       const html = await fs.readFile(path.join(directory, "product", route), "utf8");
       assert.ok(html.includes('content="product"')); assert.ok(html.includes('src="/assets/app.js"'));
@@ -65,7 +65,7 @@ test("Vercel keeps the filesystem before SPA fallback and identifies public HTML
   const document = routes.find(route => route.headers?.["Content-Type"]);
   assert.ok(new RegExp(document.src).test(`/product/${id}`)); assert.ok(!new RegExp(document.src).test("/shop.js"));
   const privateRoute = routes.find(route => route.headers?.["X-Robots-Tag"] && !route.has);
-  for (const route of ["/account", "/orders/private-order", "/admin/orders", "/checkout"]) assert.ok(new RegExp(privateRoute.src).test(route));
+  for (const route of ["/account", "/orders/private-order", "/admin/orders", "/checkout", "/shopping-reminder"]) assert.ok(new RegExp(privateRoute.src).test(route));
   assert.ok(!new RegExp(privateRoute.src).test(`/product/${id}`));
   assert.ok(routes.some(route => route.status === 308 && new RegExp(route.src).test(`/product/${id}/`)));
 });
@@ -150,6 +150,9 @@ test("initial HTML scopes homepage identity, serves app instructions, and separa
     assert.equal(website.url, origin + "/");
     assert.deepEqual(website.alternateName, ["GymDrobe Store", "gymdrobe.com"]);
     assert.deepEqual(website.publisher, { "@id": store["@id"] });
+    assert.deepEqual(store.sameAs, ["https://www.instagram.com/mygymdrobe/"]);
+    assert.equal(store.contactPoint.contactType, "customer support");
+    assert.equal(store.contactPoint.url, origin + "/help");
     assert.equal(store.logo.contentUrl, origin + "/brand/external/gymdrobe-app-icon-1024.png");
     assert.match(home, /href="\/install">Install the GymDrobe web app/);
     assert.match(install, /<link rel="canonical" href="https:\/\/www\.gymdrobe\.com\/install"/);
@@ -165,7 +168,7 @@ test("initial HTML scopes homepage identity, serves app instructions, and separa
     const { routes } = JSON.parse(await fs.readFile(new URL("../vercel.json", import.meta.url), "utf8"));
     const rewrites = routes.slice(routes.findIndex(route => route.handle === "filesystem") + 1);
     const resolve = url => rewrites.find(route => new RegExp(route.src, "i").test(url));
-    for (const url of ["/product/new-id", "/order-success", "/reset-password", "/orders/123/return", "/kits/123", "/search", "/categories", "/checkout", "/admin/marketplace/listings"]) {
+    for (const url of ["/shopping-reminder", "/product/new-id", "/order-success", "/reset-password", "/orders/123/return", "/kits/123", "/search", "/categories", "/checkout", "/admin/marketplace/listings"]) {
       assert.equal(resolve(url).dest, "/storefront-shell.html", url);
     }
     assert.equal(resolve("/no-such-page").status, 404);
@@ -186,7 +189,7 @@ test("filter noindex rules match storefront controls and leave campaign URLs ind
     return filters.find(rule => new RegExp(rule.src).test(pathname) &&
       rule.has.every(({ key }) => searchParams.has(key)))?.headers["X-Robots-Tag"];
   };
-  for (const url of ["/shop?search=shirt", "/shop?category=Joggers", "/collections/gym-bags?sort=price", "/shop?utm_source=profile&size=M"]) {
+  for (const url of ["/shop?brandKey=a%2C%20b", "/shop?need=carry-gear", "/shop?workout=strength-training", "/collections/gym-bags?refine=duffel", "/shop?search=shirt", "/shop?category=Joggers", "/collections/gym-bags?sort=price", "/shop?utm_source=profile&size=M"]) {
     assert.equal(getHeader(url), "noindex, follow", url);
     assert.ok(listingFilters(new URL(url, origin).searchParams).length);
   }
@@ -214,4 +217,64 @@ test("no-script Shop includes canonical links for products outside curated colle
     assert.ok(!fallback.includes(product.slug));
     assert.doesNotMatch(fallback, /hidden-slug|private-source-marker/);
   } finally { await fs.rm(directory, { recursive: true, force: true }); }
+});
+
+test("the public brand directory has its own canonical, escaped links and crawlable entry points", async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "gymdrobe-brands-"));
+  try {
+    const snapshot = publicCatalogueSnapshot(origin, [
+      product, { ...product, id: "other", slug: "other", brand: "Fixture  BRAND" },
+      { ...product, id: "hidden", slug: "hidden", isActive: false, brand: "Hidden" },
+      { ...product, id: "third", slug: "third", brand: "A, B & C" },
+    ]);
+    await writeStorefrontDocuments({ directory, snapshot, template: template.replace('id="root"', 'id="app"') });
+    const read = file => fs.readFile(path.join(directory, file), "utf8");
+    const brands = await read("brands");
+    assert.ok(brands.includes('rel="canonical" href="' + origin + '/brands"'));
+    assert.match(brands, /<title>Shop Fitness Brands \| GymDrobe<\/title>/);
+    assert.match(brands, /name="robots" content="index, follow"/);
+    assert.equal(brands.match(/href="\/shop\?brand=Fixture%20Brand"/g)?.length, 1);
+    assert.match(brands, /href="\/shop\?brandKey=a%2C%20b%20%26%20c">A, B &amp; C/);
+    assert.doesNotMatch(brands, /Hidden|private-source-marker|Your Account/);
+    for (const page of ["shop", "index.html"]) assert.match(await read(page), /href="\/brands"/);
+  } finally { await fs.rm(directory, { recursive: true, force: true }); }
+});
+
+test("a direct 404 takes precedence over stale catalog cards, pending reads and 503s are inconclusive", () => {
+  const route = { direct: true, ready: true, rows: [] };
+  const stale = [product];
+  assert.deepEqual(productSeoState(id, stale, { ...route, error: { status: 404 } }, false),
+    { product: null, missing: true });
+  for (const state of [{ ready: false }, { error: { status: 503 } }]) {
+    assert.deepEqual(productSeoState(id, stale, { ...route, ...state }, true),
+      { product: null, missing: false });
+  }
+  const fresh = { ...product, name: "Updated", legacyId: 42 };
+  for (const alias of [product.id, product.slug, "42"]) {
+    assert.equal(productSeoState(alias, stale, { ...route, rows: [fresh] }, false).product, fresh);
+  }
+  assert.equal(productSeoState(id, [], null, false).missing, false);
+  assert.equal(productSeoState(id, [], null, true).missing, true);
+});
+
+test("live offers honour purchase restrictions and exact selectable stock", () => {
+  const url = origin + "/product/" + id;
+  assert.deepEqual(liveProductOffer(product, url), {
+    "@type": "Offer", url, priceCurrency: "INR", price: 699, availability: "https://schema.org/InStock",
+  });
+  assert.equal(liveProductOffer({ ...product, stock: 0 }, url).availability, "https://schema.org/OutOfStock");
+  for (const changes of [
+    { catalogueOnly: true }, { cardSummary: true }, { purchaseEligible: false }, { purchasable: false },
+    { delivery: { available: false } }, { price: null }, { variantPrices: [null] },
+    { variantPrices: [{ customerUnitAmount: 40000 }, { customerUnitAmount: 50000 }] },
+    { sizes: ["M"], variantPrices: [{ customerUnitAmount: 40000, size: "L" }] },
+  ]) assert.equal(liveProductOffer({ ...product, ...changes }, url), undefined);
+});
+
+test("product metadata includes public images from current colour options only", () => {
+  const images = getImages({ colors: ["Black"], colorImages: [
+    { color: "Black", images: ["/media/bag.jpg", "http://localhost/test", "javascript:alert(1)"] },
+    { color: "Retired", images: ["/media/old.jpg"] },
+  ] }, origin);
+  assert.deepEqual(images, [origin + "/media/bag.jpg"]);
 });

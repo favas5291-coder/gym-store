@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PAGES, STOREFRONT_DOCUMENT_ROUTES, DEFAULT_SHARE_IMAGE, cleanText, productBreadcrumbs, productMetadata } from "../src/utils/seoMetadata.js";
+import { catalogueBrands, brandFilterPath, directoryRows } from "../src/utils/brandIdentity.js";
 import { firstOptions } from "../src/utils/cartUtils.js";
 import { productImageSources } from "../src/utils/productImages.js";
 import { homeCollections } from "../src/utils/homeCollections.js";
@@ -140,7 +141,10 @@ export function publicCatalogueSnapshot(origin, products) {
     .filter(({ route, metadata }) => origin + route === metadata.canonical)
     .slice(0, 48)
     .map(({ route, metadata }) => ({ route, heading: metadata.schema.name }));
-  return { version: 1, origin, observedAt: new Date().toISOString(), entries, collections, homePhotos, shopPhotos, shopPreview, shopLinks };
+  const brandLinks = directoryRows(catalogueBrands(products)).map(({ name }) => ({
+    route: brandFilterPath(name), heading: name,
+  }));
+  return { version: 1, brandLinks, origin, observedAt: new Date().toISOString(), entries, collections, homePhotos, shopPhotos, shopPreview, shopLinks };
 }
 export async function writeStorefrontDocuments({ directory = path.join(root, "dist"), snapshot, template } = {}) {
   if (snapshot?.version !== 1 || !Array.isArray(snapshot.entries)) throw new Error("Regenerate the public catalogue before the website build");
@@ -158,9 +162,11 @@ export async function writeStorefrontDocuments({ directory = path.join(root, "di
     : "";
   const app = '<a href="/install">Install the GymDrobe web app</a>';
   const shop = '<a href="/shop">Shop GymDrobe</a>';
+  const brands = '<a href="/brands">Shop by brand</a>';
   const fallbacks = {
-    "/": `<h1>GymDrobe</h1><p>${escape(PAGES["/"].description)}</p><p>${shop} · ${app}</p>${categoryLinks}`,
-    "/shop": `<h1>Shop GymDrobe</h1><p>${escape(PAGES["/shop"].description)}</p>${categoryLinks}${products}`,
+    "/": `<h1>GymDrobe</h1><p>${escape(PAGES["/"].description)}</p><p>${shop} · ${brands} · ${app} · <a href="/about.html">About GymDrobe</a> · <a href="/fit-guide.html">T-shirt fit guide</a></p>${categoryLinks}`,
+    "/shop": `<h1>Shop GymDrobe</h1><p>${escape(PAGES["/shop"].description)}</p><p>${brands}</p>${categoryLinks}${products}`,
+    "/brands": `<h1>Shop by brand</h1><p>${escape(PAGES["/brands"].description)}</p>${collectionLinks(snapshot.brandLinks || [])}<p>${shop}</p>`,
     "/install": `<h1>Install the GymDrobe web app</h1><p>${escape(PAGES["/install"].description)}</p><ul><li>On iPhone or iPad, open GymDrobe in Safari and choose Add to Home Screen in the Share menu.</li><li>On Android, open GymDrobe in Chrome and choose Install app or Add to Home screen in the browser menu.</li></ul><p>${shop}</p>`,
     "/offers": `<h1>GymDrobe Offers</h1><p>${escape(PAGES["/offers"].description)}</p><p>${shop}</p>`,
     "/help": `<h1>GymDrobe Shopping Help</h1><p>${escape(PAGES["/help"].description)}</p><p><a href="/shipping-and-returns.html">Shipping and returns</a></p>`,

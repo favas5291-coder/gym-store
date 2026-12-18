@@ -2,10 +2,8 @@ import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 
 import { useCatalog } from "../context/CatalogContext.jsx";
-import { getDiscountedPrice } from "../utils/productPricing.js";
-import { getTotalStock } from "../utils/cartUtils.js";
 import { returnPolicyMarkup } from "../utils/returnPolicy.js";
-import { DEFAULT_DESCRIPTION, DEFAULT_SHARE_IMAGE, PAGES, cleanText, getImages, listingFilters, productBreadcrumbs, productMetadata } from "../utils/seoMetadata.js";
+import { DEFAULT_DESCRIPTION, DEFAULT_SHARE_IMAGE, PAGES, cleanText, getImages, listingFilters, productBreadcrumbs, productMetadata, productSeoState, liveProductOffer } from "../utils/seoMetadata.js";
 
 import { STOREFRONT_COLLECTIONS, collectionBreadcrumbs, collectionMatchesProduct, collectionPathForCategory } from "../utils/storefrontCollections.js";
 
@@ -89,10 +87,12 @@ function updateCanonical(url) {
 export default function SEOController() {
   const { pathname, search } = useLocation();
   const initialPath = useRef(pathname);
+  const initialSchema = useRef(document.getElementById("gymdrobe-product-schema"));
   const homepageSchema = useRef(document.getElementById("gymdrobe-site-schema"));
 
   const {
     products,
+    publicRoute,
     loading,
     loaded,
     error,
@@ -122,23 +122,10 @@ export default function SEOController() {
       ? products
       : [];
 
-    const product = match
-      ? catalog.find(
-          (item) =>
-            item && item.isActive !== false &&
-            identifier &&
-            [
-              item.id,
-              item._id,
-              item.legacyId,
-              item.slug,
-            ].some(
-              (value) =>
-                value != null &&
-                String(value) === identifier,
-            ),
-        )
-      : null;
+    const catalogReady = loaded && !loading && !error;
+    const { product, missing: missingProduct } = match
+      ? productSeoState(identifier, catalog, publicRoute, catalogReady)
+      : { product: null, missing: false };
 
     const query = new URLSearchParams(search);
     const filters = listingFilters(query);
@@ -146,20 +133,14 @@ export default function SEOController() {
       ? collectionPathForCategory(query.get("category"))
       : undefined;
     const collection = Object.hasOwn(STOREFRONT_COLLECTIONS, path) ? STOREFRONT_COLLECTIONS[path] : undefined;
-    const emptyCollection = collection && loaded && !loading && !error &&
-      !catalog.some(product => collectionMatchesProduct(collection, product));
+    const emptyCollection = collection && !filters.length && (catalogReady
+      ? !catalog.some(product => collectionMatchesProduct(collection, product))
+      : publicRoute?.cardPage && publicRoute.ready && !publicRoute.error &&
+        !publicRoute.rows.length && !publicRoute.total);
     const page = collection || (Object.hasOwn(PAGES, path) ? PAGES[path] : undefined);
     const filteredListing = (path === "/shop" || collection) && filters.length > 0;
 
     const isPublicPage = Boolean(page || match);
-
-    const missingProduct = Boolean(
-      match &&
-        loaded === true &&
-        !loading &&
-        !error &&
-        !product,
-    );
 
     const name =
       cleanText(product?.name) || "Product";
@@ -167,7 +148,7 @@ export default function SEOController() {
     // The initial product HTML is usable during catalogue loading or a failed request.
     // Once the catalogue settles, the fresh result determines indexing and offers.
     if (match && pathname === initialPath.current && !product && !missingProduct &&
-        document.getElementById("gymdrobe-product-schema")) return;
+        initialSchema.current?.isConnected) return;
 
     const title = missingProduct
       ? "Product Not Found | GymDrobe"
@@ -218,7 +199,8 @@ export default function SEOController() {
     setMeta("og:site_name", "GymDrobe", true);
     setMeta("og:title", title, true);
     setMeta("og:description", summary, true);
-    setMeta("og:url", canonicalUrl, true);
+    if (missingProduct || emptyCollection) removeMeta("og:url", true);
+    else setMeta("og:url", canonicalUrl, true);
 
     setMeta("twitter:title", title);
     setMeta("twitter:description", summary);
@@ -319,36 +301,9 @@ export default function SEOController() {
     }
 
     const { schema } = productMetadata(product, origin);
-    const catalogueReady = loaded && !loading && !error;
-    const variantPrices = Array.isArray(product.variantPrices) ? product.variantPrices : [];
-    const variablePricing = variantPrices.some(
-      row => row?.customerUnitAmount !== variantPrices[0]?.customerUnitAmount,
-    );
-
-    const rawPrice = Number(product.price);
-
-    const price = getDiscountedPrice(product);
-
-    if (
-      catalogueReady && !variablePricing && product.price != null &&
-      product.price !== "" &&
-      Number.isFinite(rawPrice) &&
-      rawPrice >= 0 &&
-      Number.isFinite(price) &&
-      price > 0
-    ) {
-      schema.offers = {
-        "@type": "Offer",
-        url: canonicalUrl,
-        priceCurrency: "INR",
-        price,
-
-        availability:
-          getTotalStock(product) > 0
-            ? "https://schema.org/InStock"
-            : "https://schema.org/OutOfStock",
-      };
-    }
+    const ready = publicRoute?.direct ? publicRoute.ready && !publicRoute.error : catalogReady;
+    const offer = ready && liveProductOffer(product, canonicalUrl);
+    if (offer) schema.offers = offer;
 
     const policy = returnPolicyMarkup(
       product,
@@ -371,6 +326,7 @@ export default function SEOController() {
     pathname,
     search,
     products,
+    publicRoute,
     loading,
     loaded,
     error,
