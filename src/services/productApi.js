@@ -423,7 +423,7 @@ export async function getAdminProducts(
   }
 
   if (
-    [true, false, "true", "false"].includes(active)
+    [true, false, "true", "false", "preview", "hidden"].includes(active)
   ) {
     params.set("active", String(active));
   }

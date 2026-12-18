@@ -240,6 +240,7 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
   const key = draftKey(user);
   const [draft] = useState(() => readDraft(key));
   const [form, update] = useState(draft.form);
+  const [grant, setGrant] = useState(null);
   const [setup, setSetup] = useState(draft.setup);
   const [reconnect, setReconnect] = useState(draft.reconnect);
   const [suppliers, setSuppliers] = useState([]);
@@ -250,6 +251,7 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
   const [viewJob, setViewJob] = useState(null);
   const website = useRef(null);
   const fillWebsite = (value) => {
+    setGrant(null);
     update({ ...initial, website: value.trim() });
     setSetup(false);
     setReconnect(false);
@@ -319,6 +321,12 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
   const existing = known.find((source) =>
     setup ? source.supplier === form.supplier : known.length === 1,
   );
+  const canApprove = setup && !existing && form.supplier && form.currency === "INR" &&
+    form.dispatchConfirmed && form.autoPublish && form.mrpRequired && form.syncPrice &&
+    form.syncStock && form.importNew && form.interval > 0;
+  const publishOnImport = Boolean(canApprove && grant === form);
+  const automatic = existing?.autoPublish && existing.releaseWhenReady &&
+    !existing.awaitingPublication && existing.contentApproved;
   const openManagement = existing && (existing.paused || !existing.autoPublish);
   const set = (k, v) => update((f) => ({ ...f, [k]: v }));
   return (
@@ -350,7 +358,8 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
             ? { source: existing }
             : await request(token, "", "POST", {
                 ...(setup ? form : {}),
-                importOnly: true,
+                importOnly: !publishOnImport,
+                ...(publishOnImport ? { publishOnImport:true, confirmContent:true } : {}),
                 website: origin,
               });
           if (result.setupRequired) {
@@ -476,12 +485,16 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
                   </label>
                 )}
               </div>
-              <p>Importing saves a private preview. Choose Publish All Products to Store when you’re ready.</p>
-              <p>
-                {form.autoPublish
-                  ? "After publication, GymDrobe will keep eligible products up to date."
-                  : "GymDrobe will keep these products in review."}
-              </p>
+              {canApprove && <label className="pub-check">
+                <input type="checkbox" checked={publishOnImport}
+                  onChange={e => setGrant(e.target.checked ? form : null)} />
+                I confirm permission to list this brand and use its content. Publish eligible
+                products now and on future syncs. Show approved previews while price or stock is pending.
+              </label>}
+              {!publishOnImport && <p>
+                This import stays private until approved. To publish on import, confirm INR,
+                direct dispatch and listing rights with automatic publishing enabled.
+              </p>}
               {reconnect && (
                 <p role="alert">
                   Re-enter any private supplier links or credentials in Advanced
@@ -547,7 +560,9 @@ function ConnectionForm({ token, onCreated, run, busy, sources, user }) {
           ? "Checking brand…"
           : openManagement
             ? "Open connected brand"
-            : "Import all products"}
+            : publishOnImport || automatic
+              ? "Import and publish eligible products"
+              : "Import all products"}
       </button>
       {existing ? (
         <p>Using saved settings for {existing.name}.</p>

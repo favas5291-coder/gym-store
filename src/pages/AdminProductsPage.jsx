@@ -1216,9 +1216,14 @@ function ProductCard({
   onEdit,
   onVisibility,
 }) {
-  const status =
+  const preview = product.storePreview ?? (product.isActive === false && product.catalogueOnly === true);
+  const snapshot = product.previewStatus;
+  const observations = snapshot?.options || [];
+  const fresh = observations.length > 0 && Number(new Date(snapshot?.expires)) > Date.now();
+  const available = observations.filter(option => option.state === "available").length;
+  const status = preview ? "Visible · Ordering paused" :
     product.isActive === false
-      ? "Draft / archived"
+      ? product.manuallyArchived ? "Archived" : "Unpublished"
       : {
           "in-stock": "In stock",
           "low-stock": "Low stock",
@@ -1269,7 +1274,12 @@ function ProductCard({
         </div>
 
         <dl className="ap-product-stats">
-          {[
+          {(preview ? [
+            ["Ordering", snapshot?.pending === "price" ? "Price verification pending" :
+              snapshot?.pending === "stock" ? "Stock verification pending" : "Needs review"],
+            ["Available at brand", fresh ? `${available} of ${observations.length} options` : "Needs refresh"],
+            ["Stock for checkout", "Paused"],
+          ] : [
             [
               "Original price",
               validNumber(
@@ -1300,7 +1310,7 @@ function ProductCard({
                     product.purchaseCost,
                   ),
             ],
-          ].map(([label, value]) => (
+          ]).map(([label, value]) => (
             <div key={label}>
               <dt>{label}</dt>
               <dd>{value}</dd>
@@ -1360,6 +1370,14 @@ function ProductCard({
             Edit product
           </button>
 
+          {preview && (
+            <Link className="button secondary"
+              to={product.brandConnection
+                ? `/admin/automatic-brand-importer?source=${encodeURIComponent(product.brandConnection)}`
+                : "/admin/automatic-brand-importer"}>
+              Review verification
+            </Link>
+          )}
           <button
             type="button"
             className="button secondary"
@@ -1370,12 +1388,11 @@ function ProductCard({
               onVisibility(product)
             }
           >
-            {product.isActive === false
+            {!preview && product.isActive === false
               ? "Restore"
               : "Archive"}
           </button>
-
-          {product.isActive !== false && (
+          {(preview || product.isActive !== false) && (
             <Link
               className="button secondary"
               to={`/product/${encodeURIComponent(
@@ -2055,7 +2072,7 @@ function AdminProductsWorkspace({ token }) {
     }
 
     const restoring =
-      product.isActive === false;
+      product.isActive === false && !(product.storePreview ?? product.catalogueOnly);
 
     if (restoring) {
       const problems =
@@ -2243,23 +2260,25 @@ function AdminProductsWorkspace({ token }) {
       "Low stock on this page",
       products.filter(
         (product) =>
-          product.stockStatus ===
-          "low-stock",
+          product.isActive !== false && product.stockStatus === "low-stock",
       ).length,
     ],
     [
       "Out of stock on this page",
       products.filter(
         (product) =>
-          product.stockStatus ===
-          "out-of-stock",
+          product.isActive !== false && product.stockStatus === "out-of-stock",
       ).length,
     ],
     [
-      "Archived on this page",
+      "Previews on this page",
+      products.filter(product => product.storePreview).length,
+    ],
+    [
+      "Unpublished on this page",
       products.filter(
         (product) =>
-          product.isActive === false,
+          product.isActive === false && !product.storePreview,
       ).length,
     ],
   ];
@@ -2624,15 +2643,18 @@ function AdminProductsWorkspace({ token }) {
                   }
                 >
                   <option value="">
-                    Active and archived
+                    All visibility states
                   </option>
 
                   <option value="true">
                     Active only
                   </option>
 
-                  <option value="false">
-                    Archived only
+                  <option value="preview">
+                    Visible previews
+                  </option>
+                  <option value="hidden">
+                    Unpublished and archived
                   </option>
                 </select>
               </Field>
