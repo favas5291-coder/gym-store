@@ -210,6 +210,27 @@ try {
   console.log(
     "PASS Admin tools link order, active state, refresh and Brands shortcut at 1440 and 390 px.",
   );
+  const previewRow = await f.Product.collection.insertOne({
+    name:"Preview sample", brand:"Sample", category:"Socks", price:399,
+    stock:0, isActive:false, catalogueOnly:true, partnerListing:f.admin._id,
+    previewStatus:{pending:"price",expires:Date.now()+90000,options:[{state:"available"},{state:"sold"}]},
+  });
+  const admin = await ctx.newPage();
+  await admin.goto(f.url + "/admin/products");
+  const card = admin.locator("article.ap-product").filter({hasText:"Preview sample"});
+  await card.getByText("Visible · Ordering paused").waitFor();
+  await card.getByText("1 of 2 options").waitFor();
+  assert.equal(await card.getByText("Restore").count(),0);
+  await card.getByRole("link",{name:"Customer view"}).waitFor();
+  const state = admin.locator('select:has(option[value="preview"])');
+  await state.selectOption("hidden");
+  await card.waitFor({state:"detached"});
+  await state.selectOption("preview");
+  await card.getByRole("link",{name:"Review verification"}).waitFor();
+  await card.screenshot({path:"test-results/partner/preview.png"});
+  await admin.close();
+  await f.Product.deleteOne({_id:previewRow.insertedId});
+  console.log("PASS preview visibility, brand availability, customer view and admin filters");
   await page.getByLabel("Official brand website").fill(origin);
   await page
     .getByRole("button", { name: "Import all products", exact: true })
@@ -218,6 +239,13 @@ try {
   const supplierSelect = page.getByLabel("Supplier", { exact: true });
   await supplierSelect.selectOption({ index: 1 });
   const supplierChoice = await supplierSelect.inputValue();
+  await page.getByLabel("Prices are in Indian rupees").check();
+  await page.getByLabel("Supplier ships directly to customers").check();
+  await page.getByLabel(/I confirm permission to list this brand/).check();
+  await page.getByRole("button",{name:"Import and publish eligible products"}).waitFor();
+  await page.getByLabel("Supplier ships directly to customers").uncheck();
+  assert.equal(await page.getByRole("button",{name:"Import and publish eligible products"}).count(),0);
+  await page.getByLabel("Prices are in Indian rupees").uncheck();
   await page.locator(".pi-brand-form summary").click();
   assert.equal(await page.getByLabel("Pricing method").inputValue(), "smart99");
   await page.getByLabel("Calculate markup on").selectOption("supplierCost");
