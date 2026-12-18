@@ -55,6 +55,12 @@
     },
     {
       "src": "^/(?:shop|collections/[^/]+)/?$",
+      "has": [{ "type": "query", "key": "brandKey" }],
+      "headers": { "X-Robots-Tag": "noindex, follow" },
+      "continue": true
+    },
+    {
+      "src": "^/(?:shop|collections/[^/]+)/?$",
       "has": [{ "type": "query", "key": "category" }],
       "headers": { "X-Robots-Tag": "noindex, follow" },
       "continue": true
@@ -109,6 +115,12 @@
     },
     {
       "src": "^/(?:shop|collections/[^/]+)/?$",
+      "has": [{ "type": "query", "key": "need" }],
+      "headers": { "X-Robots-Tag": "noindex, follow" },
+      "continue": true
+    },
+    {
+      "src": "^/(?:shop|collections/[^/]+)/?$",
       "has": [{ "type": "query", "key": "page" }],
       "headers": { "X-Robots-Tag": "noindex, follow" },
       "continue": true
@@ -116,6 +128,12 @@
     {
       "src": "^/(?:shop|collections/[^/]+)/?$",
       "has": [{ "type": "query", "key": "rating" }],
+      "headers": { "X-Robots-Tag": "noindex, follow" },
+      "continue": true
+    },
+    {
+      "src": "^/(?:shop|collections/[^/]+)/?$",
+      "has": [{ "type": "query", "key": "refine" }],
       "headers": { "X-Robots-Tag": "noindex, follow" },
       "continue": true
     },
@@ -144,7 +162,13 @@
       "continue": true
     },
     {
-      "src": "^/(?:storefront-shell\\.html|(?:account|cart|wishlist|checkout|login|orders|addresses|saved|compare|notifications|admin|supplier|dev|order-success|signup|forgot-password|reset-password|search|categories|kits)(?:/.*)?)$",
+      "src": "^/(?:shop|collections/[^/]+)/?$",
+      "has": [{ "type": "query", "key": "workout" }],
+      "headers": { "X-Robots-Tag": "noindex, follow" },
+      "continue": true
+    },
+    {
+      "src": "^/(?:storefront-shell\\.html|shopping-reminder/?|(?:account|cart|wishlist|checkout|login|orders|addresses|saved|compare|notifications|admin|supplier|dev|order-success|signup|forgot-password|reset-password|search|categories|kits)(?:/.*)?)$",
       "headers": {
         "X-Robots-Tag": "noindex, follow"
       },
@@ -185,6 +209,10 @@
     },
     {
       "src": "^/(?:brands|product/[^/]+|collections/(?:compression-t-shirts|gym-joggers|gym-bags))/?$",
+      "dest": "/storefront-shell.html"
+    },
+    {
+      "src": "^/shopping-reminder/?$",
       "dest": "/storefront-shell.html"
     },
     {

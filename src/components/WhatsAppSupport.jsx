@@ -7,6 +7,8 @@ const whatsappUrl = new URL(`https://wa.me/${phoneNumber}`);
 whatsappUrl.searchParams.set("text", DEFAULT_MESSAGE);
 
 export function WhatsAppLink({ children = "Chat on WhatsApp", className }) {
+  // A recipient-free wa.me URL asks the shopper to choose a contact.
+  if (!phoneNumber) return null;
   return (
     <a
       className={className}

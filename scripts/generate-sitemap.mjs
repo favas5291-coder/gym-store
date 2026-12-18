@@ -90,7 +90,7 @@ export function buildSitemap(origin, products, now = Date.now()) {
   }
 
   const routes = new Map(
-    [...STOREFRONT_DOCUMENT_ROUTES, "/shipping-and-returns.html"].map(route => [route, ""]),
+    [...STOREFRONT_DOCUMENT_ROUTES, "/shipping-and-returns.html", "/about.html", "/fit-guide.html"].map(route => [route, ""]),
   );
 
   for (const product of products) {
