@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { publicCatalogueSnapshot, snapshotFile } from "./storefront-documents.mjs";
 
-import { STOREFRONT_DOCUMENT_ROUTES } from "../src/utils/seoMetadata.js";
+import { STOREFRONT_DOCUMENT_ROUTES, cleanText, getImages } from "../src/utils/seoMetadata.js";
 import { STOREFRONT_COLLECTIONS, collectionMatchesProduct } from "../src/utils/storefrontCollections.js";
 
 const scriptPath = fileURLToPath(import.meta.url);
@@ -209,6 +209,64 @@ export async function readCatalogue(api, request = fetch, wait = ms =>
   }
 }
 
+// Only recover public navigation that the current production site still links.
+// Never reuse a previous API response, supplier inputs, prices or availability.
+export async function buildCatalogue(origin, api, request = fetch, wait) {
+  let data;
+  try {
+    data = await readCatalogue(api, request, wait);
+  } catch (error) {
+    if (origin !== "https://www.gymdrobe.com" ||
+        api !== "https://gym-drobe-backend.onrender.com/api" ||
+        !/^Product API returned HTTP 50[234]\.$/.test(error.message)) throw error;
+
+    const response = await request(origin + "/sitemap.xml", {
+      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) throw error;
+    const xml = await response.text();
+    const ids = [...xml.matchAll(/<loc>https:\/\/www\.gymdrobe\.com\/product\/([a-f0-9]{24})<\/loc>/g)]
+      .map(match => match[1]);
+    if (!xml.includes("<urlset ") || !xml.trimEnd().endsWith("</urlset>") ||
+        !ids.length || new Set(ids).size !== ids.length ||
+        ids.length !== (xml.match(/<loc>[^<]*\/product\//g) || []).length) {
+      throw new Error("Invalid production product sitemap. Keep the previous deployment.");
+    }
+
+    const saved = JSON.parse(await fs.readFile(path.join(root, "scripts/public-directory.json"), "utf8"));
+    const byId = new Map(saved.map(row => [row.id, row]));
+    if (byId.size !== saved.length) throw new Error("Duplicate saved product ID.");
+    const items = ids.map(id => {
+      const row = byId.get(id);
+      const name = cleanText(row?.name);
+      const image = getImages({ image: row?.image }, origin)[0];
+      if (!name || !image || !["https://cdn.shopify.com", "https://images.meesho.com"].includes(new URL(image).origin)) {
+        throw new Error("Incomplete saved directory. Keep the previous deployment.");
+      }
+      // publicCatalogueSnapshot rejects alias collisions before either file is written.
+      const slug = typeof row.slug === "string" && /^[A-Za-z0-9_-]{1,200}$/.test(row.slug) ? row.slug : "";
+      return { id, name, brand: cleanText(row.brand), image, category: cleanText(row.category),
+        ...(slug && slug !== id ? { slug } : {}) };
+    });
+    const products = items.map(item => ({
+      ...item, description: `Browse ${item.name} on GymDrobe.`,
+    }));
+    console.warn("Catalogue offline. Building a browse-only directory from published links.");
+    return { data: { products }, directory: { navigationOnly: true, items } };
+  }
+  return { data, directory: { navigationOnly: false, items: [] } };
+}
+
+export function buildSnapshot(origin, products, navigationOnly) {
+  const snapshot = publicCatalogueSnapshot(origin, products);
+  if (navigationOnly) {
+    snapshot.navigationOnly = true;
+    snapshot.observedAt = null;
+    snapshot.shopPreview = [];
+  }
+  return snapshot;
+}
+
 export async function main() {
   // Stop if the script is not inside the frontend root's scripts folder.
   try {
@@ -227,7 +285,7 @@ export async function main() {
   const origin = validateSite(process.env.VITE_SITE_URL);
   const api = validateApi(process.env.VITE_API_URL);
 
-  const data = await readCatalogue(api);
+  const { data, directory } = await buildCatalogue(origin, api);
 
   if (
     !data ||
@@ -265,7 +323,7 @@ export async function main() {
   }
 
   const xml = buildSitemap(origin, data.products);
-  const snapshot = publicCatalogueSnapshot(origin, data.products);
+  const snapshot = buildSnapshot(origin, data.products, directory.navigationOnly);
 
   const robots = [
     "User-agent: *",
@@ -277,6 +335,7 @@ export async function main() {
   ].join("\n");
 
   await fs.mkdir(publicDirectory, { recursive: true });
+  await writeAtomically("browse-directory.json", JSON.stringify(directory));
   await writeAtomically("sitemap.xml", xml);
   await writeAtomically("robots.txt", robots);
   await fs.mkdir(path.dirname(snapshotFile), { recursive: true });

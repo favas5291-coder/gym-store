@@ -23,6 +23,7 @@ function directShoppingRoutes(mode) {
           pages[page[1] || page[2]] = { entry: chunk.fileName, assets: [...new Set([...modules, ...styles])] };
         }
         return [{ tag: "script", injectTo: "head-prepend", children: `(() => {
+          if (window.__GYMDROBE_NAVIGATION_ONLY__ === true) return;
           const path = location.pathname.replace(/\\/+$/, "");
           const page = path === "" ? "HomeProductSections" : (path === "/shop" || path.startsWith("/collections/")) ? "Shop" : path.startsWith("/product/") ? "ProductPage" : "";
           const routes = ${JSON.stringify(pages)};
@@ -79,6 +80,7 @@ function publicCatalogueStartup(env, mode) {
         tag: "script",
         injectTo: "head-prepend",
         children: `(() => {
+          if (window.__GYMDROBE_NAVIGATION_ONLY__ === true) return;
           const path = (${publicProductRoute.toString()})(location.pathname, location.search, ${JSON.stringify(categories)});
           if (!path) return;
           const url = ${JSON.stringify(api.href.replace(/\/+$/, ""))} + path;

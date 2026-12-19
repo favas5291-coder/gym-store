@@ -1,0 +1,89 @@
+.od-root {
+  --pine: #0f3d3a;
+  --line: #d7dfdd;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: #fff;
+  color: #132d28;
+  font: 400 16px/1.5 Manrope, system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.od-root *, .od-root *::before, .od-root *::after {box-sizing: border-box}
+.od-root :is(h1,h2,p) {margin: 0}
+.od-root :is(a,button) {color: inherit; text-decoration: none; cursor: pointer}
+.od-root button {background: none; border: 0; font: inherit}
+.od-root button:disabled {cursor: wait}
+.od-root :focus-visible {outline: 2px solid currentColor; outline-offset: 3px}
+.od-root :is(header,main,footer) {width: min(92%, 1400px); margin-inline: auto}
+.od-root .od-banner {
+  padding: calc(4px + env(safe-area-inset-top)) 4%;
+  color: white; background: var(--pine); display: flex; align-items: center;
+  justify-content: center; gap: 16px; font-size: 13px;
+}
+.od-root .od-banner button, .od-root .od-back, .od-root .od-detail a {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 700;
+}
+.od-root .od-banner button {padding: 0; color: #f5dabf}
+.od-root header, .od-root .od-intro, .od-root .od-brands a {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+}
+.od-root header {min-height: 72px; border-bottom: 1px solid var(--line)}
+.od-root header img {display: block; width: clamp(104px, 15vw, 150px); height: auto}
+.od-root header nav, .od-root footer {display: flex; gap: clamp(12px, 3vw, 36px); align-items: center; font-size: 14px; font-weight: 650}
+.od-root header a, .od-root footer a {display: flex; align-items: center; min-height: 44px}
+.od-root main {flex: 1; padding-block: clamp(22px, 4vw, 56px) 64px}
+.od-root h1 {font: 750 clamp(28px, 4vw, 46px)/1.12 Manrope, system-ui, sans-serif; letter-spacing: -.045em}
+.od-root .od-intro {flex-wrap: wrap}
+.od-root .od-search {
+  width: min(100%, 390px); padding: 0 15px; display: flex; align-items: center; gap: 8px;
+  background: #f3f6f5; border: 1px solid var(--line); border-radius: 12px;
+}
+.od-root .od-search:focus-within {outline: 2px solid var(--pine)}
+.od-root .od-search input {flex: 1; min-width: 0; height: 48px; border: 0; padding: 0; outline: none; background: transparent; font: inherit; color: inherit}
+.od-root .od-search input::placeholder {color: #566560}
+.od-root .od-filters {display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px}
+.od-root .od-filters a, .od-root .od-more {
+  display: grid; align-items: center; padding: 10px 17px; border-radius: 24px;
+  border: 1px solid var(--line); min-height: 44px; font-size: 14px; font-weight: 650;
+}
+.od-root .od-filters a[aria-current], .od-root .od-more {background: var(--pine); border-color: var(--pine); color: white}
+.od-root .od-filters a:focus-visible, .od-root .od-more:focus-visible {outline-color: var(--pine)}
+.od-root .od-more {margin: 32px auto 0; padding-inline: 28px}
+.od-root .od-count {color: #53645e; font-size: 14px; margin: 20px 0 14px}
+.od-root .od-grid {display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 18px}
+.od-root .od-grid strong {display: block; font-size: 15px; font-weight: 650; line-height: 1.4}
+.od-root .od-photo {display: grid; place-items: center; background: #f3f5f4; overflow: hidden; border-radius: 10px; aspect-ratio: 4/5}
+.od-root .od-photo img {width: 100%; height: 100%; object-fit: contain; min-height: 0}
+.od-root .od-photo span {display: grid; justify-items: center; gap: 8px; color: #54605a; font-size: 13px}
+.od-root .od-brand {display: block; font-size: 12px; text-transform: uppercase; font-weight: 700; color: #51625d; letter-spacing: .09em; margin: 12px 0 4px}
+.od-root .od-detail {display: grid; grid-template-columns: minmax(0, 450px) 1fr; align-items: center; gap: 5%; max-width: 1000px; margin: 20px auto 0}
+.od-root .od-detail h1 {margin-bottom: 16px}
+.od-root .od-detail a, .od-root .od-empty a, .od-root .od-help a {display: inline-flex; align-items: center; min-height: 44px; margin-top: 16px; text-decoration: underline; text-underline-offset: 4px}
+.od-root .od-brands {margin-top: 30px; border-bottom: 1px solid var(--line)}
+.od-root .od-brands a {padding-block: 22px; font-size: clamp(20px, 2.4vw, 32px); font-weight: 650; border-top: 1px solid var(--line)}
+.od-root .od-empty, .od-root .od-help {max-width: 700px; margin: 24px auto}
+.od-root .od-empty p, .od-root .od-help p {margin-block: 16px}
+.od-root .od-help details {border-bottom: 1px solid var(--line)}
+.od-root .od-help summary {cursor: pointer; padding: 14px 0; font-weight: 650}
+.od-root footer {border-top: 1px solid var(--line); flex-wrap: wrap; padding: 20px 0 calc(28px + env(safe-area-inset-bottom))}
+@media (hover: hover) {
+  .od-root .od-grid a:hover strong, .od-root header a:hover, .od-root footer a:hover, .od-root .od-brands a:hover {text-decoration: underline; text-underline-offset: 4px}
+  .od-root .od-filters a:hover {border-color: var(--pine)}
+}
+@media (max-width: 900px) {
+  .od-root .od-grid {grid-template-columns: repeat(3, minmax(0, 1fr))}
+}
+@media (max-width: 680px) {
+  .od-root .od-grid {grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 10px}
+  .od-root .od-grid strong {font-size: 14px}
+  .od-root .od-search {width: 100%}
+  .od-root .od-detail {grid-template-columns: 1fr; gap: 12px; margin-top: 12px}
+  .od-root .od-detail .od-photo {max-width: 380px; width: 100%; margin: auto}
+  .od-root .od-filters {gap: 6px; margin-top: 16px}
+  .od-root .od-filters a {font-size: 13px; padding: 7px 11px}
+  .od-root .od-banner {font-size: 12px; gap: 12px; justify-content: space-between}
+  .od-root header {min-height: 60px}
+  .od-root header nav, .od-root footer {font-size: 13px}
+  .od-root .od-count {font-size: 13px; margin-block: 16px 12px}
+}
