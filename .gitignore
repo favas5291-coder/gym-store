@@ -43,3 +43,6 @@ test-results/notifications/
 test-results/account-dashboard/
 .qa-marketplace-backend/
 test-results/marketplace/
+
+# Public navigation-only catalogue generated alongside the sitemap
+public/browse-directory.json

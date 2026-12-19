@@ -710,3 +710,5 @@
 }
 .ops-page .store-control [role=status]:empty { display: none; }
 .ops-page .store-control .identity-review :is(a,button) { max-width: 100%; }
+
+.ops-page .ops-recovery { display: grid; gap: 12px; margin-block: 20px; padding: 18px; border-radius: 16px; }

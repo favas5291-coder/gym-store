@@ -1647,6 +1647,50 @@ function AutomationControls({ revision, refresh }) {
   </section>;
 }
 
+function StoreRecovery({token,refresh}){
+  const [health,show] = useState(null), [plan,review] = useState(null);
+  const [message,say]=useState(""),[busy,wait]=useState(false);
+  const locked=useRef(false);
+  async function run(action){
+    if(locked.current)return;
+    locked.current=true;wait(true);say("");review(null);
+    try{
+      if(action==="health"){
+        const {checkStore}=await import("../utils/storeRecovery.js");
+        const next=await checkStore(location.origin,base.split("/admin/")[0]);
+        show(next);
+        if(!next.healthy)say("Service or quote unavailable. Check the independent report and provider status. Hosting restrictions require owner action.");
+        refresh(r=>r+1);
+      }else if(action==="preview"){
+        const next=await request(token,"operations/schedule-recovery",AbortSignal.timeout(12000));
+        if(next.paused)say("Recovery paused or controls unavailable.");
+        else if(!next.tasks.length)say("No missing schedules eligible for safe recovery.");
+        else review(next);
+      }else if(plan){
+        const result=await request(token,"operations/schedule-recovery",AbortSignal.timeout(15000),"POST",{fingerprint:plan.fingerprint});
+        say(result.changed+" schedule(s) restored. Check the next completed stock and price sync.");
+        refresh(r=>r+1);
+      }
+    }catch{say("Recovery unavailable. Review service status and refresh schedules before retrying.")}
+    finally{locked.current=false;wait(false)}
+  }
+  return <section className="ops-card ops-recovery" aria-label="Store recovery">
+    <h2>Store recovery</h2>
+    <p>Check public pages, product data and a checkout quote. Schedule repair only restores approved missing syncs.</p>
+    <div className="ops-controls">
+      <button disabled={busy} className="ops-outline" onClick={()=>run("health")}>Run health check</button>
+      <button disabled={busy} className="ops-outline" onClick={()=>run("preview")}>Recover safe tasks</button>
+      <a target="_blank" rel="noreferrer" href="https://github.com/favas5291-coder/gym-store/actions/workflows/store-recovery.yml">Independent reports ↗</a>
+    </div>
+    {health && <div><p>Last check · {time(health.at)}</p>{health.rows.map(row=>
+      <p key={row.name}>{row.name} · {row.result} {row.status||""} {row.ms!=null && "· "+row.ms+" ms"}</p>)}</div>}
+    {plan && <div><p>Preview · Restore missing schedules for {plan.tasks.map(b=>b.name).join(", ")}?</p>
+      <button className="ops-outline" onClick={()=>run("apply")}>Confirm schedule recovery</button>
+      <button className="ops-outline" onClick={()=>review(null)}>Cancel</button></div>}
+    <p role="status">{busy?"Checking…":message}</p>
+  </section>;
+}
+
 export default function OperationsPage() {
   const { user, token } = useAuth();
   const [period, setPeriod] = useState("today");
@@ -1685,6 +1729,7 @@ export default function OperationsPage() {
           </button>
         </div>
       </header>
+      <StoreRecovery token={token} refresh={refresh}/>
       <AutomationControls revision={revision} refresh={refresh} />
       {ready ? (
         <>

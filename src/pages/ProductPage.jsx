@@ -1,3 +1,4 @@
+import UnavailableCatalogue from "../components/UnavailableCatalogue.jsx";
 import AvailabilityWatch from "../components/AvailabilityWatch.jsx";
 import VerificationPanel from "../components/VerificationPanel.jsx";
 import ShoppingReminder from "../components/ShoppingReminder.jsx";
@@ -966,6 +967,7 @@ export default function ProductPage() {
   if (error) {
     return (
       <EmptyState title="Unable to load product">
+        <UnavailableCatalogue id={id} />
         <p role="alert">
           {String(error)}
         </p>

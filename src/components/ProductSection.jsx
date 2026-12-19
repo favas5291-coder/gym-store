@@ -1,3 +1,4 @@
+import UnavailableCatalogue from "./UnavailableCatalogue.jsx";
 import { brandKey } from "../utils/brandIdentity.js";
 import {
   useEffect,
@@ -1008,6 +1009,7 @@ export default function ProductSection({ storefrontCollection }) {
               <h2>Unable to load products</h2>
 
               <p>{errorMessage}</p>
+              <UnavailableCatalogue search={searchQuery || ""} />
 
               <button
                 type="button"

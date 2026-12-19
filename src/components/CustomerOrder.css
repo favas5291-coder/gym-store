@@ -1,0 +1,10 @@
+.gd-compose{padding:18px;border:1px solid #ccdcd5;border-radius:16px;background:white;min-width:0;overflow-wrap:anywhere}
+.gd-compose summary{cursor:pointer;color:#124739;font-weight:700;font-size:18px}
+.gd-compose fieldset,.gd-compose section{display:grid;gap:14px;border:0;min-width:0;padding:12px 0}
+.gd-compose p{margin:10px 0}
+.gd-options{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid #dce6df;padding:12px 0}
+.gd-compose :is(input:not([type=checkbox]),select,button){display:block;max-width:100%;min-height:44px;border:1px solid #a4bcb2;border-radius:8px;background:white;font:inherit;color:#124739;padding:8px 12px;margin-top:4px;cursor:pointer}
+.gd-compose input:not([type=checkbox]){width:100%;cursor:text}
+.gd-compose label{max-width:100%;font-size:15px}
+.gd-compose .primary{background:#124739;color:white}
+.gd-compose button:disabled{opacity:.55}

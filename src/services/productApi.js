@@ -336,6 +336,8 @@ function readPublicProductData(path, {fresh = false, pageSignal, ...options} = {
   if (reuse) delete window.__gymdrobeCatalogueRequest;
   const entry = {finished: 0, pageSignal};
   const requestOptions = reuse ? {earlyRequest: early} : options;
+  // Bound interactive public reads independently of slow imports/admin writes.
+  requestOptions.timeoutMs ??= 12000;
   if (pageSignal) requestOptions.signal = pageSignal;
   entry.promise = request(path, requestOptions).then(data => {
     entry.finished = Date.now();
