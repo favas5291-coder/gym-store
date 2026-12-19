@@ -45,12 +45,51 @@ export function NativeShoppingNavigation() {
   </>;
 }
 
+function SavedCollections() {
+  const [items, setItems] = useState([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/saved-collections.json", {credentials:"omit", signal:controller.signal})
+      .then(response => response.ok ? response.json() : [])
+      .then(rows => {
+        if (!Array.isArray(rows) || controller.signal.aborted) return;
+        setItems(rows.filter(p => /^\/product\/[a-zA-Z0-9_-]+$/.test(p?.route) &&
+          typeof p.title === "string" && p.title.trim() && typeof p.category === "string"));
+      }).catch(() => {});
+    return () => controller.abort();
+  }, []);
+  if (!items.length) return null;
+  return <aside aria-label="Saved collections">
+    <p>Saved collections · Browse only. Check live prices and availability before ordering.</p>
+    {SHOP_DEPARTMENTS.map(dept => {
+      const group = items.filter(item => productDepartment(item) === dept.id);
+      if (!group.length) return null;
+      const labels = new Set();
+      const links = group.filter(item => {
+        if (labels.has(item.title)) return false;
+        labels.add(item.title);
+        return true;
+      });
+      return <section key={dept.id} className="native-collection">
+        <h2>{dept.title}</h2>
+        <div>{links.slice(0, 6).map(item => <Link key={item.route} to={item.route}>{item.title}</Link>)}</div>
+      </section>;
+    })}
+    <Link className="button secondary" to="/shop">Browse saved catalogue</Link>
+  </aside>;
+}
+
 export function NativeCategoriesPage() {
-  const { products, loading, error } = useCatalog();
+  const { products, loading, error, refreshProducts } = useCatalog();
   return <div className="page native-discover">
     <h1>Shop by category</h1>
     {loading && <p role="status">Loading collections…</p>}
-    {error && <p role="alert">Collections could not load. Check your connection and try again.</p>}
+    {error && <>
+      <p role="alert">Live collections could not load. Check your connection and try again.</p>
+      <button type="button" className="button secondary" disabled={loading}
+        onClick={() => refreshProducts(true)}>Retry live collections</button>
+      {!products.length && <SavedCollections/>}
+    </>}
     {SHOP_DEPARTMENTS.map((department) => {
       const scoped = products.filter((product) => productDepartment(product) === department.id);
       if (!scoped.length) return null;

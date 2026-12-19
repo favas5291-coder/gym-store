@@ -3,7 +3,7 @@ import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { STOREFRONT_COLLECTIONS } from "./src/utils/storefrontCollections.js";
 
-import { publicProductRoute } from "./src/utils/publicProductRoute.js";
+import { publicProductRoute, searchPhotoCandidate } from "./src/utils/publicProductRoute.js";
 
 function directShoppingRoutes(mode) {
   return {
@@ -83,7 +83,7 @@ function publicCatalogueStartup(env, mode) {
           if (!path) return;
           const url = ${JSON.stringify(api.href.replace(/\/+$/, ""))} + path;
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 60000);
+          const timer = setTimeout(() => controller.abort(), 12000);
           const response = fetch(url, {
             headers: { Accept: "application/json" },
             credentials: "omit",
@@ -93,16 +93,21 @@ function publicCatalogueStartup(env, mode) {
           response.catch(() => {});
           const early = { path, url, response, controller };
           window.__gymdrobeCatalogueRequest = early;
-          if (path.startsWith("/products?") || path.startsWith("/products/")) {
-            early.body = response.then(reply => reply.json()).then(data => {
+          if (path === "/products" || path.startsWith("/products?") || path.startsWith("/products/")) {
+            early.body = response.then(async reply => {
+              const data = await reply.json();
+              if (!reply.ok) return data;
               early.receivedAt = Date.now();
               early.data = data;
               // Start a plain local lead photo before React is ready. Variant
               // galleries and responsive remote images have their own hints.
               try {
-                const item = data?.product || data?.products?.[0];
+                const searching = path === "/products" && location.pathname === "/shop";
+                const item = searching
+                  ? (${searchPhotoCandidate.toString()})(data?.products, location.search, navigator.connection)
+                  : data?.product || data?.products?.[0];
                 const direct = location.pathname === "/shop" || location.pathname.startsWith("/product/");
-                if (direct && !location.search && !location.hash && data?.success &&
+                if (direct && (searching || !location.search) && !location.hash && data?.success &&
                     item?.isActive !== false && !Object.keys(item?.colorImages || {}).length &&
                     !Object.keys(item?.colorGalleries || {}).length && typeof item?.image === "string" &&
                     /^\\/(assets|media|images)\\/[a-z0-9_/-]+\\.(webp|avif|jpe?g|png)$/i.test(item.image)) {

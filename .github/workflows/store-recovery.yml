@@ -1,0 +1,41 @@
+name: Store recovery
+on:
+  schedule:
+    - cron: '2,32 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: independent-store-recovery
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/recovery-report.mjs
+            src/utils/storeRecovery.js
+            package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Read previous aggregate status
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=store-health&per_page=10" --jq '[.artifacts[] | select(.expired==false and .workflow_run.head_branch=="main")][0].workflow_run.id // empty')
+          if [[ -n "$id" ]]; then gh run download "$id" -n store-health -D previous; fi
+        continue-on-error: true
+      - run: node scripts/recovery-report.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-health
+          path: recovery.json
+          retention-days: 7

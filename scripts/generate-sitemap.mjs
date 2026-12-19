@@ -227,7 +227,28 @@ export async function main() {
   const origin = validateSite(process.env.VITE_SITE_URL);
   const api = validateApi(process.env.VITE_API_URL);
 
-  const data = await readCatalogue(api);
+  // A suspended API cannot supply a sale catalogue. Only preserve previously
+  // published navigation after matching the current production sitemap.
+  let data;
+  try {
+    data = await readCatalogue(api);
+  } catch (error) {
+    if (origin !== "https://www.gymdrobe.com" ||
+        api !== "https://gym-drobe-backend.onrender.com/api" ||
+        !/^Product API returned HTTP 50[234]\.$/.test(error.message)) throw error;
+    const response = await fetch(origin + "/sitemap.xml", {
+      signal:AbortSignal.timeout(15000),redirect:"error",cache:"no-store",
+    });
+    if (!response.ok) throw error;
+    const xml = await response.text();
+    const ids = new Set([...xml.matchAll(/<loc>https:\/\/www\.gymdrobe\.com\/product\/([a-f0-9]{24})<\/loc>/g)].map(m=>m[1]));
+    if (!ids.size || !xml.includes("</urlset>")) throw error;
+    const saved = JSON.parse(await fs.readFile(path.join(root,"scripts/public-directory.json"),"utf8"));
+    const products = saved.filter(row=>ids.has(row.id));
+    if (products.length !== ids.size) throw new Error("Incomplete emergency directory. Preserve the last deployment.");
+    data = { products, navigationOnly:true };
+    console.warn("Emergency build using public navigation metadata only. Live availability is unknown.");
+  }
 
   if (
     !data ||
@@ -267,6 +288,13 @@ export async function main() {
   const xml = buildSitemap(origin, data.products);
   const snapshot = publicCatalogueSnapshot(origin, data.products);
 
+  if (data.navigationOnly) {
+    snapshot.observedAt = null;
+    snapshot.shopPreview = [];
+  }
+  const directory = snapshot.entries.filter(row=>origin + row.route === row.metadata.canonical)
+    .map(({route,metadata})=>({route,title:metadata.schema.name,image:metadata.image}));
+
   const robots = [
     "User-agent: *",
     "Allow: /",
@@ -277,6 +305,14 @@ export async function main() {
   ].join("\n");
 
   await fs.mkdir(publicDirectory, { recursive: true });
+  // Keep only categories belonging to the published URLs in this build.
+  // A saved group is for navigation. Never feed its entries to the live cart.
+  const categoryByRoute = new Map(data.products.filter(p=>typeof p.category==="string" && p.category.trim())
+    .map(p=>["/product/"+(p._id||p.id),p.category.trim()]));
+  const savedCollections = directory.filter(p=>categoryByRoute.has(p.route))
+    .map(({route,title})=>({route,title,category:categoryByRoute.get(route)}));
+  await writeAtomically("saved-collections.json",JSON.stringify(savedCollections));
+  await writeAtomically("browse-directory.json",JSON.stringify(directory));
   await writeAtomically("sitemap.xml", xml);
   await writeAtomically("robots.txt", robots);
   await fs.mkdir(path.dirname(snapshotFile), { recursive: true });

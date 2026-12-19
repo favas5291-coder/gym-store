@@ -19,6 +19,7 @@ import {
 import {
   createProduct,
   getProducts,
+  startupProductData,
   clearPublicProductReads,
   updateProduct,
 } from "../services/productApi.js";
@@ -254,6 +255,11 @@ function validateProduct(product) {
     : stockValid(product.stock ?? 0);
 }
 
+const emptyProducts = [];
+function activeProducts(data) {
+  return data.map(normalizeProduct).filter(product => product?.isActive);
+}
+
 export default function CatalogProvider({
   children,
 }) {
@@ -267,10 +273,18 @@ export default function CatalogProvider({
     /^\/admin\/automatic-brand-importer\/?$/.test(pathname) ||
     /^\/(?:supplier|admin\/marketplace)(?:\/|$)/.test(pathname);
 
-  const [products, setProducts] = useState([]);
-
-  const [loading, setLoading] = useState(true);
-  const [loaded, setLoaded] = useState(false);
+  // Full-index searches can finish while the route chunks are downloading.
+  // Only reuse the bounded, successful anonymous response on this route.
+  const [savedProducts, setProducts] = useState(() => {
+    if (path !== "/products") return null;
+    const data = startupProductData(path);
+    if (!Array.isArray(data?.products) || data.view) return null;
+    try { return activeProducts(data.products); } catch { return null; }
+  });
+  const initial = savedProducts !== null;
+  const products = savedProducts ?? emptyProducts;
+  const [loading, setLoading] = useState(!initial);
+  const [loaded, setLoaded] = useState(initial);
 
   const [refreshing, setRefreshing] =
     useState(false);
@@ -278,14 +292,14 @@ export default function CatalogProvider({
   const [error, setError] = useState("");
   const [saveError, setSaveError] = useState("");
 
-  const productsRef = useRef([]);
+  const productsRef = useRef(products);
   const mounted = useRef(false);
 
   const requestVersion = useRef(0);
   const inFlight = useRef(null);
 
-  const loadedRef = useRef(false);
-  const lastRefresh = useRef(0);
+  const loadedRef = useRef(initial);
+  const lastRefresh = useRef(initial ? Date.now() : 0);
   const previousPath = useRef(null);
   const route = usePublicProductRoute(path, page, normalizeProduct, loaded && Date.now() - lastRefresh.current < CATALOG_REFRESH_MS);
 
@@ -337,13 +351,7 @@ export default function CatalogProvider({
           );
         }
 
-        const next = data
-          .map(normalizeProduct)
-          .filter(
-            (product) =>
-              product &&
-              product.isActive,
-          );
+        const next = activeProducts(data);
 
         if (
           !mounted.current ||

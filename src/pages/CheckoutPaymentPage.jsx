@@ -1,3 +1,4 @@
+import ResumeSelection, {SaveSelection} from "../components/ResumeSelection.jsx";
 import InboxInvitation from "../components/InboxInvitation.jsx";
 import {useDeadline} from "../components/BrandPrice";
 import FreeShippingProgress from "../components/FreeShippingProgress.jsx";
@@ -455,6 +456,7 @@ function Checkout({ auth, mode }) {
     `gymdrobe-checkout-attempt-${mode}`,
   );
 
+  const [secret,clearSecret]=useState(()=>/^#order=([\w-]{43})$/.exec(globalThis.location?.hash || "")?.[1]);
   const [savedAttempt] = useState(
     () =>
       readSession(activeKey, null) ||
@@ -2818,6 +2820,17 @@ function Checkout({ auth, mode }) {
     );
   }
 
+  function finishSelection(selection) {
+    clearSecret(null);
+    if(selection.pincode) {
+      changeAddress({...EMPTY_ADDRESS,pincode:selection.pincode});
+      setAddressRevision(v=>v+1);
+      setMethod(selection.deliveryMethod);
+      setPaymentMethod(selection.paymentMethod);
+      setAddressView("edit");
+    }
+  }
+  if(secret && !pending) return <ResumeSelection secret={secret} finish={finishSelection}/>;
   if (
     !items.length &&
     !pending
@@ -2827,6 +2840,7 @@ function Checkout({ auth, mode }) {
         title="Your checkout is empty"
         to="/shop"
         label="Continue shopping"
+        actions={<ResumeSelection finish={finishSelection}/>}
       >
         Add products to your bag to continue.
       </EmptyState>
@@ -2835,6 +2849,8 @@ function Checkout({ auth, mode }) {
 
   return (
     <div className="page narrow checkout-page gd-checkout">
+      {!pending && !busy && !savedAttempt && !paymentStage &&
+        <SaveSelection items={items} unavailable={Boolean(catalog.error || quoteError || kitQuote?.checkoutPaymentAvailable===false)}/>}
       <nav
         className="checkout-steps"
         aria-label="Purchase progress"

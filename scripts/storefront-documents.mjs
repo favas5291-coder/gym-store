@@ -1,3 +1,4 @@
+import { showShopLinks } from "./shop-startup.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -88,7 +89,7 @@ export function metadataHtml(template, metadata) {
     tags.push(`<script id="gymdrobe-shop-preview" type="application/json">${json}</script>`);
   }
   const fallback = metadata.fallback ? `<noscript>${metadata.fallback}</noscript>` : "";
-  return head + tags.join("\n") + "\n" + body.replace('<div id="app"></div>', () => `<div id="app"></div>${fallback}`);
+  return head + tags.join("\n") + "\n" + body.replace('<div id="app"></div>', () => `<div id="app"></div>${metadata.shopPreview ? `<script>(${showShopLinks.toString()})();</script>` : ""}${fallback}`);
 }
 
 function collectionLinks(collections) {
