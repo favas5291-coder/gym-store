@@ -60,12 +60,13 @@ export function searchPhotoCandidate(rows, search, connection) {
   const params = new URLSearchParams(search);
   const term = params.get("search")?.trim().toLowerCase();
   if (!term || term.length < 3 || term.length > 80 || [...params].length !== 1) return;
-  let candidate;
+  // The first mobile row holds two cards. Hint at most one local photo.
+  let candidate, matches = 0;
   for (const row of rows) {
     if (row?.isActive === false || typeof row?.name !== "string" ||
         !row.name.toLowerCase().includes(term)) continue;
-    if (candidate) return;
-    candidate = row;
+    if (++matches > 2 || candidate?.name === row.name) return;
+    candidate ??= row;
   }
   return candidate;
 }
