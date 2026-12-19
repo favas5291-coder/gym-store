@@ -51,3 +51,21 @@ export function listingPageLink(pathname, parameters, number) {
   else query.delete("page");
   return pathname + (query.size ? "?" + query : "");
 }
+
+// Embedded in the document head. This is only a hint. Leave fuzzy ranking,
+// variants and the actual visible result set to the shop's search engine.
+export function searchPhotoCandidate(rows, search, connection) {
+  if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || "") ||
+      !Array.isArray(rows) || rows.length > 1000) return;
+  const params = new URLSearchParams(search);
+  const term = params.get("search")?.trim().toLowerCase();
+  if (!term || term.length < 3 || term.length > 80 || [...params].length !== 1) return;
+  let candidate;
+  for (const row of rows) {
+    if (row?.isActive === false || typeof row?.name !== "string" ||
+        !row.name.toLowerCase().includes(term)) continue;
+    if (candidate) return;
+    candidate = row;
+  }
+  return candidate;
+}
