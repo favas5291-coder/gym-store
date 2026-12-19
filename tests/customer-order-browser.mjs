@@ -43,12 +43,44 @@ try {
   await accept.waitFor();
   assert(!page.url().includes("order="));
   await page.screenshot({path:output+"/order-buyer.png"});
+  const initialQuote=page.waitForResponse(r=>r.url().endsWith("/payments/checkout/quote") && r.status()===200);
   await accept.click();
+  await initialQuote;
   await page.getByText(/Guest checkout/i).first().waitFor();
   await page.getByText(/Fixture training shirt/).first().waitFor();
   await page.screenshot({path:output+"/order-checkout.png",fullPage:true});
   assert.equal(await f.Order.countDocuments(),0);
   console.log("PASS customer draft, role check, one-use checkout, no order or payment");
+
+  // Keep the real bag through a failed quote. Simulate a cleared bag in
+  // a new tab to also exercise recovery from the saved identifiers alone.
+  const ctx=page.context(),url=page.url().split("#")[0];
+  await page.route("**/payments/checkout/quote",r=>r.fulfill({status:503,json:{message:"Service temporarily unavailable"}}));
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.getByRole("button",{name:"Save my selection"}).click();
+  await page.getByText("Selection saved on this device.",{exact:false}).waitFor();
+  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.includes("gd-retry-selection")))));
+  assert(saved.until>Date.now() && saved.until<=Date.now()+86410000);
+  assert.deepEqual(saved.rows,[{id:String(product._id),selectedSize:"M",selectedColor:"Black",quantity:1}]);
+  await page.screenshot({path:output+"/saved-selection.png"});
+  await page.evaluate(()=>{for(const key of Object.keys(localStorage))if(!key.includes("gd-retry-selection"))localStorage.removeItem(key)});
+  await page.close();
+  await f.Product.updateOne({_id:product._id},{$set:{price:149}});
+  page=await ctx.newPage();
+  const markupErrors=[];
+  page.on("console",msg=>{if(msg.type()==="error" && /descendant|nested|hydration/.test(msg.text()))markupErrors.push(msg.text())});
+  await page.goto(url,{waitUntil:"domcontentloaded"});
+  await page.getByRole("button",{name:"Check saved items"}).click();
+  await page.getByText(/Fixture training shirt.*149/).first().waitFor();
+  assert.deepEqual(markupErrors,[]);
+  await page.screenshot({path:output+"/price-review.png"});
+  assert.equal(await f.Order.countDocuments(),0);
+  await page.getByRole("button",{name:"Add to bag and review checkout"}).click();
+  await page.getByText(/Guest checkout/i).first().waitFor();
+  await page.getByText(/Fixture training shirt/).first().waitFor();
+  assert.equal(await page.evaluate(()=>Object.keys(localStorage).find(k=>k.includes("gd-retry-selection"))),undefined);
+  assert.equal(await f.Order.countDocuments(),0);
+  console.log("PASS 503, closed tab, changed price, explicit confirmation and no automatic payment");
 } catch(e) {
   if(page)console.log((await page.locator("body").innerText()).slice(0,750));
   throw e;

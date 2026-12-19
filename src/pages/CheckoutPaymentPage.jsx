@@ -2840,9 +2840,9 @@ function Checkout({ auth, mode }) {
         title="Your checkout is empty"
         to="/shop"
         label="Continue shopping"
+        actions={<ResumeSelection finish={finishSelection}/>}
       >
         Add products to your bag to continue.
-        <ResumeSelection finish={finishSelection}/>
       </EmptyState>
     );
   }
