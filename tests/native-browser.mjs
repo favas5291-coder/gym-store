@@ -53,6 +53,27 @@ const check = async (name, run) => {
 };
 
 try {
+  await check("saved collections remain browse-only during an outage and disappear on retry", async () => {
+    const browse = await c.newPage();
+    try {
+      const endpoint = /\/api\/products(?:\?|$)/;
+      await browse.route(endpoint, route=>route.fulfill({status:503,json:{success:false}}));
+      await browse.route("**/saved-collections.json", route=>route.fulfill({json:[
+        {title:"Test jersey",category:"Compression T-shirt",route:"/product/saved-test"},
+        {title:"Foreign",category:"Compression T-shirt",route:"https://external.invalid/"},
+      ]}));
+      await browse.goto(f.url+"/categories");
+      const group = browse.locator('[aria-label="Saved collections"]');
+      await group.getByRole("heading",{name:"Workout clothing"}).waitFor({timeout:22000});
+      assert.equal(await group.getByRole("link",{name:"Test jersey"}).getAttribute("href"),"/product/saved-test");
+      assert.doesNotMatch(await group.innerText(),/Foreign|Add to Bag|Buy Now|₹/i);
+      await browse.screenshot({path:path.join(output,"saved-collections.png")});
+      await browse.unroute(endpoint);
+      await browse.getByRole("button",{name:"Retry live collections"}).click();
+      await browse.locator(".native-collection > a").first().waitFor();
+      assert.equal(await group.count(),0);
+    } finally { await browse.close(); }
+  });
   await check("native login uses an Android button and avoids the embedded Google web flow", async () => {
     await page.goto(f.url + "/login");
     await page.getByRole("button", { name: "Continue with Google" }).waitFor();

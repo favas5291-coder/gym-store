@@ -247,7 +247,7 @@ export async function main() {
     const products = saved.filter(row=>ids.has(row.id));
     if (products.length !== ids.size) throw new Error("Incomplete emergency directory. Preserve the last deployment.");
     data = { products, navigationOnly:true };
-    console.warn("Emergency build using public names and photos only. Live availability is unknown.");
+    console.warn("Emergency build using public navigation metadata only. Live availability is unknown.");
   }
 
   if (
@@ -305,6 +305,13 @@ export async function main() {
   ].join("\n");
 
   await fs.mkdir(publicDirectory, { recursive: true });
+  // Keep only categories belonging to the published URLs in this build.
+  // A saved group is for navigation. Never feed its entries to the live cart.
+  const categoryByRoute = new Map(data.products.filter(p=>typeof p.category==="string" && p.category.trim())
+    .map(p=>["/product/"+(p._id||p.id),p.category.trim()]));
+  const savedCollections = directory.filter(p=>categoryByRoute.has(p.route))
+    .map(({route,title})=>({route,title,category:categoryByRoute.get(route)}));
+  await writeAtomically("saved-collections.json",JSON.stringify(savedCollections));
   await writeAtomically("browse-directory.json",JSON.stringify(directory));
   await writeAtomically("sitemap.xml", xml);
   await writeAtomically("robots.txt", robots);

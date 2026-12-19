@@ -46,3 +46,4 @@ test-results/marketplace/
 
 # Public navigation-only catalogue generated alongside the sitemap
 public/browse-directory.json
+public/saved-collections.json
