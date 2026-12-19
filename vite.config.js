@@ -83,7 +83,7 @@ function publicCatalogueStartup(env, mode) {
           if (!path) return;
           const url = ${JSON.stringify(api.href.replace(/\/+$/, ""))} + path;
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 60000);
+          const timer = setTimeout(() => controller.abort(), 12000);
           const response = fetch(url, {
             headers: { Accept: "application/json" },
             credentials: "omit",
