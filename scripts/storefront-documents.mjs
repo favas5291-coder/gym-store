@@ -42,13 +42,14 @@ function photoPreloads(groups, homepage) {
     }
   })();</script>`;
 }
+function withoutOpening(template) {
+  // Keep the primary stylesheet discoverable when bypassing the Home opening.
+  return template.replace(/<!-- home-only:start -->[\s\S]*?<!-- home-only:end -->/g, "")
+    .replace(/<script data-home-styles>[\s\S]*?<\/script><noscript>(<link [^>]+>)<\/noscript>/g, "$1");
+}
+
 export function metadataHtml(template, metadata) {
-  if (!metadata.homepage) {
-    // Direct Shop, collection and product URLs never activate the Home opening.
-    template = template.replace(/<!-- home-only:start -->[\s\S]*?<!-- home-only:end -->/g, "");
-    // On a direct route let the HTML parser discover the primary stylesheet.
-    template = template.replace(/<script data-home-styles>[\s\S]*?<\/script><noscript>(<link [^>]+>)<\/noscript>/g, "$1");
-  }
+  if (!metadata.homepage) template = withoutOpening(template);
   const end = template.toLowerCase().indexOf("</head>");
   if (end < 0) throw new Error("Built storefront head is missing");
   const body = template.slice(end);
@@ -149,6 +150,14 @@ export function publicCatalogueSnapshot(origin, products) {
 export async function writeStorefrontDocuments({ directory = path.join(root, "dist"), snapshot, template } = {}) {
   if (snapshot?.version !== 1 || !Array.isArray(snapshot.entries)) throw new Error("Regenerate the public catalogue before the website build");
   template ??= await fs.readFile(path.join(directory, "index.html"), "utf8");
+  const browseOnly = snapshot.navigationOnly === true;
+  if (browseOnly) {
+    // Set the mode synchronously before Vite preloads or the app can fetch any
+    // shopping data. This covers deep links, the 404 and the shared SPA shell.
+    if (!/<head\b[^>]*>/i.test(template)) throw new Error("Missing storefront head.");
+    template = withoutOpening(template).replace(/<head\b[^>]*>/i,
+      "$&<script>window.__GYMDROBE_NAVIGATION_ONLY__ = true;</script>");
+  }
   const documents = new Map();
   const collectionDocs = snapshot.collections || [];
   const defaultPreview = {
@@ -176,7 +185,7 @@ export async function writeStorefrontDocuments({ directory = path.join(root, "di
       ...PAGES[route], ...defaultPreview, canonical: snapshot.origin + route,
       robots: "index, follow", homepage: route === "/", fallback: `<main>${fallbacks[route]}</main>`,
       ...(route === "/" && { photoGroups: snapshot.homePhotos }),
-      ...(route === "/shop" && { photoGroups: snapshot.shopPhotos, shopPreview: { observedAt: snapshot.observedAt, items: snapshot.shopPreview } }),
+      ...(route === "/shop" && !browseOnly && { photoGroups: snapshot.shopPhotos, shopPreview: { observedAt: snapshot.observedAt, items: snapshot.shopPreview } }),
     });
   }
   for (const collection of collectionDocs) {
@@ -188,13 +197,14 @@ export async function writeStorefrontDocuments({ directory = path.join(root, "di
       fallback: `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/shop">Shop</a></nav><h1>${escape(heading)}</h1><p>${escape(description)}</p>${collectionLinks(links)}</main>`,
     });
   }
+  const shoppingHint = browseOnly ? "Ordering is temporarily paused." : "Enable JavaScript to see current prices, stock and purchase options.";
   for (const entry of snapshot.entries) {
     if (!/^\/product\/[A-Za-z0-9_-]{1,200}$/.test(entry.route) || entry.metadata?.canonical?.startsWith(snapshot.origin + "/product/") !== true) throw new Error("Invalid catalogue document path");
     const { schema } = entry.metadata;
     const image = schema.image?.[0];
     documents.set(entry.route, {
       ...entry.metadata, robots: "index, follow",
-      fallback: `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/shop">Shop</a></nav><h1>${escape(schema.name)}</h1>${image ? `<img src="${escape(image)}" alt="${escape(schema.name)}">` : ""}<p>${escape(schema.description)}</p><p>Enable JavaScript to see current prices, stock and purchase options.</p><a href="/shop">Shop GymDrobe</a></main>`,
+      fallback: `<main><nav aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/shop">Shop</a></nav><h1>${escape(schema.name)}</h1>${image ? `<img src="${escape(image)}" alt="${escape(schema.name)}">` : ""}<p>${escape(schema.description)}</p><p>${shoppingHint}</p><a href="/shop">Shop GymDrobe</a></main>`,
     });
   }
   const shell = { ...defaultPreview, title: "GymDrobe", description: "GymDrobe fitness shopping." };

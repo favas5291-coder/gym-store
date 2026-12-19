@@ -18,25 +18,44 @@ import "./styles/product-gallery-mobile.css";
 import { readStorage } from "./utils/storage.js";
 import { importGuestShopping } from "./utils/shopperStorage.js";
 
-importGuestShopping(readStorage("gymdrobe-user", null));
-
 const root = document.getElementById("app");
 
 if (!root) {
   throw new Error('Missing root element with id "app".');
 }
 
-createRoot(root).render(
-  createElement(
-    StrictMode,
-    null,
+const application = createRoot(root);
+
+function openStore() {
+  importGuestShopping(readStorage("gymdrobe-user", null));
+  application.render(
     createElement(
-      AuthProvider,
+      StrictMode,
       null,
-      createElement(PwaProvider, null, createElement(App)),
+      createElement(
+        AuthProvider,
+        null,
+        createElement(PwaProvider, null, createElement(App)),
+      ),
     ),
-  ),
-);
+  );
+}
+
+// During an emergency build do not mount the store, session or cart providers
+// until a fresh, credential-free catalogue check confirms API recovery.
+if (window.__GYMDROBE_NAVIGATION_ONLY__ === true) {
+  root.textContent = "Opening the GymDrobe catalogue…";
+  import("./components/OutageGate.jsx").then(({ default: OutageGate }) => {
+    application.render(createElement(OutageGate, { onRecovered: openStore }));
+  }).catch(() => {
+    const retry = document.createElement("a");
+    retry.href = "/shop";
+    retry.textContent = "The catalogue could not load. Retry";
+    root.replaceChildren(retry);
+  });
+} else {
+  openStore();
+}
 
 import "./native/shopping-navigation.css";
 import "./styles/approved-theme.css";

@@ -34,6 +34,23 @@ jobs:
         run: |
           npm install --no-save --package-lock=false playwright@1.62.1
           npx playwright install --with-deps chromium webkit
+      - name: Test the outage directory if built, then restore healthy fixtures for shopping tests
+        env:
+          VITE_API_URL: https://gym-drobe-backend.onrender.com/api
+          VITE_SITE_URL: https://www.gymdrobe.com
+        run: |
+          if node -e "process.exit(require('./dist/browse-directory.json').navigationOnly ? 0 : 1)"; then
+            node tests/outage-browser.mjs
+            node tests/shoppable-server.mjs 4299 > "$RUNNER_TEMP/healthy-catalogue.log" 2>&1 &
+            fixture=$!
+            trap 'kill "$fixture"' EXIT
+            curl --retry 10 --retry-connrefused --retry-delay 1 --fail --silent --show-error http://127.0.0.1:4299/api/products -o /dev/null
+            VITE_API_URL=http://127.0.0.1:4299/api npm run seo:sitemap
+            node_modules/.bin/vite build
+            node scripts/storefront-documents.mjs
+            node scripts/build-pwa.mjs
+            node scripts/verify-storefront-documents.mjs
+          fi
       - name: Capture matched mobile shopping screens
         if: github.head_ref == 'mobile-shopping-finish'
         run: |

@@ -45,12 +45,51 @@ export function NativeShoppingNavigation() {
   </>;
 }
 
+// Packaged browsers also have the build's public directory, but no generated
+// web document. Keep these previews local to Categories, outside store state.
+function SavedCategories() {
+  const [items, setItems] = useState([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/browse-directory.json", { credentials: "omit", signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (controller.signal.aborted || data?.navigationOnly !== true || !Array.isArray(data.items)) return;
+        setItems(data.items.filter(item => typeof item?.category === "string" && item.category.trim() &&
+          typeof item.name === "string" && item.name.trim() && /^[a-f0-9]{24}$/.test(item.id)));
+      }).catch(() => {});
+    return () => controller.abort();
+  }, []);
+  if (!items.length) return null;
+  return <aside aria-label="Saved categories">
+    <p>Saved collections · Browse only. Prices and availability require a live connection.</p>
+    {SHOP_DEPARTMENTS.map(department => {
+      const group = items.filter(item => productDepartment(item) === department.id);
+      if (!group.length) return null;
+      return <section className="native-collection" key={department.id}>
+        <h2>{department.title}</h2>
+        {[...new Set(group.map(item => item.category))].map(category => (
+          <details key={category}>
+            <summary style={{ padding: "12px 0" }}>
+              {{ BAG: "Gym bags", "Compression T-shirt": "Compression T-shirts" }[category] || category}
+            </summary>
+            <ul>{group.filter(item => item.category === category).map(item =>
+              <li key={item.id}>{item.name}</li>
+            )}</ul>
+          </details>
+        ))}
+      </section>;
+    })}
+  </aside>;
+}
+
 export function NativeCategoriesPage() {
   const { products, loading, error } = useCatalog();
   return <div className="page native-discover">
     <h1>Shop by category</h1>
     {loading && <p role="status">Loading collections…</p>}
     {error && <p role="alert">Collections could not load. Check your connection and try again.</p>}
+    {(loading || error) && !products.length && <SavedCategories />}
     {SHOP_DEPARTMENTS.map((department) => {
       const scoped = products.filter((product) => productDepartment(product) === department.id);
       if (!scoped.length) return null;
