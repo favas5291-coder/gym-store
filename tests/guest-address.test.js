@@ -349,6 +349,8 @@ async function application({
       Link: "Link",
       AddressForm: "AddressForm",
       InboxInvitation: "InboxInvitation",
+      ResumeSelection: "ResumeSelection",
+      SaveSelection: "SaveSelection",
       EmptyState: "EmptyState",
       ProductImage: "ProductImage",
       CouponBox: "CouponBox",

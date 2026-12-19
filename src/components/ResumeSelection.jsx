@@ -13,23 +13,25 @@ function read(key){
   return null;
 }
 
-export function SaveSelection({items}){
+export function SaveSelection({items,unavailable}){
   const store = useStore();
   const key = store.shoppingKey("gd-retry-selection");
   const [message,say] = useState("");
-  if (!items.length || items.some(i=>i.kitGroup))return null;
+  const [saved,remember] = useState(()=>read(key));
+  if (!items.length || items.some(i=>i.kitGroup) || (!unavailable && !saved && !message))return null;
   function save(){
     try{
       localStorage.setItem(key,JSON.stringify({until:Date.now()+86400000,rows:identifiers(items)}));
+      remember(read(key));
       say("Selection saved on this device. No order has been placed and no payment has been taken.");
     }catch{say("This device could not save the selection.")}
   }
   return <aside className="notice">
-    <p>Keep these choices for 24 hours. Recheck price, stock and delivery before paying.</p>
-    <button type="button" className="button secondary" onClick={save}>Save my selection</button>
+    {unavailable ? <><p>Keep these choices for 24 hours. Recheck price, stock and delivery before paying.</p>
+    <button type="button" className="button secondary" onClick={save}>Save my selection</button></> : saved && <p>A selection is saved on this device. Your live bag and checkout are separate.</p>}
     {message && <p role="status">{message}</p>}
-    {read(key) && <button type="button" className="text-link" onClick={()=>{
-      try{localStorage.removeItem(key);say("Saved selection removed.")}catch{say("Unable to remove saved selection.")}}}>Remove saved selection</button>}
+    {saved && <button type="button" className="text-link" onClick={()=>{
+      try{localStorage.removeItem(key);remember(null);say("Saved selection removed.")}catch{say("Unable to remove saved selection.")}}}>Remove saved selection</button>}
   </aside>;
 }
 
@@ -46,6 +48,7 @@ export default function ResumeSelection({secret,finish}){
     if(lock.current)return;
     lock.current=true;wait(true);say("");
     try{
+      if(store.latestCart().length)throw Error("Review your existing bag first. This link has not been used.");
       const current=read(key);
       if(!secret && !current)throw Error("Saved selection expired or was removed.");
       const data=secret ? await assisted(auth.token,{secret},true) : {selection:{items:current.rows}};
@@ -71,6 +74,7 @@ export default function ResumeSelection({secret,finish}){
       {busy?"Checking…":!catalog.catalogReady?"Waiting for catalogue…":secret?"Review one-use link":"Check saved items"}</button>}
     {error && <p role="alert">{error}</p>}
     {rows.map((r,i)=><p key={i}>{r.name} · {r.selectedColor} {r.selectedSize} × {r.quantity} · ₹{r.price*r.quantity}</p>)}
+    {draft?.quote && <p>Delivery ₹{draft.quote.pricing.shipping} · Total ₹{draft.quote.pricing.finalTotal} · PIN {draft.selection.pincode}</p>}
     {rows.length>0 && <button className="button" onClick={accept}>Add to bag and review checkout</button>}
     {message && <p role="alert">{message}</p>}
     {!secret && <button className="text-link" onClick={clear}>Remove saved selection</button>}

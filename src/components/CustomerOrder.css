@@ -1,4 +1,4 @@
-.gd-compose{padding:18px;border:1px solid #ccdcd5;border-radius:16px;background:white;min-width:0;overflow-wrap:anywhere}
+.gd-compose{scroll-margin-top:190px;padding:18px;border:1px solid #ccdcd5;border-radius:16px;background:white;min-width:0;overflow-wrap:anywhere}
 .gd-compose summary{cursor:pointer;color:#124739;font-weight:700;font-size:18px}
 .gd-compose fieldset,.gd-compose section{display:grid;gap:14px;border:0;min-width:0;padding:12px 0}
 .gd-compose p{margin:10px 0}

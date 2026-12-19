@@ -2849,8 +2849,8 @@ function Checkout({ auth, mode }) {
 
   return (
     <div className="page narrow checkout-page gd-checkout">
-      {!pending && !busy && !savedAttempt && !paymentStage && (catalog.error || quoteError || kitQuote?.checkoutPaymentAvailable===false) &&
-        <SaveSelection items={items}/>}
+      {!pending && !busy && !savedAttempt && !paymentStage &&
+        <SaveSelection items={items} unavailable={Boolean(catalog.error || quoteError || kitQuote?.checkoutPaymentAvailable===false)}/>}
       <nav
         className="checkout-steps"
         aria-label="Purchase progress"

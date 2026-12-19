@@ -32,6 +32,7 @@ try {
   await page.getByText("Review price and delivery",{exact:true}).click();
   const issue=page.getByText("Create one-use checkout link",{exact:true});
   await issue.waitFor();
+  await page.addStyleTag({content:"header{position:static!important}"});
   await page.locator(".gd-compose").screenshot({path:output+"/order-review.png"});
   await issue.click();
   const link=await page.getByLabel("Checkout link",{exact:true}).inputValue();

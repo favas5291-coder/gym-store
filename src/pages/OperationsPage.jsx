@@ -1680,14 +1680,14 @@ function StoreRecovery({token,refresh}){
     <div className="ops-controls">
       <button disabled={busy} className="ops-outline" onClick={()=>run("health")}>Run health check</button>
       <button disabled={busy} className="ops-outline" onClick={()=>run("preview")}>Recover safe tasks</button>
-      <a target="_blank" rel="noreferrer" href="https://github.com/favas5291-coder/gym-store/actions/workflows/store-recovery.yml">Independent reports ↗</a>
+      <a target="_blank" rel="noreferrer" href="https://github.com/favas5291-coder/gym-store/actions/workflows/store-recovery.yml">Independent reports</a>
     </div>
     {health && <div><p>Last check · {time(health.at)}</p>{health.rows.map(row=>
       <p key={row.name}>{row.name} · {row.result} {row.status||""} {row.ms!=null && "· "+row.ms+" ms"}</p>)}</div>}
     {plan && <div><p>Preview · Restore missing schedules for {plan.tasks.map(b=>b.name).join(", ")}?</p>
       <button className="ops-outline" onClick={()=>run("apply")}>Confirm schedule recovery</button>
       <button className="ops-outline" onClick={()=>review(null)}>Cancel</button></div>}
-    <p role="status">{busy?"Checking…":message}</p>
+    {(busy||message) && <p role="status">{busy?"Checking…":message}</p>}
   </section>;
 }
 

@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      VITE_API_URL: https://gym-drobe-backend.onrender.com/api
+      VITE_API_URL: http://127.0.0.1:4299/api
       VITE_SITE_URL: https://www.gymdrobe.com
     steps:
       - uses: actions/checkout@v4
@@ -23,6 +23,11 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm install --no-save --package-lock=false playwright@1.62.1
       - run: npx playwright install --with-deps chromium
+      - name: Build both revisions against the same isolated catalogue
+        run: |
+          node tests/shoppable-server.mjs 4299 > "$RUNNER_TEMP/catalogue.log" 2>&1 &
+          echo "FIXTURE_PID=$!" >> "$GITHUB_ENV"
+          curl --retry 10 --retry-connrefused --retry-delay 1 --fail --silent --show-error "$VITE_API_URL/products" -o /dev/null
       - name: Measure the actual pull request base
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -42,6 +47,7 @@ jobs:
       - name: Measure candidate with the same fixtures and browser
         run: |
           npm run build
+          kill "$FIXTURE_PID"
           PERFORMANCE_ASSERT=1 PERFORMANCE_OUTPUT=test-results/performance/after node tests/performance-audit.mjs
       - name: Summarize comparable lab samples
         if: always()
