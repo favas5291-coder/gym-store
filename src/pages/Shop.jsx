@@ -1,18 +1,23 @@
-import BrandPromotion from "../components/BrandPromotion.jsx";
-import { brandStorePath, placementParams } from "../utils/promotions.js";
-import { Link, useLocation } from "react-router-dom";
+import { lazy, Suspense } from "react";
+import { useLocation } from "react-router-dom";
 import ProductSection from "../components/ProductSection.jsx";
 import { STOREFRONT_COLLECTIONS } from "../utils/storefrontCollections.js";
+
+// A plain shop or department visit needs only the product grid. Don't pull
+// campaign code, measurement or artwork onto the department navigation path.
+const ListingPromotion = lazy(() => import("../components/ListingPromotion.jsx")
+  .catch(() => ({ default: () => null })));
 
 export default function Shop() {
   const { pathname, search } = useLocation();
   const path = pathname.replace(/\/+$/, "");
   const collection = Object.hasOwn(STOREFRONT_COLLECTIONS, path) ? STOREFRONT_COLLECTIONS[path] : undefined;
-  const context = placementParams(search, collection?.category);
+  const params = new URLSearchParams(search);
+  const promote = collection || ["brand", "brandKey", "category", "search"].some(key => params.has(key));
   return <>
-    {context?.placement === "brand" && brandStorePath(context.brand) !== "/brands" &&
-      <div className="gd-promo-shell"><Link className="gd-promo-store-link" to={brandStorePath(context.brand)}>Visit {context.brand} store →</Link></div>}
-    {context && <BrandPromotion {...context} />}
+    {promote && <Suspense fallback={null}>
+      <ListingPromotion search={search} category={collection?.category} />
+    </Suspense>}
     <ProductSection storefrontCollection={collection} />
   </>;
 }
