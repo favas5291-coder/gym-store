@@ -105,7 +105,8 @@ export default function HomeEditorial({ browse = false, edit, theme, children })
       </Link>
     </CampaignRail>
     <nav aria-label="Shopping shortcuts" className="gd-benefits">
-      {!browse && <Link to="/find-gear"><Sparkles aria-hidden />Find my gear<ArrowRight aria-hidden /></Link>}
+      {browse ? <Link to="/play"><Sparkles aria-hidden />GymDrobe Play<ArrowRight aria-hidden /></Link> :
+        <Link to="/find-gear"><Sparkles aria-hidden />Find my gear<ArrowRight aria-hidden /></Link>}
       <Link to="/brands"><ShoppingBag aria-hidden />Explore brands<ArrowRight aria-hidden /></Link>
       <Link to="/collections/gym-joggers"><StretchHorizontal aria-hidden />Shop joggers<ArrowRight aria-hidden /></Link>
       <Link to="/shop"><Dumbbell aria-hidden />All training gear<ArrowRight aria-hidden /></Link>

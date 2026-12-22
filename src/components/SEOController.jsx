@@ -152,7 +152,9 @@ export default function SEOController() {
 
     const collectionTitle = /^\/promotions\/[^/]+$/.test(path)
       ? "Featured collection | GymDrobe"
-      : /^\/brands\/store\/[^/]+$/.test(path) ? "Brand store | GymDrobe" : "";
+      : /^\/brands\/store\/[^/]+$/.test(path) ? "Brand store | GymDrobe"
+      : path === "/play" ? "GymDrobe Play | Training videos"
+      : path === "/find-gear" ? "Find your gear | GymDrobe" : "";
     const title = missingProduct
       ? "Product Not Found | GymDrobe"
       : product

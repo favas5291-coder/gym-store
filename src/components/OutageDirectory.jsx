@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight, ImageOff, RefreshCw } from "lucide-react";
 import { helpContent } from "../pages/helpContent.js";
@@ -6,6 +6,8 @@ import "./OutageDirectory.css";
 import HomeEditorial from "./HomeEditorial.jsx";
 import BrowseHeader from "./BrowseHeader.jsx";
 import { ShopDirectory } from "./MarketDirectory.jsx";
+
+const CampaignFilm = lazy(() => import("./CampaignFilm.jsx"));
 
 // Saved navigation metadata only. Never send these rows to the live store or bag.
 const collections = [
@@ -181,6 +183,7 @@ function Help() {
 
 export default function OutageDirectory({ items, onRetry, checking }) {
   const { pathname, search, state } = useLocation();
+  const path = pathname.replace(/\/+$/, "") || "/";
   const navigate = useNavigate();
   const [params] = useSearchParams();
   // Retain the query while reading a result. The existing header remains
@@ -194,7 +197,6 @@ export default function OutageDirectory({ items, onRetry, checking }) {
     if (path === "/shop" && params.has("brand")) next.set("brand", params.get("brand"));
     navigate("/shop" + (next.size ? "?" + next : ""), { replace: path === "/shop" });
   };
-  const path = pathname.replace(/\/+$/, "") || "/";
   const brands = [...new Set(items.map(row => row.brand).filter(Boolean))].sort();
   const product = path.startsWith("/product/");
   const item = product && items.find(row => "/product/" + row.id === path ||
@@ -204,7 +206,7 @@ export default function OutageDirectory({ items, onRetry, checking }) {
   const paused = ["/checkout", "/cart"].includes(path) ? "Ordering is paused" : "Service temporarily paused";
   const directory = path === "/brands";
   const title = path === "/" ? "Training gear and activewear" : product ? item?.name || "Preview unavailable" : directory ? "Brands" :
-    path === "/help" ? "Help" : listing ? collections.find(row => row.path === path)?.label || "Catalogue" : paused;
+    path === "/play" ? "GymDrobe Play" : path === "/find-gear" ? "Find gear" : path === "/help" ? "Help" : listing ? collections.find(row => row.path === path)?.label || "Catalogue" : paused;
 
   useEffect(() => {
     document.title = title + " | GymDrobe";
@@ -223,7 +225,14 @@ export default function OutageDirectory({ items, onRetry, checking }) {
       <main className={path === "/" ? "od-home" : undefined}>
         {path === "/" ? <BrowseHome items={items} brands={brands} /> :
          path === "/categories" ? <ShopDirectory products={items} browse /> :
-         product ? <Product item={item} /> : directory ? (
+         path === "/play" ? <section className="gd-play">
+           <h1>GymDrobe <em>Play</em></h1>
+           <Suspense fallback={<p role="status">Loading film…</p>}><CampaignFilm /></Suspense>
+         </section> : path === "/find-gear" ? <section className="od-help">
+           <h1>Find your gear</h1>
+           <p>Use the search above to browse saved products. Budget and size matching will return with live prices and stock.</p>
+           <Link to="/categories">Shop by category</Link>
+         </section> : product ? <Product item={item} /> : directory ? (
           <>
             <h1>Explore by brand</h1>
             <div className="od-brands">

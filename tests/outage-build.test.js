@@ -92,3 +92,11 @@ test("saved and live home share navigation-only creative without transaction con
     assert.doesNotMatch(await source(path), /useAuth\(|useStore\(|addToCart\(|buyNow\(|\/checkout|\/cart\b/);
   }
 });
+
+test("direct visits to new discovery pages load the storefront document", async () => {
+  const {routes} = JSON.parse(await readFile(new URL("../vercel.json", import.meta.url),"utf8"));
+  for (const page of ["/play", "/find-gear"]) {
+    const match = routes.find(route => route.src && route.dest && new RegExp(route.src).test(page));
+    assert.equal(match?.dest, "/storefront-shell.html");
+  }
+});

@@ -29,6 +29,9 @@ try{
   const p=await c.newPage();const cdp=await c.newCDPSession(p);
   if(width===390){await cdp.send('Network.enable');await cdp.send('Network.emulateNetworkConditions',{offline:false,latency:150,downloadThroughput:200000,uploadThroughput:93750});await cdp.send('Emulation.setCPUThrottlingRate',{rate:4});}
   await p.goto('http://127.0.0.1:4211/',{waitUntil:'domcontentloaded'});await p.waitForTimeout(width===390?9000:3500);
+  if (!(await p.locator(".gd-rail .department-tile, #app .department-tile").count())) {
+    throw new Error("Homepage did not render. No valid performance sample.");
+  }
   const metrics=await p.evaluate(()=>({...window.lab,domContentLoaded:performance.getEntriesByType('navigation')[0].domContentLoadedEventEnd,posterLoaded:document.querySelector('.cinema-poster img')?.naturalWidth>0,requests:performance.getEntriesByType('resource').length}));
   samples.push({width,run,...metrics});console.log('LAB',JSON.stringify(samples.at(-1)));await c.close();
  }

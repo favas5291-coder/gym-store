@@ -17,7 +17,10 @@ try {
     page.setDefaultTimeout(6500);
     const errors = [], unexpected = [];
     let mode = "suspended";
-    page.on("pageerror", error => errors.push(error.message));
+    page.on("pageerror", error => {
+      errors.push(error.message);
+      console.error("Saved storefront crashed", error.message);
+    });
     await page.route("**/*", route => {
       const req = route.request();
       const url = new URL(req.url());
@@ -98,6 +101,12 @@ try {
       await visit("/product/" + alias.slug);
       assert.equal(await page.locator(".od-detail h1").innerText(), alias.name);
     }
+    await visit("/play");
+    const film = page.locator(".gd-film video");
+    await film.waitFor();
+    assert.ok(await film.evaluate(node => node.paused && !node.autoplay));
+    await visit("/find-gear");
+    await page.locator(".od-help h1").waitFor();
     await visit("/help");
     assert.ok(await page.locator(".od-help details").count());
     mode = "malformed";

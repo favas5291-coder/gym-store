@@ -6,38 +6,8 @@ import { useCatalog } from "../context/CatalogContext.jsx";
 import { ProductImage, productPath, resolveProductImage } from "../components/StorefrontShared.jsx";
 import { playClips, playSelection } from "../utils/playFeed.js";
 import { isNativeApp } from "../native/platform.js";
-import { heroMedia } from "../data/campaignMedia.js";
+import CampaignFilm from "../components/CampaignFilm.jsx";
 import "./PlayPage.css";
-
-// This is an editorial film, kept separate from the tagged product feed.
-function CampaignFilm() {
-  const video = useRef(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const player = video.current;
-    const pause = () => player.pause();
-    const hidden = () => { if (document.hidden) pause(); };
-    const observer = typeof IntersectionObserver === "undefined" ? null :
-      new IntersectionObserver(([entry]) => { if (!entry.isIntersecting) pause(); });
-    observer?.observe(player);
-    document.addEventListener("visibilitychange", hidden);
-    return () => {
-      observer?.disconnect();
-      document.removeEventListener("visibilitychange", hidden);
-      pause();
-    };
-  }, []);
-  return <article className="gd-film">
-    <h2>In training</h2>
-    <p>GymDrobe editorial · AI-generated film</p>
-    <video ref={video} poster={heroMedia.mobile} src="/media/campaign/hero-mobile.mp4"
-      controls playsInline preload="none" onError={() => setFailed(true)}
-      aria-label="In training, a silent film about preparing for a workout, training and recovery"/>
-    {failed && <p role="alert">Film unavailable. <button type="button"
-      onClick={() => { setFailed(false); video.current.load(); }}>Reload film</button></p>}
-    <Link to="/shop">Browse the collection <ArrowRight size={16}/></Link>
-  </article>;
-}
 
 function Post({ clip, open, setActive, saved }) {
   const { toggleWishlist } = useStore();
