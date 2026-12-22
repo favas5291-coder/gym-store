@@ -151,6 +151,9 @@ const AutomationPage = lazy(() => import("./pages/AutomationPage.jsx"));
 const PricingAutomation = lazy(() => import("./pages/PricingAutomation.jsx"));
 const InventorySync = lazy(() => import("./pages/InventorySync.jsx"));
 const AutomaticBrandImporter = lazy(() => import("./pages/AutomaticBrandImporter.jsx"));
+const AdminPromotions = lazy(() => import("./pages/AdminPromotions.jsx"));
+const PromotionPartners = lazy(() => import("./pages/PromotionPartners.jsx"));
+const PromotionPartnerAdmin = lazy(() => import("./pages/PromotionPartnerAdmin.jsx"));
 const AdminBrandsPage = lazy(() => import("./components/AdminBrandLogos.jsx"));
 const AdminDashboardPage = lazy(
   () => import("./pages/AdminDashboardPage.jsx"),
@@ -582,6 +585,7 @@ function Layout() {
 
               <Link className="text-link" to="/admin/operations">Operations</Link>
               <Link className="text-link" to="/admin/automation">Automation</Link>
+              <Link className="text-link" to="/admin/marketing/brand-promotions">Brand promotions</Link>
               <Link className="text-link" to="/admin/manual-fulfilment">Manual fulfilment</Link>
               <Link
                 className="text-link"
@@ -775,6 +779,7 @@ function Layout() {
                   "/account",
                   AccountPage,
                 ],
+                ["/account/partnerships", PromotionPartners],
                 [
                   "/account/security",
                   SecurityPage,
@@ -798,6 +803,8 @@ function Layout() {
               ))}
 
               {[
+                ["/admin/marketing/brand-promotions", AdminPromotions],
+                ["/admin/marketing/partnerships", PromotionPartnerAdmin],
                 ["/admin/brands", AdminBrandsPage],
                 ["/admin/manual-fulfilment", ManualFulfilment],
                 ["/admin/operations", OperationsPage],
