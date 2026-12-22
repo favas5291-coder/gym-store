@@ -79,7 +79,7 @@ export async function checkPromotionEditor({ check, context, visit, products, ou
       await button("Previous month").click();
       await button("Pause").click();
       await waitStatus("paused");
-      await button("Edit & preview").click();
+      await p.locator(".bp-entry").getByRole("button", { name: "Edit & preview" }).click();
       await editor.getByLabel("Start (IST)", { exact: true }).fill(earlier);
       await button("Save draft").click();
       await waitStatus("draft");
