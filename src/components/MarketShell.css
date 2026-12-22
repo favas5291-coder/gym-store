@@ -35,7 +35,7 @@ html #app .premium-storefront .gd-nav.market-header .shopping-help-bar {
   gap: 0;
 }
 #app .od-root .od-banner { gap: 16px; }
-#app .od-root .od-banner button { min-height: 42px; }
+#app .od-root .od-banner button { min-height: 44px; color: white; text-decoration: underline; text-underline-offset: 3px; }
 #app .market-header .shopping-help-bar > :is(a,.get-app-trigger) { gap: 7px; padding-inline: 14px; }
 #app .market-header .shopping-help-bar > a:last-child { padding-right: 0; }
 #app .market-header .shopping-help-bar > .market-announcement { margin-right: auto; padding-left: 0; }
@@ -73,7 +73,7 @@ html #app .premium-storefront .gd-nav.market-header .shopping-help-bar {
 #app .market-menu-list a { display: block; padding: 11px; font-weight: 550; font-size: 14px; overflow-wrap: anywhere; }
 #app .market-menu-list a:last-child { font-weight: 750; border-top: 1px solid var(--market-line); }
 #app .market-links a:is(:hover,[aria-expanded=true]),
-#app .market-departments a:is(:hover,[aria-current]) { color: var(--market-pink); }
+#app .market-departments a:not(.market-sale):is(:hover,[aria-current]) { color: var(--market-pink); }
 #app .market-menu-list a:hover { background: #fff4f8; }
 #app .market-header .market-actions { grid-area: actions; display: flex; align-items: center; height: 100%; }
 #app .market-header .market-actions > a { width: 44px; height: 44px; position: relative; justify-content: center; }
@@ -155,7 +155,7 @@ html #app .premium-storefront .gd-nav.market-header .shopping-help-bar {
   min-height: 44px; display: flex; align-items: center; white-space: nowrap; flex: none;
 }
 #app .market-departments .market-sale {
-  background: linear-gradient(130deg,#fb349c,#c40065);
+  background: linear-gradient(130deg,#d60060,#b90060);
   color: white;
   padding: 0 23px;
   clip-path: polygon(6% 20%, 100% 16%, 95% 52%, 99% 52%, 88% 79%, 0 85%, 6% 69%, 0 69%);
@@ -183,12 +183,17 @@ html #app .premium-storefront .gd-nav.market-header .market-main > :is(.gn-menu-
 
 @media(max-width:1023px) {
   #app .market-header, #app .premium-storefront .gd-nav.market-header { top: 0; }
+  /* The modal lives inside the sticky header's stacking context. Raising
+     the panel alone leaves fixed basket controls on top of the results. */
+  html.gs-searching #app .premium-storefront .gd-nav.market-header { z-index: 130; }
+  #app .premium-storefront .gd-nav.market-header:has(.gn-search-open) .market-shop { visibility: hidden; }
   html #app .premium-storefront .gd-nav.market-header .shopping-help-bar,
   #app .market-main .market-links, #app .market-header .market-departments,
   #app .market-header .market-actions .gn-profile-wrap,
   #app .market-header.market-home .market-logo,
   html #app .premium-storefront .gd-nav.market-header:not(.market-home):not(.mobile-search-visible) .gn-search { display: none; }
-  #app .market-header:is(.market-home,.market-saved) {
+  #app .market-header:is(.market-home,.market-saved),
+  #app .premium-storefront .gd-nav.market-header.market-home {
     background: linear-gradient(180deg, #ffe6ef, #fff4f7 50%, white);
   }
   #app .od-root .od-banner { font-size: 11px; padding: env(safe-area-inset-top) 12px 0; gap: 8px; }
@@ -205,6 +210,7 @@ html #app .premium-storefront .gd-nav.market-header .market-main > :is(.gn-menu-
   /* InboxBell has its own inline layout. Inner pages reserve these two
      positions for Wishlist and Bag, with notifications in the menu. */
   #app .market-header:not(.market-home) .market-actions > a:first-child { display: none !important; }
+  #app .market-header.market-home .market-main .market-actions > a { flex: 0 0 44px; }
   #app .market-main .market-logo { justify-self: center; width: min(120px,100%); }
   html #app .premium-storefront .gd-nav.market-header:not(.market-home) .market-main > :is(.gn-menu-toggle,.athletic-search-toggle) {
     display: flex;
@@ -239,7 +245,7 @@ html #app .premium-storefront .gd-nav.market-header .market-main > :is(.gn-menu-
     justify-self: start; border: none; min-height: 44px; max-width: 100%;
     gap: 4px; background: none; font-weight: 700; padding: 0; font-size: 12px;
   }
-  #app .market-address span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #app .market-address span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   #app .market-address svg { flex: none; }
   html #app .premium-storefront .gd-nav.market-header .market-main > .gn-search:not(.gn-search-open) {
     grid-area: search; width: 100%; position: relative; inset: auto; z-index: 1;
@@ -292,7 +298,18 @@ html #app .premium-storefront .gd-nav.market-header .market-main > :is(.gn-menu-
 }
 html.gymdrobe-native #app .premium-storefront:not(.storefront-checkout):has(.market-header) { padding-top: 0; }
 html.gymdrobe-native #app .premium-storefront .gd-nav.market-header.market-home .market-main > .gn-search { display: block; grid-area: search; }
-html.gymdrobe-native #app .premium-storefront .gd-nav.market-header { top: var(--app-safe-top,0px); }
+/* native.css is loaded after the storefront and also positions the
+   legacy 56px bar. Reserve the actual height of this header in flow. */
+html.gymdrobe-native #app .premium-storefront .gd-nav.market-header {
+  position: sticky;
+  top: var(--app-safe-top,0px);
+  inset-inline: auto;
+}
+@media(max-width:1023px) {
+  html.gymdrobe-native #app .storefront-home .native-offline {
+    top: calc(var(--app-safe-top,0px) + 144px);
+  }
+}
 html.gymdrobe-native #app .premium-storefront .gd-nav.market-header .shopping-help-bar { display: none; }
 #app .market-pin {
   position: fixed;

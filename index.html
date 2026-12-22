@@ -22,7 +22,7 @@
         lead.as = "image";
         lead.fetchPriority = "high";
         lead.imageSrcset = "/media/campaign/women-hoodie-432.webp?v=3 432w, /media/campaign/women-hoodie-736.webp?v=3 736w";
-        lead.imageSizes = "(max-width: 700px) calc(100vw - 26px), (max-width: 1466px) calc((100vw - 34px) / 2), 716px";
+        lead.imageSizes = "(max-width: 700px) 91vw, (max-width: 1023px) 47vw, 33vw";
         lead.href = "/media/campaign/women-hoodie-736.webp?v=3";
         document.head.append(lead);
         try {
@@ -76,9 +76,9 @@
       #gymdrobe-opening[data-playing] img { opacity: 0; }
       html[data-home-boot] #home-boot-shell {
         position: fixed; inset: 0; z-index: 2147483646; display: block;
-        overflow-y: auto; background: #0f3d3a; font: 600 16px/1.4 system-ui, sans-serif;
+        overflow-y: auto; background: #fff; font: 600 16px/1.4 system-ui, sans-serif;
       }
-      #home-boot-shell header { display: grid; place-items: center; position: relative; grid-template-rows: 56px 48px; padding: env(safe-area-inset-top) 0 8px; background: white; color: #0f3d3a; }
+      #home-boot-shell header { display: grid; place-items: center; position: relative; grid-template-rows: 52px 48px; padding: env(safe-area-inset-top) 0 0; background: white; color: #0f3d3a; }
       #home-boot-shell header img { width: clamp(112px, 12vw, 154px); height: auto; }
       #home-boot-shell [data-boot-search] {
         box-sizing: border-box; justify-self: stretch; position: relative; margin: 0 max(13px, env(safe-area-inset-right)) 0 max(13px, env(safe-area-inset-left));
@@ -96,11 +96,18 @@
       #home-boot-shell [data-boot-search] input::placeholder { color: #526057; opacity: 1; }
       #home-boot-shell [data-boot-reload] { position: absolute; top: calc(6px + env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); color: inherit; font-size: 13px; padding: 12px 2px; }
       #home-boot-shell [hidden] { display: none; }
-      #home-boot-shell nav { display: grid; gap: 8px; padding: 8px 13px; margin: auto; max-width: 1440px; }
-      #home-boot-shell nav a { display: grid; position: relative; aspect-ratio: 1; place-items: center; overflow: hidden; background: #174944; color: #171717; text-decoration: none; }
-      #home-boot-shell nav img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
-      #home-boot-shell nav a:last-child img { object-position: center 44%; }
-      #home-boot-shell nav span { position: relative; display: grid; place-items: center; box-sizing: border-box; min-height: 48px; padding: 10px 24px; background: white; }
+      #home-boot-shell .boot-tabs {
+        display:flex; font-size:12px; color:#343342; height:44px; align-items:center;
+        justify-content:space-around; margin:auto; text-transform:uppercase;
+      }
+      #home-boot-shell .boot-tabs a { color:inherit; text-decoration:none; padding:12px 0; }
+      #home-boot-shell .boot-ribbon { display:grid; place-items:center; height:46px; background:#ffefe5; color:#8d1a31; font-size:20px; font-weight:800; }
+      #home-boot-shell nav { display:flex; overflow-x:auto; gap:8px; padding:8px 3vw; scroll-snap-type:x mandatory; scrollbar-width:none; }
+      #home-boot-shell nav a { flex:none; width:91vw; position:relative; aspect-ratio:1; overflow:hidden; background:#174944;
+        color:white; border-radius:12px; scroll-snap-align:center; }
+      #home-boot-shell nav img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center 25%; }
+      #home-boot-shell nav span { position:absolute; inset:auto 0 0; padding:20% 5% 6%; font-size:clamp(24px,3vw,44px);
+        background:linear-gradient(transparent,#19111ada); }
       #home-boot-shell [data-boot-back] { display: none; }
       @media (max-width: 1023px) {
         #home-boot-shell [data-boot-search]:focus-within {
@@ -114,11 +121,18 @@
       }
       @media (max-width: 700px) { #home-boot-shell header img { width: 120px; } }
       @media (min-width: 1024px) {
-        #home-boot-shell header { grid-template-rows: 64px; padding-bottom: 0; }
+        #home-boot-shell header { grid-template-rows: 72px; border-top:42px solid #103f3c; padding-bottom: 0; }
+        #home-boot-shell header img { justify-self:start; margin-left:11%; }
+        #home-boot-shell .boot-tabs { height:52px; width:78%; }
         #home-boot-shell [data-boot-search] { position: absolute; right: max(124px, calc((100% - 1600px) / 2 + 124px)); width: min(340px, calc(50% - 200px)); margin: 0; }
         #home-boot-shell [data-boot-reload] { right: auto; left: 12px; }
       }
-      @media (min-width: 701px) { #home-boot-shell nav { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+      @media (min-width:701px) {
+        #home-boot-shell .boot-ribbon { height:clamp(64px,4.6vw,88px); font-size:26px; }
+        #home-boot-shell nav { width:93.6%; padding:clamp(8px,.55vw,12px) 0; margin:auto; gap:clamp(10px,.8vw,18px); }
+        #home-boot-shell nav a { width:calc(50% - 5px); scroll-snap-align:start; }
+      }
+      @media(min-width:1024px) { #home-boot-shell nav a { width:35%; } }
     </style>
     <!-- home-only:end -->
     <!-- public-catalogue-startup -->
@@ -316,9 +330,12 @@
           </form>
           <a href="" data-boot-reload hidden>Reload storefront</a>
         </header>
+        <div class="boot-tabs"><a href="/shop">All gear</a><a href="/categories">Categories</a><a href="/brands">Brands</a><a href="/offers">Offers</a></div>
+        <div class="boot-ribbon">THE WORKOUT EDIT</div>
         <nav aria-label="Shop by department">
-          <a href="/shop?gender=Women"><img alt="" width="736" height="736" fetchpriority="high" src="/media/campaign/women-hoodie-736.webp?v=3" srcset="/media/campaign/women-hoodie-432.webp?v=3 432w, /media/campaign/women-hoodie-736.webp?v=3 736w" sizes="(max-width: 700px) calc(100vw - 26px), (max-width: 1466px) calc((100vw - 34px) / 2), 716px" /><span>Women’s</span></a>
-          <a href="/shop?gender=Men"><img alt="" width="736" height="736" fetchpriority="auto" src="/media/campaign/men-hoodie-736.webp?v=3" srcset="/media/campaign/men-hoodie-432.webp?v=3 432w, /media/campaign/men-hoodie-736.webp?v=3 736w" sizes="(max-width: 700px) calc(100vw - 26px), (max-width: 1466px) calc((100vw - 34px) / 2), 716px" /><span>Men’s</span></a>
+          <a href="/shop?gender=Women"><img alt="" width="736" height="736" fetchpriority="high" src="/media/campaign/women-hoodie-736.webp?v=3" srcset="/media/campaign/women-hoodie-432.webp?v=3 432w, /media/campaign/women-hoodie-736.webp?v=3 736w" sizes="(max-width: 700px) 91vw, (max-width: 1023px) 47vw, 33vw" /><span>Women’s</span></a>
+          <a href="/shop?gender=Men"><img alt="" width="736" height="736" fetchpriority="auto" src="/media/campaign/men-hoodie-736.webp?v=3" srcset="/media/campaign/men-hoodie-432.webp?v=3 432w, /media/campaign/men-hoodie-736.webp?v=3 736w" sizes="(max-width: 700px) 91vw, (max-width: 1023px) 47vw, 33vw" /><span>Men’s</span></a>
+          <a href="/collections/compression-t-shirts"><picture><source media="(min-width: 1024px)" srcset="/media/campaign/hero-mobile.webp" /><img alt="" fetchpriority="low" width="900" height="1600" /></picture><span>Compression</span></a>
         </nav>
       </div>
     </template>

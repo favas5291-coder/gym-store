@@ -77,8 +77,6 @@
   .od-root .od-count {font-size: 13px; margin-block: 16px 12px}
 }
 
-.od-root .od-banner { padding-block: calc(2px + env(safe-area-inset-top)) 2px; background:#ffefe5; color:#652731; }
-.od-root .od-banner button { min-height:32px; color:#8c143f; }
 .od-root main.od-home { width:100%; padding-top:0; }
 .od-root .od-shelf { margin:auto; width:min(93.6%,1536px); }
 .od-root .od-intro :is(h1,h2) { font-size:clamp(20px,1.8vw,30px); letter-spacing:-.03em; }

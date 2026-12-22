@@ -113,6 +113,10 @@ export async function checkPromotionEditor({ check, context, visit, products, ou
       assert.equal(await p.locator(".bp-entry a").count(), 0);
       const builder = p.locator(".gd-layout");
       await builder.locator(":scope > summary").click();
+      await builder.getByLabel("Campaign ribbon").fill("Run together");
+      await builder.getByLabel("Colour theme").selectOption("mint");
+      await builder.getByLabel("Rotate campaigns").check();
+      assert.equal(await builder.locator(".gd-ribbon").innerText(),"Run together");
       await button("Move up Women’s workout gear").click();
       assert.equal(await builder.locator(".gd-layout-preview strong").first().textContent(), "Women’s workout gear");
       await button("Desktop layout").click();
@@ -123,6 +127,7 @@ export async function checkPromotionEditor({ check, context, visit, products, ou
       assert.equal(layout.mobile[0].id, "women");
       assert.equal(layout.desktop[0].id, "featured");
       assert.equal(layout.revision, 0);
+      assert.deepEqual(layout.style, {ribbon:"Run together", palette:"mint", rotate:true});
       assert.deepEqual(changes, ["POST", "publish", "pause", "PUT", "publish", "publish", "pause", "resume"]);
     } finally {
       await c.close();

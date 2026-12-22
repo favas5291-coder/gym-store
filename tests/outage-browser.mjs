@@ -77,9 +77,13 @@ try {
     }
     const chosen = await cards.first().locator("strong").innerText();
     await page.locator(".od-search input").fill(chosen);
+    await page.waitForURL(url => url.searchParams.get("search") === chosen);
+    await page.locator(".od-grid strong").first().waitFor();
     await cards.first().click();
     assert.equal(await page.locator(".od-detail h1").innerText(), chosen);
     await page.locator(".od-back").click();
+    await page.waitForURL(url => url.pathname === "/shop" && url.searchParams.get("search") === chosen);
+    await cards.first().waitFor();
     assert.equal(await page.locator(".od-search input").inputValue(), chosen);
     mode = "offline";
     await visit("/brands");
@@ -105,6 +109,7 @@ try {
     assert.deepEqual(unexpected, []);
     assert.deepEqual(errors, []);
     await page.locator(".od-search input").fill("yoga");
+    await page.waitForURL(url => url.searchParams.get("search") === "yoga");
     const expectedUrl = page.url();
     mode = "healthy";
     await page.locator(".od-banner button").click();

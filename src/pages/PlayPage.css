@@ -31,10 +31,12 @@
 #app .gd-shop-post {display: flex; align-items: center; padding: 12px; gap: 12px; font-size: 14px; text-decoration: none}
 #app .gd-shop-post strong {flex: 1; font-weight: 600; line-height: 1.35}
 #app .gd-shop-post :is(img,.gm-image-fallback) {width: 48px; height: 56px; object-fit: cover; border-radius: 5px}
-#app .gd-shop-post > span:last-child, #app .gd-play .gd-play-more, #app .gd-play-empty a {
+#app .gd-shop-post > span:last-child, #app .gd-play .gd-play-more, #app .gd-film a {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: var(--play-accent); color: white;
   min-height: 44px; padding: 8px 13px; font-size: 13px; font-weight: 600; border-radius: 22px; text-decoration: none;
 }
-#app .gd-play-empty, #app .gd-play-loading {padding: 70px 20px; background: #fff5f8; border-radius: 12px; text-align: center}
-#app .gd-play-empty h2 {font-size: 20px}
-#app .gd-play-empty p {margin-bottom: 24px}
+#app .gd-play-loading {padding: 70px 20px; background: #fff5f8; border-radius: 12px; text-align: center}
+#app .gd-film h2 {font-size: 20px; margin: 4px 4px 2px}
+#app .gd-film p {font-size: 13px; margin: 4px 4px 16px; color: #52586b}
+#app .gd-film video {display: block; object-fit: contain; background: #0a191d; margin: 0 auto 16px; border-radius: 12px; width: 100%; max-height: 70vh; aspect-ratio: 9/16}
+#app .gd-film a {width: 100%}

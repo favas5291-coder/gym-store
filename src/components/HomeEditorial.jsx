@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Dumbbell, ShoppingBag, Sparkles, StretchHorizontal, Truck } from "lucide-react";
 import CampaignRail from "./CampaignRail.jsx";
@@ -38,6 +39,27 @@ function campaignFailed(event) {
   if (tile.dataset.homeLead === "") tile.dataset.homePhoto = "error";
 }
 
+// Horizontal lazy loading varies by engine. Avoid competing with the first
+// product images on phones until the shopper approaches the next slide.
+function LaterArtwork({ image }) {
+  const target = useRef(null);
+  const [load, setLoad] = useState(false);
+  useEffect(() => {
+    if (!window.IntersectionObserver) { setLoad(true); return; }
+    const node = target.current;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setLoad(true);
+        observer.disconnect();
+      }
+    }, { root: node.closest(".gd-rail"), rootMargin: "0px 35%" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return <img ref={target} src={load ? "/media/campaign/" + image + ".webp" : undefined}
+    alt="" fetchPriority="low" decoding="async" />;
+}
+
 function Department({ entry, lead, browse }) {
   const { gender, image, colour, collection, line } = entry;
   return <Link aria-label={browse ? (lead ? "Leggings" : "Joggers") : gender + "’s"} className={"department-tile gd-story " + colour}
@@ -66,7 +88,7 @@ export default function HomeEditorial({ browse = false, edit, theme, children })
       {children}
       <Department entry={departments[1]} browse={browse} />
       <Link className="gd-story copper" to="/collections/compression-t-shirts">
-        <img src="/media/campaign/hero-mobile.webp" width="900" height="1600" alt="" loading="lazy" />
+        <LaterArtwork image="hero-mobile" />
         <div className="gd-story-lockup">Training <i>lab</i></div>
         <div className="gd-story-caption">
           <div><small>Compression T-shirts</small><strong>Close fit</strong></div>
@@ -74,7 +96,7 @@ export default function HomeEditorial({ browse = false, edit, theme, children })
         </div>
       </Link>
       <Link className="gd-story plum" to="/collections/gym-bags">
-        <img src="/media/campaign/editorial.webp" alt="" loading="lazy" />
+        <LaterArtwork image="editorial" />
         <div className="gd-story-lockup">Kit <i>list</i></div>
         <div className="gd-story-caption">
           <div><small>Gym bags</small><strong>Pack for training</strong></div>
@@ -83,6 +105,7 @@ export default function HomeEditorial({ browse = false, edit, theme, children })
       </Link>
     </CampaignRail>
     <nav aria-label="Shopping shortcuts" className="gd-benefits">
+      {!browse && <Link to="/find-gear"><Sparkles aria-hidden />Find my gear<ArrowRight aria-hidden /></Link>}
       <Link to="/brands"><ShoppingBag aria-hidden />Explore brands<ArrowRight aria-hidden /></Link>
       <Link to="/collections/gym-joggers"><StretchHorizontal aria-hidden />Shop joggers<ArrowRight aria-hidden /></Link>
       <Link to="/shop"><Dumbbell aria-hidden />All training gear<ArrowRight aria-hidden /></Link>

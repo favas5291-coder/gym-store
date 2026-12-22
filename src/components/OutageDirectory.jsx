@@ -49,7 +49,7 @@ function Product({ item }) {
     ? state.directoryPath : "/shop";
   return (
     <>
-      <Link className="od-back" to={back}>
+      <Link className="od-back" to={back} state={{limit:state?.limit}}>
         <ArrowLeft size={17} aria-hidden /> Back to catalogue
       </Link>
       {item ? (
@@ -80,7 +80,9 @@ function Catalogue({ items, path, brands }) {
   const filter = path === "/shop" || path === "/search";
   const search = params.get("search") || params.get("q") || "";
   const brand = filter ? params.get("brand") || params.get("brandKey") || "" : "";
-  const [limit, setLimit] = useState(24);
+  const { state } = useLocation();
+  const [limit, setLimit] = useState(() => Math.max(24,
+    Math.min(items.length, Number.isSafeInteger(state?.limit) ? state.limit : 24)));
   const terms = search.toLowerCase().trim().split(/\s+/);
   const active = brands.find(name => name.toLowerCase() === brand.toLowerCase());
   const matches = items.filter(item => {
@@ -121,7 +123,7 @@ function Catalogue({ items, path, brands }) {
       <div className="od-grid">
         {results.slice(0, limit).map(item => (
           <Link key={item.id} to={"/product/" + item.id}
-            state={{ directoryPath: path + (params.size ? "?" + params : "") }}>
+            state={{ directoryPath: path + (params.size ? "?" + params : ""), limit }}>
             <Photo item={item} />
             <span className="od-brand">{item.brand}</span>
             <strong>{item.name}</strong>
@@ -178,10 +180,14 @@ function Help() {
 }
 
 export default function OutageDirectory({ items, onRetry, checking }) {
-  const { pathname, search } = useLocation();
+  const { pathname, search, state } = useLocation();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const query = params.get("search") || params.get("q") || "";
+  // Retain the query while reading a result. The existing header remains
+  // mounted across both routes, including the first paint of a Back action.
+  const priorQuery = path.startsWith("/product/") && typeof state?.directoryPath === "string" ?
+    new URLSearchParams(state.directoryPath.split("?")[1]).get("search") : "";
+  const query = params.get("search") || params.get("q") || priorQuery || "";
   const onSearch = value => {
     const next = new URLSearchParams();
     if (value) next.set("search", value.slice(0, 100));

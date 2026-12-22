@@ -62,6 +62,7 @@ function shoppingPage(name, loader) {
   };
 }
 
+const GearGuide = lazy(() => import("./components/GearGuide.jsx"));
 const PlayPage = lazy(() => import("./pages/PlayPage.jsx"));
 const BrandStorePage = lazy(() => import("./pages/BrandStorePage.jsx"));
 const PromotionPage = lazy(() => import("./pages/PromotionPage.jsx"));
@@ -651,6 +652,7 @@ function Layout() {
           >
             <Routes>
               <Route path="/shopping-reminder" element={<ReminderLink/>}/>
+              <Route path="/find-gear" element={<GearGuide />} />
               <Route path="/play" element={<PlayPage />} />
               <Route path="/categories" element={<NativeCategoriesPage />} />
               <Route path="/search" element={<NativeSearchPage />} />

@@ -93,7 +93,7 @@ export default function HomeProductSections({ layout, edit }) {
         {error && <button type="button" className="button" onClick={publicRoute.active ? publicRoute.refresh : refreshProducts}>Retry collection</button>}
       </section>;
   const { shortlist, fresh, trending, wellness, premium, budget } = useMemo(() => {
-    const stock = available.map(item => ({ item, offer: orderableOffer(item) }))
+    const stock = available.slice(0, 80).map(item => ({ item, offer: orderableOffer(item) }))
       .filter(row => row.offer);
     const shortlist = stock.map(row => row.item);
     return {
@@ -120,7 +120,7 @@ export default function HomeProductSections({ layout, edit }) {
     budget: row("Under ₹999", budget),
     wellness: row("Recovery and hydration", wellness),
     play: <section className="gm-section gd-home-play">
-      <Link to="/play"><img src="/media/campaign/hero-desktop.webp" loading="lazy" alt="" width="1920" height="1080" />
+      <Link to="/play"><img src="/media/campaign/hero-desktop.webp" fetchPriority="low" loading="lazy" alt="" width="1920" height="1080" />
         <span>GymDrobe Play</span><strong>Watch the training edit →</strong>
       </Link>
     </section>,
