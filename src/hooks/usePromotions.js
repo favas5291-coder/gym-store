@@ -13,18 +13,24 @@ export default function usePromotions(path) {
   const [snapshot, setSnapshot] = useState(pending);
   useEffect(() => {
     if (!path) return;
-    let closed = false, current, timer, expiry;
+    let closed = false, current, timer, expiry, live = [], lastRead = 0;
+    setSnapshot(pending);
     function publish(campaigns) {
       window.clearTimeout(expiry);
-      const live = activeCampaigns(campaigns, Date.now(), orderableOffer);
+      live = activeCampaigns(campaigns, Date.now(), orderableOffer);
       setSnapshot({ path, campaigns: live });
+      if (!live.length) window.clearTimeout(timer);
       const soonest = Math.min(...live.filter(item => item.endsAt).map(item => Date.parse(item.endsAt)));
       if (soonest <= Date.now() + 120000) {
         expiry = window.setTimeout(() => publish(live), Math.max(0, soonest - Date.now()));
       }
     }
-    async function refresh() {
+    async function refresh(event) {
       if (document.hidden || closed || current) return;
+      if (!live.length && event?.type === "visibilitychange" && Date.now() - lastRead < 15000) {
+        return;
+      }
+      lastRead = Date.now();
       window.clearTimeout(timer);
       const controller = current = new AbortController();
       const deadline = window.setTimeout(() => controller.abort(), 8000);
@@ -39,12 +45,15 @@ export default function usePromotions(path) {
       } catch {
         if (!closed) {
           window.clearTimeout(expiry);
+          live = [];
           setSnapshot({ path, campaigns: [], error: true });
         }
       } finally {
         window.clearTimeout(deadline);
         current = null;
-        if (!closed) timer = window.setTimeout(refresh, 60000);
+        // Do not poll the catalogue in a hidden tab, after an outage, or
+        // when there is nothing to show. A new visit or reconnection retries.
+        if (!closed && live.length && !document.hidden) timer = window.setTimeout(refresh, 60000);
       }
     }
     const restored = event => { if (event.persisted) refresh(); };
