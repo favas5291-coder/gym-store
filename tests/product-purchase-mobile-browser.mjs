@@ -80,6 +80,8 @@ try {
   if (process.env.PDP_EVIDENCE) await page.screenshot({path:process.env.PDP_EVIDENCE+"/pdp-sticky.png"});
   await actions.getByRole("button",{name:/Add to Bag/i}).click();
   await page.getByText("✓ Added to your bag").waitFor();
+  assert.equal(await actions.getByRole("link", {name:"View Bag",exact:true}).getAttribute("href"), "/cart");
+  assert.equal(await actions.getByRole("button", {name:/Add to Bag/i}).count(), 0);
   await page.getByRole("button",{name:"Buy Now",exact:true}).click();
   await page.waitForURL("**/checkout?mode=buy-now");
   await page.goto(fixture.url + "/shop?size=L");
@@ -87,6 +89,16 @@ try {
   await available.click();
   await page.waitForURL("**/shop?size=L&availability=in-stock");
   await page.getByRole("button", {name:"Available to buy", pressed:true}).waitFor();
+  const tools = page.locator(".shop-page .shop-toolbar");
+  const footer = await tools.boundingBox();
+  const shoppingNav = await page.locator(".shopping-bottom-nav").boundingBox();
+  assert.ok(footer && shoppingNav && Math.abs(footer.y + footer.height - shoppingNav.y) <= 2);
+  await tools.getByRole("button", { name: /Filters/ }).click();
+  const drawer = page.getByRole("dialog");
+  await drawer.waitFor();
+  const sheet = await drawer.boundingBox();
+  assert.ok(sheet && Math.abs(sheet.y + sheet.height - page.viewportSize().height) <= 2);
+  await drawer.getByRole("button", { name: "Close dialog" }).click();
   const card = page.locator(".shop-results .gm-product-card").first();
   await card.waitFor();
   assert.match(await card.locator(".gm-product-price").innerText(), /₹799/);

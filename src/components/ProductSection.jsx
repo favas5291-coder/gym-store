@@ -33,6 +33,18 @@ import Modal from "./Modal.jsx";
 import { listingPageLink } from "../utils/publicProductRoute.js";
 import { distinctCards } from "../utils/productPages.js";
 
+import { ArrowDownUp, SlidersHorizontal } from "lucide-react";
+import "./ProductSection.css";
+
+const sorting = {
+  recommended: "Recommended",
+  bestseller: "Bestsellers",
+  rating: "Customer rating",
+  discount: "Best discount",
+  "price-low": "Price: Low to high",
+  "price-high": "Price: High to low",
+  newest: "New arrivals",
+};
 const PAGE_SIZE = 12;
 const SHOP_PREVIEW_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
@@ -129,6 +141,7 @@ function Filters({
   reset,
   products,
   fixedCategory,
+  fixedBrand,
   brandTotal,
 }) {
   const minParam = params.get("minPrice") || "";
@@ -387,6 +400,7 @@ function Filters({
         ["size", "SIZE"],
         ["color", "COLOUR"],
       ].map(([key, label]) => {
+        if (fixedBrand && key === "brand") return null;
         const { selected, options } = filters[key];
         if (!options.length) return null;
 
@@ -508,7 +522,7 @@ function Filters({
   );
 }
 
-export default function ProductSection({ storefrontCollection }) {
+export default function ProductSection({ storefrontCollection, storefrontBrand }) {
   const {
     products: catalogue,
     loaded, publicRoute, ensureProducts, fullCatalogError,
@@ -521,13 +535,17 @@ export default function ProductSection({ storefrontCollection }) {
   const [shown, setShown] = useState(PAGE_SIZE);
   const [shopPreview] = useState(readShopPreview);
   const [query, setParams] = useSearchParams();
-  const showShopPreview = loading && !storefrontCollection && !query.size && shopPreview.length > 0;
+  const showShopPreview = loading && !storefrontBrand && !storefrontCollection && !query.size && shopPreview.length > 0;
   const params = useMemo(() => {
-    if (!storefrontCollection) return query;
+    if (!storefrontCollection && !storefrontBrand) return query;
     const scoped = new URLSearchParams(query);
-    scoped.delete("category");
+    if (storefrontCollection) scoped.delete("category");
+    if (storefrontBrand) {
+      scoped.delete("brand");
+      scoped.delete("brandKey");
+    }
     return scoped;
-  }, [query, storefrontCollection]);
+  }, [query, storefrontCollection, storefrontBrand]);
 
   // CSS hides this entire sidebar on phones. Avoid rendering its controls and
   // computing facet counts until the shopper can see one of the filter panels.
@@ -566,9 +584,10 @@ export default function ProductSection({ storefrontCollection }) {
   }, [previewCollection, catalogue, publicRoute.allKnown, publicRoute.revision, params, plainBrandCollection, selectedBrand]);
   const products = useMemo(
     () => catalogProducts(collectionSource).filter(
-      product => !storefrontCollection || collectionMatchesProduct(storefrontCollection, product),
+      product => (!storefrontCollection || collectionMatchesProduct(storefrontCollection, product)) &&
+        (!storefrontBrand || brandKey(product.catalogueBrand ?? product.brand) === brandKey(storefrontBrand)),
     ),
-    [collectionSource, storefrontCollection],
+    [collectionSource, storefrontCollection, storefrontBrand],
   );
 
   const discoveryActive = ["need", "workout", "refine"].some(key => params.has(key));
@@ -597,6 +616,7 @@ export default function ProductSection({ storefrontCollection }) {
   }, [discoveryProducts, params, searchData, remote]);
 
   const availableOnly = params.get("availability") === "in-stock";
+  const sort = Object.hasOwn(sorting, params.get("sort")) ? params.get("sort") : "recommended";
   const singleSize = splitValues(params.get("size")).length === 1;
   const total = remote ? Math.max(result.length, publicRoute.total) : result.length;
   const requestedPage = Math.max(1, Number.parseInt(params.get("page"), 10) || 1);
@@ -707,7 +727,7 @@ export default function ProductSection({ storefrontCollection }) {
 
     next.set("collection", value);
 
-    return `${storefrontCollection ? "" : "/shop"}?${next}`;
+    return `${storefrontCollection || storefrontBrand ? "" : "/shop"}?${next}`;
   }
 
   let title =
@@ -743,6 +763,7 @@ export default function ProductSection({ storefrontCollection }) {
     reset,
     products,
     fixedCategory: Boolean(storefrontCollection),
+    fixedBrand: Boolean(storefrontBrand),
     brandTotal: selectedBrand && !loaded && publicRoute.cardPage ? total : undefined,
   };
 
@@ -761,7 +782,9 @@ export default function ProductSection({ storefrontCollection }) {
       >
         <Link to="/">Home</Link>
         <span>/</span>
-        {storefrontCollection ? <>
+        {storefrontBrand ? <>
+          <Link to="/brands">Brands</Link><span>/</span><span aria-current="page">{storefrontBrand}</span>
+        </> : storefrontCollection ? <>
           <Link to="/shop">Shop</Link>
           <span>/</span>
           <span aria-current="page">{storefrontCollection.heading}</span>
@@ -770,7 +793,7 @@ export default function ProductSection({ storefrontCollection }) {
 
       <div className="shop-title">
         <div>
-          <h1>{title}</h1>
+          {storefrontBrand ? <h2 className="gd-store-results">{title}</h2> : <h1>{title}</h1>}
           {storefrontCollection && !searchQuery && <p>{storefrontCollection.description}</p>}
 
           {!loadError && (
@@ -826,7 +849,7 @@ export default function ProductSection({ storefrontCollection }) {
         </div>
       )}
 
-      {!storefrontCollection && !query.size && !loading && !loadError && (
+      {!storefrontBrand && !storefrontCollection && !query.size && !loading && !loadError && (
         <nav className="shop-category-links" aria-label="Shop by category">
           {Object.entries(STOREFRONT_COLLECTIONS)
             .filter(([, group]) => products.some(product => collectionMatchesProduct(group, product)))
@@ -843,8 +866,10 @@ export default function ProductSection({ storefrontCollection }) {
         <button
           type="button"
           className="button secondary mobile-filter"
+          aria-haspopup="dialog"
           onClick={() => { ensureProducts(); setDrawer(true); }}
         >
+          <SlidersHorizontal size={17} aria-hidden="true" />
           Filters
           {activeFilterCount > 0
             ? ` (${activeFilterCount})`
@@ -873,46 +898,11 @@ export default function ProductSection({ storefrontCollection }) {
         </div>
 
         <label className="sort-label">
-          Sort by:{" "}
-
-          <select
-            value={
-              params.get("sort") ||
-              "recommended"
-            }
-            onChange={(event) =>
-              change({
-                sort: event.target.value,
-              })
-            }
-          >
-            <option value="recommended">
-              Recommended
-            </option>
-
-            <option value="bestseller">
-              Bestsellers
-            </option>
-
-            <option value="rating">
-              Customer rating
-            </option>
-
-            <option value="discount">
-              Best discount
-            </option>
-
-            <option value="price-low">
-              Price: Low to high
-            </option>
-
-            <option value="price-high">
-              Price: High to low
-            </option>
-
-            <option value="newest">
-              New arrivals
-            </option>
+          <ArrowDownUp size={17} aria-hidden="true" />
+          <span>Sort by:</span>
+          <span className="gd-sort-selection" aria-hidden="true">{sorting[sort]}</span>
+          <select aria-label="Sort by:" value={sort} onChange={event => change({ sort: event.target.value })}>
+            {Object.entries(sorting).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
       </div>
@@ -991,12 +981,11 @@ export default function ProductSection({ storefrontCollection }) {
           )}
 
           {loading && !showShopPreview && !(previewCollection && result.length) && (
-            <div className="empty-state">
-              <h2>Loading products...</h2>
-
-              <p>
-                Getting the latest GymDrobe products.
-              </p>
+            <div role="status">
+              <span className="sr-only">Loading products...</span>
+              <div className="product-grid gd-shelf-loading" aria-hidden="true">
+                {Array.from({length: 8}, (_, i) => <div key={i} />)}
+              </div>
             </div>
           )}
 
@@ -1142,7 +1131,7 @@ export default function ProductSection({ storefrontCollection }) {
               className="button full"
               onClick={() => setDrawer(false)}
             >
-              Show {result.length}{" "}
+              Show {total}{" "}
               {total === 1
                 ? "product"
                 : "products"}

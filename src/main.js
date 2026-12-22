@@ -44,14 +44,25 @@ function openStore() {
 // During an emergency build do not mount the store, session or cart providers
 // until a fresh, credential-free catalogue check confirms API recovery.
 if (window.__GYMDROBE_NAVIGATION_ONLY__ === true) {
-  root.textContent = "Opening the GymDrobe catalogue…";
-  import("./components/OutageGate.jsx").then(({ default: OutageGate }) => {
-    application.render(createElement(OutageGate, { onRecovered: openStore }));
+  const entrance = root.querySelector("[data-saved-entrance]");
+  if (!entrance) root.textContent = "Opening the GymDrobe catalogue…";
+  // Fetch only the same-origin public index while the browser downloads
+  // the browse module. Leave the initial campaign visible until both arrive.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  const directory = fetch("/browse-directory.json", {
+    signal: controller.signal, credentials: "omit", cache: "no-store",
+    redirect: "error", referrerPolicy: "no-referrer", headers: { Accept: "application/json" },
+  }).then(response => response.ok ? response.json() : null)
+    .catch(() => null).finally(() => clearTimeout(timer));
+  Promise.all([import("./components/OutageGate.jsx"), directory]).then(([{ default: OutageGate }, saved]) => {
+    application.render(createElement(OutageGate, { onRecovered: openStore, saved }));
   }).catch(() => {
     const retry = document.createElement("a");
     retry.href = "/shop";
     retry.textContent = "The catalogue could not load. Retry";
-    root.replaceChildren(retry);
+    if (entrance) entrance.append(retry);
+    else root.replaceChildren(retry);
   });
 } else {
   openStore();
@@ -60,3 +71,6 @@ if (window.__GYMDROBE_NAVIGATION_ONLY__ === true) {
 import "./native/shopping-navigation.css";
 import "./styles/approved-theme.css";
 import "./styles/home-editorial.css";
+
+import "./components/MarketShell.css";
+import "./styles/market-home.css";

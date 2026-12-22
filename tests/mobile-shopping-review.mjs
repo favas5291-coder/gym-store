@@ -45,7 +45,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({path:path.join(output,name+'.png'), animations:'disabled'});
   };
-  for (const [route,selector] of [['cart','.cart-row'],['wishlist','.gm-product-card'],['categories','.native-collection']]) {
+  for (const [route,selector] of [['cart','.cart-row'],['wishlist','.gm-product-card'],['categories','.market-tiles a, .native-collection']]) {
     await page.goto(fixture.url+'/'+route);
     await page.locator(selector).first().waitFor();
     await shot(route);

@@ -62,6 +62,10 @@ function shoppingPage(name, loader) {
   };
 }
 
+const GearGuide = lazy(() => import("./components/GearGuide.jsx"));
+const PlayPage = lazy(() => import("./pages/PlayPage.jsx"));
+const BrandStorePage = lazy(() => import("./pages/BrandStorePage.jsx"));
+const PromotionPage = lazy(() => import("./pages/PromotionPage.jsx"));
 const BrandsPage = lazy(() => import("./pages/BrandsPage.jsx"));
 const Shop = shoppingPage("Shop", () => import("./pages/Shop.jsx"));
 const InstallAppPage = lazy(() => import("./pages/InstallAppPage.jsx"));
@@ -151,6 +155,9 @@ const AutomationPage = lazy(() => import("./pages/AutomationPage.jsx"));
 const PricingAutomation = lazy(() => import("./pages/PricingAutomation.jsx"));
 const InventorySync = lazy(() => import("./pages/InventorySync.jsx"));
 const AutomaticBrandImporter = lazy(() => import("./pages/AutomaticBrandImporter.jsx"));
+const AdminPromotions = lazy(() => import("./pages/AdminPromotions.jsx"));
+const PromotionPartners = lazy(() => import("./pages/PromotionPartners.jsx"));
+const PromotionPartnerAdmin = lazy(() => import("./pages/PromotionPartnerAdmin.jsx"));
 const AdminBrandsPage = lazy(() => import("./components/AdminBrandLogos.jsx"));
 const AdminDashboardPage = lazy(
   () => import("./pages/AdminDashboardPage.jsx"),
@@ -582,6 +589,7 @@ function Layout() {
 
               <Link className="text-link" to="/admin/operations">Operations</Link>
               <Link className="text-link" to="/admin/automation">Automation</Link>
+              <Link className="text-link" to="/admin/marketing/brand-promotions">Brand promotions</Link>
               <Link className="text-link" to="/admin/manual-fulfilment">Manual fulfilment</Link>
               <Link
                 className="text-link"
@@ -644,6 +652,8 @@ function Layout() {
           >
             <Routes>
               <Route path="/shopping-reminder" element={<ReminderLink/>}/>
+              <Route path="/find-gear" element={<GearGuide />} />
+              <Route path="/play" element={<PlayPage />} />
               <Route path="/categories" element={<NativeCategoriesPage />} />
               <Route path="/search" element={<NativeSearchPage />} />
               <Route
@@ -655,6 +665,8 @@ function Layout() {
                 ["/install", InstallAppPage],
                 ["/shop", Shop],
                 ["/brands", BrandsPage],
+                ["/brands/store/:brand", BrandStorePage],
+                ["/promotions/:id", PromotionPage],
                 ...Object.keys(STOREFRONT_COLLECTIONS).map(path => [path, Shop]),
                 ["/categories", NativeCategoriesPage],
                 ["/search", NativeSearchPage],
@@ -775,6 +787,7 @@ function Layout() {
                   "/account",
                   AccountPage,
                 ],
+                ["/account/partnerships", PromotionPartners],
                 [
                   "/account/security",
                   SecurityPage,
@@ -798,6 +811,8 @@ function Layout() {
               ))}
 
               {[
+                ["/admin/marketing/brand-promotions", AdminPromotions],
+                ["/admin/marketing/partnerships", PromotionPartnerAdmin],
                 ["/admin/brands", AdminBrandsPage],
                 ["/admin/manual-fulfilment", ManualFulfilment],
                 ["/admin/operations", OperationsPage],

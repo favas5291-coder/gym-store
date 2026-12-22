@@ -1,0 +1,62 @@
+.gd-promo, .gd-promo-shell {
+  --gd-campaign-ink: #0b3d37;
+  width: min(100% - 32px, 1400px);
+  margin: clamp(20px, 3vw, 48px) auto;
+  color: var(--gd-campaign-ink);
+  overflow-wrap: anywhere;
+}
+.gd-promo { display: grid; gap: 16px; }
+.gd-promo[data-placement="home"]:has(> :nth-child(3)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.gd-promo > :first-child { grid-column: 1 / -1; }
+.gd-promo-card {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  color: #fff9ed;
+  background: var(--gd-campaign-ink);
+  text-decoration: none;
+  min-width: 0;
+}
+.gd-promo-card:nth-child(even) { background: #253535; }
+.gd-promo-art {
+  width: 52%;
+  display: grid;
+  position: relative;
+  min-height: clamp(210px, 23vw, 360px);
+  flex: none;
+  background: #f5f2eb;
+}
+.gd-promo-art img { position: absolute; width: 100%; height: 100%; object-fit: contain; }
+.gd-promo-text { display: grid; justify-items: start; align-content: center; padding: clamp(24px, 4vw, 72px); gap: 16px; }
+.gd-promo-brand { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; text-transform: uppercase; letter-spacing: .08em; font-size: 13px; font-weight: 700; }
+.gd-promo-brand img { width: 90px; height: 42px; object-fit: contain; }
+.gd-promo-brand span { padding: 4px 8px; border: 1px solid #e5ece6; font: 500 12px/1.4 system-ui; text-transform: none; letter-spacing: normal; }
+.gd-promo-card .gd-promo-text :is(h1,h2) { margin: 0; color: inherit; font-size: clamp(26px, 3.4vw, 54px); font-weight: 750; letter-spacing: -.035em; line-height: 1.08; }
+.gd-promo-card .gd-promo-text p { max-width: 54ch; font-size: 16px; line-height: 1.5; margin: 0; color: #e8efe9; }
+.gd-promo-cta, .gd-promo-store-link, .gd-promo-item span { display: inline-flex; align-items: center; gap: 10px; }
+.gd-promo-cta { background: #fff9ed; color: var(--gd-campaign-ink); padding: 12px 20px; font-weight: 700; min-height: 46px; margin-top: 5px; }
+.gd-promo-card:hover .gd-promo-cta { background: white; text-decoration: underline; }
+.gd-promo-card:focus-visible, .gd-promo-item:focus-visible { outline: 3px solid #036759; outline-offset: 3px; }
+.gd-promo:not([data-placement="home"]) .gd-promo-art { min-height: 190px; }
+.gd-promo:not([data-placement="home"]) .gd-promo-text, .gd-promo-card:not(:first-child) .gd-promo-text { padding: 24px; gap: 10px; }
+.gd-promo:not([data-placement="home"]) .gd-promo-text h2, .gd-promo-card:not(:first-child) .gd-promo-text h2 { font-size: clamp(22px, 2.3vw, 34px); }
+.gd-promo-store-link { min-height: 44px; font-weight: 700; }
+.gd-promo-shell > h2 { margin: 34px 0 18px; font-size: clamp(21px, 2.4vw, 32px); }
+.gd-promo-shell > video { width: 100%; max-height: 70vh; margin-top: 30px; background: var(--gd-campaign-ink); }
+.gd-promo-items { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px 16px; }
+.gd-promo-item { display: grid; gap: 6px; align-content: start; color: inherit; text-decoration: none; }
+.gd-promo-item > div { aspect-ratio: 4/5; background: #f5f4f0; overflow: hidden; }
+.gd-promo-item > div img { width: 100%; height: 100%; object-fit: contain; }
+.gd-promo-item h3 { margin: 8px 0 0; font-size: 16px; font-weight: 650; line-height: 1.35; }
+.gd-promo-item span { font-size: 14px; }
+.gd-promo-item:hover h3 { text-decoration: underline; }
+@media (max-width: 960px) {
+  .gd-promo[data-placement="home"]:has(> :nth-child(3)) { grid-template-columns: minmax(0, 1fr); }
+  .gd-promo-items { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px 12px; }
+}
+@media (max-width: 640px) {
+  .gd-promo-card { flex-direction: column-reverse; }
+  .gd-promo-art { width: 100%; min-height: 0; aspect-ratio: 16/10; }
+  .gd-promo-text { padding: 22px; gap: 12px; }
+  .gd-promo-brand { font-size: 12px; }
+}

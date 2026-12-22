@@ -1,3 +1,5 @@
+import { DepartmentStrip, MarketLinks, ShopShortcut } from "./MarketLinks.jsx";
+import DeliveryLocation from "./DeliveryLocation.jsx";
 import InboxBell from "./InboxBell.jsx";
 import GetApp from "./GetApp.jsx";
 import {
@@ -307,6 +309,7 @@ export default function Navbar({
   const navigate = useNavigate();
   const location = useLocation();
   const webSearch = storefront && !isNativeApp();
+  const marketHome = storefront && location.pathname === "/";
 
   const { products } = useCatalog();
 
@@ -606,7 +609,7 @@ export default function Navbar({
   return (
     <header
       ref={header}
-      className={`gd-nav${webSearch ? " web-search-header" : ""}${mobileSearch ? " mobile-search-visible" : ""}${
+      className={`gd-nav${storefront ? " market-header" : ""}${marketHome ? " market-home" : ""}${webSearch ? " web-search-header" : ""}${mobileSearch ? " mobile-search-visible" : ""}${
         raised ? " gn-raised" : ""
       }`}
       onPointerLeave={(event) => {
@@ -641,13 +644,15 @@ export default function Navbar({
       }}
     >
       <nav className="shopping-help-bar" aria-label="Shopping information">
+        {storefront && <Link to="/?edit=top20" className="market-announcement">Discover the Top 20</Link>}
         <GetApp />
-        {storefront && <InboxBell close={closeMenus}/>}
-        <Link to="/orders">Track Order</Link>
-        <Link to="/help">Help</Link>
+        {storefront && <Link to="/account/partnerships">Brand partnerships</Link>}
+        <Link to="/orders">{storefront && <Truck aria-hidden="true" size={16} />}Track Order</Link>
+        <Link to="/help">{storefront && <CircleHelp aria-hidden="true" size={16} />}Help</Link>
       </nav>
-      <div className="gn-bar">
-        <button ref={searchToggle} className="athletic-search-toggle gn-icon-button" type="button" aria-label={mobileSearch ? "Close search" : "Open search"} aria-expanded={mobileSearch} onClick={() => {
+      <div className={storefront ? "market-main" : "gn-bar"}>
+        {marketHome && <DeliveryLocation />}
+        {!marketHome && <button ref={searchToggle} className="athletic-search-toggle gn-icon-button" type="button" aria-label={mobileSearch ? "Close search" : "Open search"} aria-expanded={mobileSearch} onClick={() => {
           if (webSearch) {
             if (mobileSearch) {
               setMobileSearch(false);
@@ -660,7 +665,7 @@ export default function Navbar({
             setMobileSearch(value => !value);
             if (!mobileSearch) requestAnimationFrame(() => header.current?.querySelector('input[type="search"]')?.focus());
           }
-        }}>{mobileSearch ? <X size={22} /> : <Search size={22} />}</button>
+        }}>{mobileSearch ? <X size={22} /> : <Search size={22} />}</button>}
         <button
           type="button"
           className="gn-menu-toggle gn-icon-button"
@@ -675,17 +680,14 @@ export default function Navbar({
 
         <Link
           to="/"
-          className="gn-brand"
+          className={storefront ? "market-logo" : "gn-brand"}
           aria-label="GymDrobe home"
           onClick={closeMenus}
         >
           <Brand />
         </Link>
 
-        {storefront && <nav className="editorial-header-help" aria-label="Shopping information">
-          <Link to="/orders"><Truck aria-hidden="true" size={16} />Track Order</Link>
-          <Link to="/help"><CircleHelp aria-hidden="true" size={16} />Help</Link>
-        </nav>}
+        {storefront ? <MarketLinks products={products} /> : (
 
         <nav
           className="gn-desktop"
@@ -751,7 +753,7 @@ export default function Navbar({
             OFFERS
 
           </Link>
-        </nav>
+        </nav>)}
 
         <Suspense fallback={storefront ? null : (
           <div className="gn-search gn-form" aria-hidden="true" style={{ visibility: "hidden" }} />
@@ -787,7 +789,9 @@ export default function Navbar({
           }}
         /></Suspense>
 
-        <div className="gn-actions">
+        {marketHome && <ShopShortcut />}
+        <div className={storefront ? "market-actions" : "gn-actions"}>
+          {storefront && <InboxBell close={closeMenus} />}
           <div
             className="gn-profile-wrap"
             onPointerEnter={(event) => {
@@ -852,7 +856,7 @@ export default function Navbar({
               <Icon name="user" />
 
               <span className="gn-action-label">
-                Profile
+                {storefront ? (signedIn || authLoading ? "Account" : "Sign in") : "Profile"}
               </span>
             </Link>
 
@@ -986,6 +990,7 @@ export default function Navbar({
           <Link
             className="gn-action"
             to="/wishlist"
+            aria-current={location.pathname === "/wishlist" ? "page" : undefined}
             aria-label={`Wishlist, ${savedCount} saved items`}
             onPointerEnter={() =>
               setActiveMenu(null)
@@ -1014,6 +1019,7 @@ export default function Navbar({
           <Link
             className="gn-action"
             to="/cart"
+            aria-current={location.pathname === "/cart" ? "page" : undefined}
             aria-label={`Shopping bag, ${bagCount} items`}
             onPointerEnter={() =>
               setActiveMenu(null)
@@ -1041,6 +1047,7 @@ export default function Navbar({
         </div>
       </div>
 
+      {storefront && <DepartmentStrip />}
       {activeGroup && (
         <div
           className="gn-mega"
@@ -1185,6 +1192,11 @@ export default function Navbar({
         </div>
 
         <nav aria-label="Mobile categories">
+          {storefront && <div className="gn-drawer-links">
+            <Link to="/categories" onClick={closeMenus}>Categories</Link>
+            <Link to="/brands" onClick={closeMenus}>Brands</Link>
+            <Link to="/play" onClick={closeMenus}>Play</Link>
+          </div>}
           {navigationGroups.map((group) => (
             <div
               className="gn-mobile-group"

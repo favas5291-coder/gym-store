@@ -1,0 +1,35 @@
+.gd-brand-store {
+  width: min(100% - 32px, 1400px);
+  margin: 24px auto 0;
+  padding: clamp(20px,4vw,56px);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 24px;
+  background: #eff2ed;
+  color: #0b3d37;
+  overflow-wrap: anywhere;
+}
+.gd-store-identity, .gd-store-controls > div {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.gd-store-identity > [aria-hidden] { width: 140px; height: 80px; }
+.gd-store-identity h1 { color: inherit; margin: 4px 0 0; font-size: clamp(28px,4vw,54px); line-height: 1.1; letter-spacing: -.04em; }
+.gd-store-identity a { text-decoration: underline; }
+.gd-store-controls { display: grid; gap: 10px; width: min(100%,340px); min-width: 0; }
+.gd-store-controls form { display: flex; background: #fff; border: 1px solid #bbcbc5; min-width: 0; }
+.gd-store-controls input { min-width: 0; flex: 1; border: 0; background: transparent; padding: 8px 14px; color: inherit; font-size: 16px; }
+.gd-store-controls button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  background: transparent; color: inherit; font: inherit; font-size: 14px;
+  font-weight: 650; border: none; min-height: 44px; min-width: 44px; cursor: pointer;
+}
+.gd-store-controls button[aria-pressed=true] svg { fill: currentColor; }
+.gd-store-controls button:hover { text-decoration: underline; }
+.gd-store-controls span { font-size: 13px; }
+#app .brand-directory li a.gd-store-entry { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; text-decoration: underline; }
+.gd-store-results { margin: 0; line-height: 1.2; font-size: clamp(22px, 3vw, 36px); color: inherit; }

@@ -7,6 +7,7 @@ import useCustomerOrders from "../hooks/useCustomerOrders.js";
 import useOrderUpdates from "../hooks/useOrderUpdates.js";
 
 import GuestOrderAccess from "../components/GuestOrderAccess.jsx";
+import { Arrival, BuyAgain } from "../components/OrderStrip.jsx";
 import AccountLayout from "../components/AccountLayout.jsx";
 
 import {
@@ -199,6 +200,7 @@ function OrderList({ userId, token }) {
           : "Orders & guest access"
       }
     >
+      <div className="gd-order-history">
       {userId ? (
         <details className="gd-guest-access">
           <summary>Guest order access</summary>
@@ -331,6 +333,8 @@ function OrderList({ userId, token }) {
             />
           </div>
 
+          <details className="gd-order-filters">
+            <summary>Filter and sort{filtering && " · Active"}</summary>
           <div className="browse-controls">
             <label>
               Status{" "}
@@ -477,6 +481,8 @@ function OrderList({ userId, token }) {
             )}
           </div>
 
+          </details>
+
           <p
             className="muted"
             aria-live="polite"
@@ -570,6 +576,7 @@ function OrderList({ userId, token }) {
                   </p>
                 )}
 
+                {remote && !data.refreshError && <Arrival order={order}/>}
                 <div className="order-preview">
                   {previewItems.map(
                     (item, index) => (
@@ -595,7 +602,14 @@ function OrderList({ userId, token }) {
                     ` · ${items.length - 3} more selections`}
                 </p>
 
-                <PaymentSummary order={order} />
+                {summary.needsReview || summary.hasRefund || summary.cod || order.status === "payment-pending" ? (
+                  <PaymentSummary order={order}/>
+                ) : (
+                  <details className="gd-payment-record">
+                    <summary>{summary.methodLabel} · {summary.label}</summary>
+                    <PaymentSummary order={order}/>
+                  </details>
+                )}
 
                 {hasRequest && (
                   <p className="muted">
@@ -624,6 +638,9 @@ function OrderList({ userId, token }) {
                     </strong>
                   </div>
 
+                  {remote && !data.refreshError &&
+                    ["confirmed", "processing", "packed", "shipped", "out-for-delivery"].includes(order.status) &&
+                    <Link className="text-link" to={"/orders/" + encodeURIComponent(id) + "/track"}>Track order</Link>}
                   <Link
                     className="text-link"
                     to={`/orders/${encodeURIComponent(id)}`}
@@ -635,6 +652,7 @@ function OrderList({ userId, token }) {
             );
           })}
 
+          {userId && !filtering && !data.refreshError && current === 1 && <BuyAgain orders={orders}/>}
           {pages > 1 && (
             <nav
               className="pagination"
@@ -709,6 +727,7 @@ function OrderList({ userId, token }) {
             )}
         </>
       )}
+      </div>
     </AccountLayout>
   );
 }

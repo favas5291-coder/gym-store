@@ -2,6 +2,19 @@
 export function publicProductRoute(pathname, search, collections) {
   const path = pathname.replace(/\/+$/, "") || "/";
   const params = new URLSearchParams(search);
+  const store = /^\/brands\/store\/([^/]+)$/.exec(path);
+  if (store) {
+    // The detailed filters need the index. Unfiltered brand stores use
+    // the same paged public cards as existing /shop?brand= links.
+    if ([...params.keys()].some(key => key !== "page")) return "/products";
+    let brand;
+    try { brand = decodeURIComponent(store[1]).normalize("NFC").trim().toLowerCase(); }
+    catch { return null; }
+    if (!brand || brand.length > 100 || /[\\/\x00-\x1f\x7f]/.test(brand)) return null;
+    const page = Math.min(10000, Number.parseInt(params.get("page"), 10));
+    return "/products?" + new URLSearchParams({ view: "cards", limit: "12", brand }) +
+      (page > 1 ? "&page=" + page : "");
+  }
   const detail = /^\/product\/([^/]+)$/.exec(path);
   if (detail) return "/products/" + detail[1] + "?view=detail";
   const category = Object.hasOwn(collections, path) ? collections[path].category : "";

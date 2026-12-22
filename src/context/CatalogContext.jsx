@@ -19,6 +19,7 @@ import {
 import {
   createProduct,
   getProducts,
+  startupProductData,
   clearPublicProductReads,
   updateProduct,
 } from "../services/productApi.js";
@@ -145,6 +146,12 @@ function normalizeProduct(product) {
   };
 }
 
+function activeProducts(rows) {
+  return rows.map(normalizeProduct).filter(product => product?.isActive);
+}
+
+const awaitingIndex = [];
+
 function prepareForApi(product) {
   const {
     id,
@@ -263,14 +270,22 @@ export default function CatalogProvider({
   const page = Math.max(1, Math.min(10000, Number.parseInt(new URLSearchParams(search).get("page"), 10) || 1));
   // ImportRepair explicitly checks store visibility once a published revision is ready.
   // Opening, monitoring or refocusing the importer needs only its own job data.
-  const separate = /^\/(?:brands|compare)\/?$/.test(pathname) ||
+  const separate = /^\/promotions\/[^/]+\/?$/.test(pathname) ||
+    /^\/(?:brands|compare)\/?$/.test(pathname) ||
     /^\/admin\/automatic-brand-importer\/?$/.test(pathname) ||
     /^\/(?:supplier|admin\/marketplace)(?:\/|$)/.test(pathname);
 
-  const [products, setProducts] = useState([]);
+  // A cold search may finish loading its public index while the app downloads.
+  // Render those same normalized rows immediately, including a valid empty index.
+  const [products, setProducts] = useState(() => {
+    const index = path === "/products" && !separate && startupProductData(path);
+    if (!Array.isArray(index?.products) || index.view === "cards") return awaitingIndex;
+    try { return activeProducts(index.products); }
+    catch { return awaitingIndex; } // Use the regular retry/error path.
+  });
 
-  const [loading, setLoading] = useState(true);
-  const [loaded, setLoaded] = useState(false);
+  const [loading, setLoading] = useState(products === awaitingIndex);
+  const [loaded, setLoaded] = useState(products !== awaitingIndex);
 
   const [refreshing, setRefreshing] =
     useState(false);
@@ -278,14 +293,14 @@ export default function CatalogProvider({
   const [error, setError] = useState("");
   const [saveError, setSaveError] = useState("");
 
-  const productsRef = useRef([]);
+  const productsRef = useRef(products);
   const mounted = useRef(false);
 
   const requestVersion = useRef(0);
   const inFlight = useRef(null);
 
-  const loadedRef = useRef(false);
-  const lastRefresh = useRef(0);
+  const loadedRef = useRef(loaded);
+  const lastRefresh = useRef(loaded ? window.__gymdrobeCatalogueRequest?.receivedAt || Date.now() : 0);
   const previousPath = useRef(null);
   const route = usePublicProductRoute(path, page, normalizeProduct, loaded && Date.now() - lastRefresh.current < CATALOG_REFRESH_MS);
 
@@ -299,6 +314,10 @@ export default function CatalogProvider({
 
   useEffect(() => {
     mounted.current = true;
+    if (loadedRef.current && window.__gymdrobeCatalogueRequest?.path === "/products") {
+      // The provider now owns this index. Release the original JSON and response.
+      delete window.__gymdrobeCatalogueRequest;
+    }
 
     return () => {
       mounted.current = false;
@@ -337,13 +356,7 @@ export default function CatalogProvider({
           );
         }
 
-        const next = data
-          .map(normalizeProduct)
-          .filter(
-            (product) =>
-              product &&
-              product.isActive,
-          );
+        const next = activeProducts(data);
 
         if (
           !mounted.current ||

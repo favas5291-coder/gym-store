@@ -27,14 +27,14 @@
       "continue": true
     },
     {
-      "src": "/(product/[^/]+|collections/[^/]+|shop|brands|offers|help|install)/$",
+      "src": "/(product/[^/]+|collections/[^/]+|shop|brands|brands/store/[^/]+|promotions/[0-9a-fA-F]{24}|offers|help|install)/$",
       "headers": {
         "Location": "/$1"
       },
       "status": 308
     },
     {
-      "src": "/(?:product/[^/]+|collections/[^/]+|shop|brands|offers|help|install)$",
+      "src": "/(?:product/[^/]+|collections/[^/]+|shop|brands|brands/store/[^/]+|promotions/[0-9a-fA-F]{24}|offers|help|install)$",
       "headers": {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "public, max-age=0, must-revalidate"
@@ -168,7 +168,7 @@
       "continue": true
     },
     {
-      "src": "^/(?:storefront-shell\\.html|shopping-reminder/?|(?:account|cart|wishlist|checkout|login|orders|addresses|saved|compare|notifications|admin|supplier|dev|order-success|signup|forgot-password|reset-password|search|categories|kits)(?:/.*)?)$",
+      "src": "^/(?:storefront-shell\\.html|shopping-reminder/?|(?:account|cart|wishlist|checkout|login|orders|addresses|saved|compare|notifications|admin|supplier|dev|order-success|signup|forgot-password|reset-password|search|categories|kits|play|find-gear)(?:/.*)?)$",
       "headers": {
         "X-Robots-Tag": "noindex, follow"
       },
@@ -208,7 +208,7 @@
       "handle": "filesystem"
     },
     {
-      "src": "^/(?:brands|product/[^/]+|collections/(?:compression-t-shirts|gym-joggers|gym-bags))/?$",
+      "src": "^/(?:brands|brands/store/[^/]+|promotions/[0-9a-fA-F]{24}|product/[^/]+|collections/(?:compression-t-shirts|gym-joggers|gym-bags))/?$",
       "dest": "/storefront-shell.html"
     },
     {
@@ -216,7 +216,7 @@
       "dest": "/storefront-shell.html"
     },
     {
-      "src": "^/(?:account|cart|wishlist|checkout|login|orders|addresses|saved|compare|notifications|admin|supplier|dev|order-success|signup|forgot-password|reset-password|search|categories|kits)(?:/[^.]*)?$",
+      "src": "^/(?:account|cart|wishlist|checkout|login|orders|addresses|saved|compare|notifications|admin|supplier|dev|order-success|signup|forgot-password|reset-password|search|categories|kits|play|find-gear)(?:/[^.]*)?$",
       "dest": "/storefront-shell.html"
     },
     {

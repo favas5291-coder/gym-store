@@ -1,5 +1,8 @@
+import { checkPlay } from "./play-browser.mjs";
 // Browser integration and visual checks against local fixtures only. No live payment is attempted.
 import assert from 'node:assert/strict';
+import { checkPromotions } from './promotion-storefront.mjs';
+import { checkPromotionEditor } from './promotion-admin.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {startStorefrontFixture,mockStorefront,fixtureProductId,fixtureOrderId} from './storefront-fixture.mjs';
@@ -25,6 +28,46 @@ async function capture(p,name){
 }
 async function choose(p){await p.getByRole('button',{name:'Colour Black',exact:true}).first().click();await p.getByRole('button',{name:'Size M',exact:true}).first().click();}
 try{
+ await check("Campaign geometry, Shop and saved location across screen sizes",async()=>{
+  const {p,c}=await context(390,{browser:{recordVideo:{dir:path.join(output,"journeys"),size:{width:390,height:960}}}});
+  try {
+   await p.addInitScript(()=>localStorage.setItem('gymdrobe.web-opening.seen.v1','1'));
+   await visit(p,"/");
+   const tile = p.locator(".gd-story").first();
+   await tile.waitFor();
+   await p.getByRole("button",{name:"Select delivery location"}).click();
+   await p.getByLabel("Delivery PIN",{exact:true}).fill("673001");
+   await p.getByRole("button",{name:"Save PIN"}).click();
+   await p.getByRole("button",{name:/Deliver to 673001/}).waitFor();
+   const metrics=[];
+   for(const width of [320,375,390,430,768,1024,1366,1440,1920]){
+     await p.setViewportSize({width,height:width<1024 ? 844:1024});
+     await p.evaluate(()=>document.fonts.ready);
+     const box=await tile.boundingBox();
+     const overflow=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
+     metrics.push({width,box,overflow});
+     await p.screenshot({path:path.join(output,"live-fixture-"+width+".png")});
+   }
+   await fs.writeFile(path.join(output,"geometry.json"),JSON.stringify(metrics,null,2));
+   console.log("CAMPAIGN",JSON.stringify(metrics));
+   for(const {width,box,overflow} of metrics){
+    const expected=width < 701 ? .91 : width < 1024 ? .468 : .3276;
+    assert.ok(Math.abs(box.width-width*expected)<8 && Math.abs(box.height-box.width)<2,JSON.stringify({width,box}));
+    assert.ok(overflow<=1,"horizontal overflow at "+width);
+   }
+   await p.setViewportSize({width:390,height:960});
+   await p.getByRole("link",{name:"Shop",exact:true}).first().click();
+   const toggle=p.getByRole("group",{name:"Shop by"});
+   await toggle.getByRole("button",{name:"Brands",exact:true}).click();
+   await p.screenshot({path:path.join(output,"shop-brands.png")});
+   await toggle.getByRole("button",{name:"Categories",exact:true}).click();
+   await p.locator(".market-tiles a").first().waitFor();
+   await p.screenshot({path:path.join(output,"shop-sections.png")});
+  } finally {await c.close();}
+ });
+ await checkPlay({check, context, visit, products:f.products, output});
+ await checkPromotions({check, context, visit, products:f.products, output});
+ await checkPromotionEditor({check, context, visit, products:f.products, output});
  await check('Idle hints rotate once through purchasable categories without entering a query', async () => {
   const products = ['BAG', 'Compression T-shirt', 'Sneakers', 'Sold out'].map((category, index) => ({
     ...f.products[0], id: String(index + 1).padStart(24, '0'), _id: String(index + 1).padStart(24, '0'),
@@ -203,7 +246,7 @@ try{
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('gymdrobe-recent-searches')||'[]').length),0);
   await product.click();
   await page.waitForURL(destination.href);
-  await page.getByRole('heading',{name:'Gym Training T-Shirt',exact:true}).waitFor();
+  await page.locator('.product-page').getByRole('heading',{level:1,name:'Gym Training T-Shirt',exact:true}).waitFor();
   assert.equal(keyboardUI.mock.requests.filter(r=>r.path==='/api/products' && !r.query && r.method==='GET').length,0);
  });await keyboardUI.c.close();
  const recovery=await context(390,{browser:{isMobile:true,hasTouch:true}});
@@ -345,7 +388,7 @@ try{
   await p.getByRole('heading',{name:'Compression T-shirts',exact:true}).waitFor();
   await p.locator('.product-grid .gm-product-card').first().waitFor();
   assert.equal(await p.locator('.product-grid .gm-product-card').count(),1);
-  assert.equal(await p.getByRole('link',{name:'Categories',exact:true}).last().getAttribute('aria-current'),'page');
+  assert.equal(await p.locator('.breadcrumb [aria-current="page"]').textContent(), 'Compression T-shirts');
   assert.match(await p.locator('link[rel=canonical]').getAttribute('href'),/\/collections\/compression-t-shirts$/);
   assert.equal(await p.locator('meta[name=robots]').getAttribute('content'),'index, follow');
   await p.getByLabel('Sort by:').selectOption('price-low');
@@ -480,7 +523,7 @@ try{
  });
  const buy=await context(390);
  await check('Mobile menu, filter drawer, pincode and Buy Now',async()=>{
-  await visit(buy.p,'/');await buy.p.getByRole('navigation',{name:'Shopping navigation'}).getByRole('link',{name:'Categories',exact:true}).click();await buy.p.getByRole('heading',{name:'Shop by category',exact:true}).waitFor();
+  await visit(buy.p,'/');await buy.p.getByRole('link',{name:'Shop',exact:true}).first().click();await buy.p.getByRole('heading',{name:'Shop by category',exact:true}).waitFor();
   await visit(buy.p,'/shop');await buy.p.getByRole('button',{name:'Filters',exact:true}).click();await buy.p.getByRole('dialog').waitFor();await buy.p.keyboard.press('Escape');
   await visit(buy.p,`/product/${fixtureProductId}`);await choose(buy.p);
   const pin=buy.p.locator('.delivery-pincode input');if(await pin.count()){await pin.fill('12');await pin.press('Enter');assert.ok(await buy.p.locator('.delivery-pincode [aria-invalid="true"]').count());await pin.fill('673001');await pin.press('Enter');}
@@ -511,7 +554,7 @@ try{
    await v.p.locator('.athletic-category-grid a').first().waitFor({state:'visible'});
    assert.ok(await v.p.getByRole('combobox',{name:'Search products'}).isVisible());
    assert.ok(await v.p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-   if(width<1024) assert.deepEqual(await v.p.getByRole('navigation',{name:'Shopping navigation'}).getByRole('link').allTextContents(),['Home','Categories','Wishlist','Cart','Account']);
+   if(width<1024) assert.deepEqual(await v.p.getByRole('navigation',{name:'Shopping navigation'}).getByRole('link').allTextContents(),['Offers','Home','Play','Account']);
   });await v.c.close();
  }
  await check('Returning athletic homepage shows the first department action in the mobile viewport and opens real shopping routes', async () => {
@@ -523,7 +566,7 @@ try{
    assert.ok(await heading.isVisible());
    assert.equal(await view.p.locator('.gs-idle-hint').getAttribute('aria-hidden'), 'true');
    const tiles = view.p.locator('.department-tile');
-   assert.deepEqual(await tiles.allTextContents(), ['Women’s','Men’s']);
+   assert.deepEqual(await tiles.evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))), ['Women’s','Men’s']);
    const firstAction = await tiles.first().locator('span').boundingBox();
    const navigation = await view.p.getByRole('navigation', { name: 'Shopping navigation' }).boundingBox();
    assert.ok(firstAction.y + firstAction.height <= navigation.y);

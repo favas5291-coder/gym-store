@@ -12,7 +12,7 @@ export default function ProductExtras({ product, products }) {
     .slice(0, 5), [product, products]);
   return <>
     <ProductReviews product={product} />
-    {related.length > 0 && <ProductRow title="RELATED PRODUCTS" products={related} />}
+    {related.length > 0 && <ProductRow title="Explore similar products" products={related} />}
     <RecentlyViewed exclude={product.id ?? product._id} />
   </>;
 }

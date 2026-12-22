@@ -131,6 +131,8 @@ function AdminMenu() {
     ["/admin/orders", "Orders"],
     ["/admin/products", "Products"],
     ["/admin/brands", "Brands"],
+    ["/admin/marketing/brand-promotions", "Brand promotions"],
+    ["/admin/marketing/partnerships", "Partner applications"],
     ["/admin/customers", "Customers"],
     ["/admin/returns", "Returns"],
     ["/admin/support", "Support"],

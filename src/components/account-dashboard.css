@@ -1,43 +1,17 @@
 /* Account-owned tokens and layout. Do not inherit the legacy wrapping tab rail. */
-#app .premium-storefront .gd-account-page{--account-ink:var(--ink);--account-muted:var(--muted);--account-line:var(--line);--account-surface:var(--brand-surface);--account-tint:var(--editorial-beige);max-width:1120px;margin:0 auto;padding:32px 24px 40px;color:var(--account-ink)}
+#app .premium-storefront .gd-account-page{--account-ink:#192336;--account-muted:#5e6573;--account-line:#e7e8ed;--account-surface:white;--account-tint:#fff0f5;--account-pop:#d60060;max-width:1120px;margin:0 auto;padding:32px 24px calc(98px + env(safe-area-inset-bottom));color:var(--account-ink)}
 #app .premium-storefront .gd-account-page *{box-sizing:border-box}
-#app .premium-storefront .gd-account-header{display:flex;align-items:center;gap:16px;padding-bottom:28px;border-bottom:1px solid var(--account-line);margin-bottom:24px}
-#app .premium-storefront .gd-account-avatar{width:56px;height:56px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--brand-accent);color:var(--brand-green);font-size:19px;font-weight:600}
-#app .premium-storefront .gd-account-identity{min-width:0;flex:1}
-#app .premium-storefront .gd-account-identity p{margin:0 0 5px;font-size:13px;color:var(--account-muted);line-height:1.5;overflow-wrap:anywhere}
-#app .premium-storefront .gd-account-identity h1{margin:0;font-size:clamp(22px,3vw,30px);font-weight:600;letter-spacing:-.035em;line-height:1.25;overflow-wrap:anywhere}
-#app .premium-storefront .gd-account-identity .gd-account-contact{margin:6px 0 0;font-size:13px}
-#app .premium-storefront .gd-account-edit{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 14px;border:1px solid var(--line);border-radius:8px;font-size:13px;font-weight:600;white-space:nowrap;text-decoration:none}
 #app .premium-storefront .gd-account-content{min-width:0}
 #app .premium-storefront .gd-account-content h2{margin:0 0 16px;font-size:18px;line-height:1.4;font-weight:600;letter-spacing:-.025em}
-#app .premium-storefront .gd-account-quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 28px}
-#app .premium-storefront .gd-account-quick>a{min-height:84px;display:flex;align-items:center;gap:12px;border:1px solid var(--account-line);background:var(--account-surface);border-radius:10px;padding:16px;font-size:14px;font-weight:500;text-decoration:none}
-#app .premium-storefront .gd-account-quick>a>svg:first-child{color:#53664e;flex:none}
-#app .premium-storefront .gd-account-quick>a>span{flex:1;min-width:0;overflow-wrap:anywhere}
-#app .premium-storefront .gd-account-quick>a>svg:last-child{color:#7d857c;flex:none}
-#app .premium-storefront .gd-account-summary,#app .premium-storefront .gd-account-recent{margin-bottom:28px;min-width:0}
-#app .premium-storefront .gd-account-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-#app .premium-storefront .gd-account-stats>a{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:20px;border-radius:10px;background:var(--account-tint);text-decoration:none;min-width:0}
-#app .premium-storefront .gd-account-stats span{font-size:13px;color:var(--account-muted)}
-#app .premium-storefront .gd-account-stats strong{font-size:28px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
-#app .premium-storefront .gd-account-stats small{font-size:12px;line-height:1.5;color:var(--account-muted)}
 #app .premium-storefront .gd-account-section-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
 #app .premium-storefront .gd-account-section-heading h2{margin:0}
 #app .premium-storefront .gd-account-section-heading>a{display:inline-flex;align-items:center;gap:4px;min-height:44px;font-size:13px;white-space:nowrap}
-#app .premium-storefront .gd-account-order-list{border:1px solid var(--account-line);border-radius:10px;overflow:hidden}
-#app .premium-storefront .gd-account-order{display:flex;align-items:center;gap:12px;padding:16px;min-height:72px;background:var(--account-surface);text-decoration:none}
-#app .premium-storefront .gd-account-order+.gd-account-order{border-top:1px solid var(--account-line)}
-#app .premium-storefront .gd-account-order>svg{flex:none;color:#697967}
-#app .premium-storefront .gd-account-order>span{flex:1;min-width:0}
-#app .premium-storefront .gd-account-order strong{display:block;font-size:13px;font-weight:500;overflow-wrap:anywhere}
-#app .premium-storefront .gd-account-order small{display:block;margin-top:4px;font-size:12px;color:var(--account-muted)}
-#app .premium-storefront .gd-account-order em{font-style:normal;font-size:11px;line-height:1.4;padding:4px 8px;background:#edf2e9;color:#3c5838;border-radius:4px;overflow-wrap:anywhere;max-width:35%}
 #app .premium-storefront .gd-account-menu{display:grid;gap:24px;margin:0 0 28px;min-width:0;align-content:start}
 #app .premium-storefront .gd-account-menu h2{margin:0 0 6px;padding:0 14px;font-size:11px;line-height:1.5;font-weight:600;text-transform:uppercase;letter-spacing:.09em;color:var(--account-muted)}
 #app .premium-storefront .gd-account-row{display:flex;align-items:center;gap:12px;min-height:56px;padding:12px 14px;border-bottom:1px solid var(--account-line);font-size:14px;line-height:1.5;text-decoration:none}
-#app .premium-storefront .gd-account-row>svg{flex:none;color:#657262}
+#app .premium-storefront .gd-account-row>svg{flex:none;color:#103f3c}
 #app .premium-storefront .gd-account-row>span{flex:1;min-width:0;overflow-wrap:anywhere}
-#app .premium-storefront .gd-account-row.active{background:#f6eee8;border-radius:6px;color:#8b422b}
+#app .premium-storefront .gd-account-row.active{background:#fff2f6;border-radius:6px;color:#be0054}
 #app .premium-storefront .gd-account-row.active>svg{color:inherit}
 #app .premium-storefront .gd-account-profile{align-self:start;border:1px solid var(--account-line);border-radius:10px;padding:0 20px;margin:0 0 28px;background:var(--account-surface);scroll-margin-top:130px;min-width:0}
 #app .premium-storefront .gd-account-profile>summary{cursor:pointer;padding:20px 0;min-height:44px;font-size:16px;font-weight:500;line-height:1.5}
@@ -67,37 +41,106 @@
 #app .premium-storefront .gd-account-skeleton{padding:24px 16px;background:var(--account-tint);border-radius:10px;font-size:13px;color:var(--account-muted)}
 #app .premium-storefront .gd-account-page :is(a,button,summary,input):focus-visible{outline:2px solid var(--brand-green);outline-offset:3px}
 #app .premium-storefront .gd-account-page :is(a,button,summary){-webkit-tap-highlight-color:transparent;transition:background-color .15s}
-#app .premium-storefront .gd-account-page :is(.gd-account-row,.gd-account-quick>a,.gd-account-edit):active{background:#e8eee3}
 #app .premium-storefront .gd-account-with-menu{display:grid;grid-template-columns:230px minmax(0,1fr);gap:32px}
 #app .premium-storefront .gd-account-sidebar{min-width:0}
 #app .premium-storefront .gd-account-sidebar>a{display:inline-flex;align-items:center;min-height:44px;font-size:13px;margin-bottom:16px}
 @media(min-width:960px){
- #app .premium-storefront .gd-account-dashboard .gd-account-content{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px;align-items:start}
- #app .premium-storefront .gd-account-dashboard :is(.gd-account-quick,.gd-account-notice,.gd-account-signout,.gd-account-menu,.gd-account-profile){grid-column:1/-1}
  #app .premium-storefront .gd-account-dashboard .gd-account-menu{grid-template-columns:repeat(3,minmax(0,1fr))}
- #app .premium-storefront .gd-account-dashboard .gd-account-summary>h2{display:flex;align-items:center;min-height:44px;margin-bottom:8px}
 }
 @media(max-width:959px){
- #app .premium-storefront .gd-account-quick{grid-template-columns:repeat(2,minmax(0,1fr))}
  #app .premium-storefront .gd-account-with-menu{grid-template-columns:minmax(0,1fr);gap:8px}
  #app .premium-storefront .gd-account-sidebar .gd-account-menu{display:none}
 }
 @media(max-width:600px){
  #app .premium-storefront .gd-account-page{padding:24px 16px 32px}
- #app .premium-storefront .gd-account-header{flex-wrap:wrap;gap:12px;padding-bottom:20px;margin-bottom:20px}
- #app .premium-storefront .gd-account-avatar{width:44px;height:44px;font-size:16px}
- #app .premium-storefront .gd-account-identity{flex-basis:calc(100% - 56px)}
- #app .premium-storefront .gd-account-identity h1{font-size:23px}
- #app .premium-storefront .gd-account-edit{margin-left:56px}
- #app .premium-storefront .gd-account-quick{gap:10px;margin-bottom:24px}
- #app .premium-storefront .gd-account-quick>a{min-height:76px;padding:12px;gap:10px;font-size:13px}
- #app .premium-storefront .gd-account-quick>a>svg:last-child{display:none}
- #app .premium-storefront .gd-account-stats{gap:10px}
- #app .premium-storefront .gd-account-stats>a{padding:16px 12px}
- #app .premium-storefront .gd-account-stats strong{font-size:25px}
  #app .premium-storefront .gd-account-profile{padding:0 16px}
  #app .premium-storefront .gd-account-profile .profile-form{grid-template-columns:minmax(0,1fr)}
- #app .premium-storefront .gd-account-order{gap:8px;padding:14px 12px}
  #app .premium-storefront .gd-account-admin{flex-wrap:wrap}
 }
 @media(prefers-reduced-motion:reduce){#app .premium-storefront .gd-account-page :is(a,button,summary){transition:none}#app .premium-storefront .gd-account-page *{scroll-behavior:auto}}
+
+#app .gd-account-page .gd-account-header {
+  background: radial-gradient(circle at 88% 20%, #feccc4 0%, transparent 50%), linear-gradient(125deg,#ffeff4,#ffe6de);
+  display: flex; align-items: center; position: relative; gap: 16px; color: #182132;
+  padding: 26px; border-radius: 14px; margin: 0 0 24px;
+}
+#app .gd-account-dashboard .gd-account-header {padding-bottom: 78px; margin-bottom: -55px}
+#app .gd-account-avatar {order:2; border: 2px solid #fff; width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center; background: #fff8f9; color: #103f3c; font-size: 22px; font-weight: 700; flex-shrink: 0}
+#app .gd-account-identity {min-width:0; flex:1; overflow-wrap:anywhere}
+#app .gd-account-identity p {font-size: 13px; margin: 0; color:#54404a}
+#app .gd-account-identity h1 {font-size:clamp(23px,3.2vw,32px); margin: 3px 0; letter-spacing:-.035em; font-weight:750; line-height:1.2}
+#app .gd-account-edit {display:inline-flex; align-items:center; justify-content:center; gap:6px; font-size:13px; font-weight:600; min-height:44px; color:#103f3c; text-decoration:none}
+#app .gd-account-summary {
+  position: relative; margin: 0 24px 18px; background:white; padding: 16px;
+  border:1px solid #f4e4e9; border-radius: 10px; box-shadow:0 3px 10px #4b17350a;
+}
+#app .gd-account-dashboard h2#account-overview-title {margin-bottom: 10px; font-size:14px; color:var(--account-pop)}
+#app .gd-account-stats {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px}
+#app .gd-account-stats a {font-size:14px; text-decoration:none; line-height:1.5}
+#app .gd-account-stats a+a {border-left:1px solid var(--account-line); padding-left: 15px}
+#app .gd-account-stats strong {margin-left:8px; font-variant-numeric:tabular-nums}
+#app .gd-account-stats small {display:block; font-size:12px; color:var(--account-muted)}
+#app .gd-account-quick {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border-block:1px solid var(--account-line); padding:8px 0; margin-bottom:24px}
+#app .gd-account-quick a {display:flex; align-items:center; justify-content:center; min-width:0; gap:10px; font-size:14px; min-height:64px; text-decoration:none; color:#103f3c}
+#app .gd-account-quick a+a {border-left:1px solid var(--account-line)}
+#app .gd-account-recent, #app .gd-buy-again {margin-bottom: 22px}
+#app .gd-account-section-heading a,.gd-account-order .gd-arrival {color:var(--account-pop); text-decoration:none}
+#app .gd-account-order-list, #app .gd-buy-again > div {
+  display:flex; overflow-x:auto; gap:12px; padding:3px; scroll-snap-type:x proximity;
+  overscroll-behavior-inline:contain; scrollbar-width:thin; scrollbar-color:#eeb7cb transparent;
+}
+#app .gd-account-order {
+  flex:0 0 calc((100% - 24px)/3); min-width:min(100%,270px); padding:12px; gap:10px;
+  scroll-snap-align:start; background:white; display:flex; align-items:center; border-radius:10px;
+  border:1px solid var(--account-line); font-size:13px; line-height:1.4; text-decoration:none;
+}
+#app .gd-account-order :is(img,.gm-image-fallback) {width:62px; height:82px; object-fit:contain; border-radius:6px}
+#app .gd-account-order > span:not(.gm-image-fallback) {flex:1; min-width:0; overflow-wrap:anywhere}
+#app .gd-account-order strong {display:block; margin:4px 0; font-weight:600}
+#app .gd-account-order small {display:block; color:var(--account-muted); font-size:12px}
+#app .gd-account-order em {display:inline-block; background:#edf6f5; color:#103f3c; padding:4px 7px; border-radius:5px; font-weight:600; font-size:11px; font-style:normal}
+#app .gd-account-order > svg {flex-shrink:0}
+#app .gd-buy-again h2 {display:flex; align-items:center; gap:8px}
+#app .gd-buy-again a {flex:0 0 128px; scroll-snap-align:start; font-size:13px; line-height:1.4; text-decoration:none; display:flex; flex-direction:column; gap:5px; overflow-wrap:anywhere}
+#app .gd-buy-again a :is(img,.gm-image-fallback) {display:block; width:128px; height:140px; background:#f5f5f5; border-radius:7px}
+#app .gd-buy-again a small {color:var(--account-muted); font-size:12px}
+#app .gd-buy-again a > span:last-child {margin-top:auto; color:var(--account-pop); font-weight:600; font-size:12px}
+#app .gd-account-row small {display:block; margin-top:3px; color:var(--account-muted); font-size:12px; line-height:1.4}
+#app .gd-account-page :is(.gd-account-order,.gd-account-row,.gd-account-quick a):hover {background:#fff6f9}
+@media (max-width:700px) {
+  #app .premium-storefront .gd-account-page {padding: 0 14px calc(85px + env(safe-area-inset-bottom))}
+  #app .gd-account-page .gd-account-header {margin-inline:-14px; padding-inline:20px; border-radius:0; gap:8px; display:grid; grid-template-columns:minmax(0,1fr) auto}
+  #app .gd-account-avatar {width:54px; height:54px; font-size:18px; grid-column:2; grid-row:1}
+  #app .gd-account-identity {grid-column:1; grid-row:1 / span 2}
+  #app .gd-account-edit {font-size:12px; grid-column:2; align-self:start; gap:4px}
+  #app .gd-account-summary {margin-inline:0; padding:12px}
+  #app .gd-account-stats a {font-size:12px}
+  #app .gd-account-quick a {flex-direction:column; font-size:12px; text-align:center; gap:6px; line-height:1.25; padding-inline:4px}
+  #app .gd-account-quick a svg:last-child {display:none}
+  #app .gd-account-order {flex-basis:82%; min-width:min(100%,235px)}
+  #app .premium-storefront .gd-account-row {padding-inline:4px}
+  #app .premium-storefront .gd-account-menu h2 {padding-inline:4px}
+}
+
+#app .gd-order-history {font-size:14px; line-height:1.5; color:var(--account-ink)}
+#app .gd-order-history .page-heading {display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin-block:12px}
+#app .gd-order-history .page-heading p {flex:1 1 230px; font-size:13px; line-height:1.55; margin:0}
+#app .gd-order-history .order-search input {width:100%; min-height:44px; background:#f7f7f9; border:1px solid var(--account-line); border-radius:8px; font-size:16px; padding:10px 14px}
+#app .gd-order-history summary {cursor:pointer; padding-block:12px; min-height:44px; font-size:14px; font-weight:600}
+#app .gd-order-history .gd-order-filters summary {color:var(--account-pop)}
+#app .gd-order-history .browse-controls {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)); gap:12px}
+#app .gd-order-history .browse-controls select {display:block; min-height:44px; max-width:100%; width:100%; font-size:15px}
+#app .gd-order-history .order-card {background:white; border:1px solid var(--account-line); border-radius:11px; padding:16px; margin-block:0 18px; display:block; overflow-wrap:anywhere; box-shadow:0 3px 10px #18294308}
+#app .gd-order-history :is(.order-card-head,.order-card-bottom) {display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap}
+#app .gd-order-history :is(.order-card-head,.order-card-bottom) small {display:block; color:var(--account-muted)}
+#app .gd-order-history .order-card-head .status-pill {font-size:12px; padding:6px 10px; border-radius:16px; background:#e2f6ed; color:#126241}
+#app .gd-order-history .status-pill.pending {background:#fff3dc; color:#824508}
+#app .gd-order-history .status-pill.cancelled {background:#f5f5f8; color:#52566c}
+#app .gd-order-history .gd-arrival {display:block; color:#103f3c; font-size:14px; margin-top:12px; font-weight:600}
+#app .gd-order-history .order-preview {display:flex; gap:10px; background:#f7f8fa; padding:12px; margin-top:14px; border-radius:8px}
+#app .gd-order-history .order-preview :is(img,.gm-image-fallback) {max-width:29%; width:72px; height:76px; border-radius:6px}
+#app .gd-order-history .gd-payment-record {font-size:13px; border-top:1px solid var(--account-line)}
+#app .gd-order-history .gd-payment-record summary {font-size:13px; color:#103f3c}
+#app .gd-order-history .order-card-bottom {border-top:1px solid var(--account-line); padding-top:8px}
+#app .gd-order-history .order-card-bottom > div {flex:1}
+#app .gd-order-history .text-link {color:var(--account-pop); font-size:13px; font-weight:600; display:inline-flex; align-items:center; min-height:44px; text-decoration:none}

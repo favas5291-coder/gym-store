@@ -11,6 +11,19 @@ const batchSize = 12;
 function Batch({ rows, offset, offers, singleSize, className }) {
   const grid = useRef(null);
   const [photos, setPhotos] = useState(() => new Set());
+  // Compact phone cards put a third row into the old 300px look-ahead.
+  // On entry, spend bandwidth only on visible photos. Once browsing starts,
+  // restore the normal lead distance, including when returning to a saved row.
+  const [lookAhead, setLookAhead] = useState(() =>
+    offset > 0 || !window.matchMedia("(max-width: 760px)").matches,
+  );
+  useEffect(() => {
+    if (lookAhead || !window.IntersectionObserver) return;
+    if (window.scrollY > 0) { setLookAhead(true); return; }
+    const start = () => setLookAhead(true);
+    window.addEventListener("scroll", start, { once: true, passive: true });
+    return () => window.removeEventListener("scroll", start);
+  }, [lookAhead]);
   const ids = rows.map(row => row.id).join(",");
   useEffect(() => {
     if (!window.IntersectionObserver) return;
@@ -21,14 +34,16 @@ function Batch({ rows, offset, offers, singleSize, className }) {
       setPhotos(previous => {
         const next = new Set(previous);
         for (const { target } of visible) next.add(target.dataset.productId);
-        return next;
+        return next.size === previous.size ? previous : next;
       });
-    }, { rootMargin: "300px 0px" });
-    for (const card of grid.current.children) {
-      if (!photos.has(card.dataset.productId)) observer.observe(card);
+    }, { rootMargin: lookAhead ? "300px 0px" : "0px" });
+    // Eager cards already have photos. Keep one observer for the remaining
+    // batch instead of rebuilding it as each row approaches the viewport.
+    for (const [index, card] of Array.from(grid.current.children).entries()) {
+      if (offset + index >= 2 && !photos.has(card.dataset.productId)) observer.observe(card);
     }
     return () => observer.disconnect();
-  }, [ids, photos]);
+  }, [ids, offset, lookAhead]);
 
   return <div ref={grid} className={className} data-batch={offset / batchSize}>
     {rows.map((product, index) => (

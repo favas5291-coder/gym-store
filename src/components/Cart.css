@@ -244,3 +244,55 @@
     width: 100%;
   }
 }
+
+#app .premium-storefront .gd-storefront .cart-page {
+  --brand-green: #103f3c;
+  --brand-accent: #e7f4ef;
+  --ui-radius: 8px;
+  --panel-radius: 10px;
+  --gd-border: #e4e9ec;
+  padding-top: 20px;
+  max-width: 1220px;
+}
+#app .premium-storefront .cart-page .page-heading { gap: 10px; margin: 0 0 8px; }
+#app .premium-storefront .cart-page .page-heading h1 {
+  margin: 0;
+  font: 750 clamp(21px,2vw,28px)/1.35 Manrope,system-ui,sans-serif;
+  letter-spacing: -.02em;
+  color: #17272a;
+}
+#app .premium-storefront .cart-page .page-heading p { margin: 4px 0; font-size: 13px; }
+#app .premium-storefront .cart-page .cart-refresh { margin-bottom: 10px; font-size: 13px; }
+#app .premium-storefront .cart-page .cart-items > .cart-row { border-radius: 12px; }
+#app .premium-storefront .cart-page .cart-head h2 { font-size: 16px; }
+#app .premium-storefront .cart-page .cart-controls {
+  padding-top: 8px;
+  border-top: 1px solid var(--gd-border);
+}
+#app .premium-storefront .cart-page .cart-thumb { overflow: hidden; }
+#app .premium-storefront .cart-page .cart-price { font-variant-numeric: tabular-nums; }
+#app .premium-storefront .cart-page .cart-summary .price-summary h2 {
+  font: 750 17px/1.4 Manrope,system-ui,sans-serif;
+  color: #162932;
+}
+#app .premium-storefront .cart-page .cart-summary .cart-checkout.button:enabled {
+  border-radius: 28px;
+  background: #d60060;
+  border-color: #d60060;
+  text-transform: none;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0;
+  min-height: 50px;
+  white-space: normal;
+}
+#app .premium-storefront .cart-page .cart-summary .cart-checkout.button:enabled:hover {
+  background: #b40050;
+  border-color: #b40050;
+}
+@media (max-width: 600px) {
+  #app .premium-storefront .gd-storefront .cart-page { padding: 16px 12px 44px; }
+  #app .premium-storefront .cart-page .cart-copy { font-size: 13px; }
+  #app .premium-storefront .cart-page .cart-copy h2 { font-size: 14px; }
+  #app .premium-storefront .cart-page .cart-controls select { max-width: 100%; }
+}

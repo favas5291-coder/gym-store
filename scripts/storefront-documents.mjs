@@ -147,6 +147,47 @@ export function publicCatalogueSnapshot(origin, products) {
   }));
   return { version: 1, brandLinks, origin, observedAt: new Date().toISOString(), entries, collections, homePhotos, shopPhotos, shopPreview, shopLinks };
 }
+// Deliver useful direct links and the responsive opening artwork in the
+// first response. These share the interactive rail's exact layout classes.
+// The saved homepage never embeds live offers or depends on a Render probe.
+function savedEntrance() {
+  const studio = "/media/campaign/women-hoodie";
+  const track = "/media/campaign/men-hoodie";
+  const art = (src, lead) => `<img alt="" width="736" height="736" src="${src}-736.webp?v=3"
+    srcset="${src}-432.webp?v=3 432w, ${src}-736.webp?v=3 736w"
+    sizes="(max-width: 700px) ${lead ? 91 : 9}vw, (max-width: 1023px) 47vw, 33vw"
+    fetchpriority="${lead ? "high" : "low"}" loading="${lead ? "eager" : "lazy"}">`;
+  return `<div class="od-root" data-saved-entrance>
+    <div class="od-banner" style="justify-content:center;min-height:44px">Browse only · Ordering is temporarily paused</div>
+    <header class="market-header market-saved">
+      <div class="market-main">
+        <a href="/" class="market-logo"><img width="720" height="134" src="/brand/gymdrobe-wordmark-green.webp" alt="GymDrobe"></a>
+        <nav class="market-links"><a href="/categories">Categories</a><a href="/brands">Brands</a><a href="/shop">Catalogue</a><a href="/shipping-and-returns.html">Shipping &amp; returns</a><a href="/help">Help</a></nav>
+        <a href="/shop" class="od-search" style="white-space:nowrap;overflow:hidden;font-size:13px">Search products and brands</a>
+        <a href="/categories" class="market-shop">Shop ⌄</a>
+        <a href="/shop" class="market-open">All products</a>
+      </div>
+      <nav class="market-departments"><div><a href="/shop?search=leggings">Leggings</a><a href="/collections/compression-t-shirts">Compression T-shirts</a><a href="/collections/gym-joggers">Gym joggers</a><a href="/collections/gym-bags">Gym bags</a><a href="/shop">All products</a></div></nav>
+      <nav class="market-edits"><a href="/" aria-current="page">All</a><a href="/collections/compression-t-shirts">Compression</a><a href="/collections/gym-joggers">Joggers</a><a href="/collections/gym-bags">Gym bags</a></nav>
+    </header>
+    <section class="gd-editorial" aria-label="Workout collections">
+      <div class="gd-ribbon">✧ THE WORKOUT EDIT ✧</div>
+      <div class="gd-rail-frame"><div class="gd-rail">
+        <a class="gd-story berry" href="/shop?search=leggings">${art(studio, true)}
+          <div class="gd-story-lockup">Studio <i>edit</i></div>
+          <div class="gd-story-caption"><div><small>Studio collection</small><strong>Move freely</strong></div><span>Explore →</span></div></a>
+        <a class="gd-story pine" href="/collections/gym-joggers">${art(track, false)}
+          <div class="gd-story-lockup">Track <i>edit</i></div>
+          <div class="gd-story-caption"><div><small>Training collection</small><strong>Built for reps</strong></div><span>Explore →</span></div></a>
+        <a class="gd-story copper" href="/collections/compression-t-shirts">
+          <picture><source media="(min-width:701px)" srcset="/media/campaign/hero-mobile.webp"><img alt="" style="width:100%;height:100%;object-fit:cover" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="></picture>
+          <div class="gd-story-lockup">Training <i>lab</i></div>
+          <div class="gd-story-caption"><div><small>Compression T-shirts</small><strong>Close fit</strong></div><span>Explore →</span></div></a>
+      </div></div>
+    </section>
+  </div>`;
+}
+
 export async function writeStorefrontDocuments({ directory = path.join(root, "dist"), snapshot, template } = {}) {
   if (snapshot?.version !== 1 || !Array.isArray(snapshot.entries)) throw new Error("Regenerate the public catalogue before the website build");
   template ??= await fs.readFile(path.join(directory, "index.html"), "utf8");
@@ -220,7 +261,11 @@ export async function writeStorefrontDocuments({ directory = path.join(root, "di
     // handler, with an explicit HTML response type for these document routes.
     const filename = route === "/" ? path.join(directory, "index.html") : path.join(directory, route.slice(1));
     await fs.mkdir(path.dirname(filename), { recursive: true });
-    await fs.writeFile(filename, metadataHtml(template, metadata), "utf8");
+    let html = metadataHtml(template, metadata);
+    if (browseOnly && route === "/") {
+      html = html.replace('<div id="app"></div>', () => '<div id="app">' + savedEntrance() + '</div>');
+    }
+    await fs.writeFile(filename, html, "utf8");
   }
   return documents.size;
 }

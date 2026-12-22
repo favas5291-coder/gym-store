@@ -150,11 +150,16 @@ export default function SEOController() {
     if (match && pathname === initialPath.current && !product && !missingProduct &&
         initialSchema.current?.isConnected) return;
 
+    const collectionTitle = /^\/promotions\/[^/]+$/.test(path)
+      ? "Featured collection | GymDrobe"
+      : /^\/brands\/store\/[^/]+$/.test(path) ? "Brand store | GymDrobe"
+      : path === "/play" ? "GymDrobe Play | Training videos"
+      : path === "/find-gear" ? "Find your gear | GymDrobe" : "";
     const title = missingProduct
       ? "Product Not Found | GymDrobe"
       : product
         ? `${name} | GymDrobe`
-        : page?.title ||
+        : collectionTitle || page?.title ||
           (match
             ? "Product | GymDrobe"
             : document.title === "Page Not Found | GymDrobe"

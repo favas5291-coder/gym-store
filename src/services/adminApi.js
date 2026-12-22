@@ -190,3 +190,11 @@ export function setAdminCustomerStatus(
     },
   );
 }
+
+export function requestPromotions(token, suffix = "", options) {
+  return request("/promotions/admin" + suffix, token, options);
+}
+
+export function requestPartnerApplication(token, options) {
+  return request("/promotions/partners", token, options);
+}

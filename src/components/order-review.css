@@ -1,0 +1,19 @@
+.gd-cancel-options {
+  min-width:0;
+  border:0;
+  margin:0 0 16px;
+  padding:0;
+  font-size:14px;
+}
+.gd-cancel-options legend {font-weight:650; color:#172431; padding-block:12px}
+.gd-cancel-options label {display:flex; justify-content:space-between; align-items:center; gap:10px; cursor:pointer; padding:10px 12px; min-height:46px; font-weight:500; line-height:1.4; font-size:14px; border:1px solid #e7e8ed; border-bottom:none}
+.gd-cancel-options label:first-of-type {border-radius:9px 9px 0 0}
+.gd-cancel-options label:last-child {border-bottom:1px solid #e7e8ed; border-radius:0 0 9px 9px}
+.gd-cancel-options label:has(:checked) {background:#fff1f6; color:#be0054}
+.gd-cancel-options label input[type=radio] {width:18px; min-width:18px; height:18px; min-height:18px; accent-color:#d60060; margin:0}
+#app .gd-order-detail .page-heading h1 {font-size:clamp(21px,2vw,28px); letter-spacing:-.025em; font-weight:700}
+#app .gd-order-detail :is(.panel,.bag-item) {border:1px solid #e7e8ed; border-radius:10px; background:white; box-shadow:none}
+#app .gd-order-detail .purchase-actions a.text-link {color:#d60060}
+#app .gd-order-detail .purchase-actions .button.secondary {border-radius:8px; min-height:44px; color:#103f3c; background:#fff}
+#app .gd-order-detail .purchase-actions .button.secondary:enabled:hover {background:#fff1f6; color:#be0054}
+#app .gd-order-detail .order-id {font-size:14px; overflow-wrap:anywhere; color:#5e6573}
