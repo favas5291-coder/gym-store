@@ -174,8 +174,8 @@ function AnalyticsPreferences() {
         </strong>
 
        <p>
-  Allow optional Google Analytics to measure page visits
-  and shopping activity. Google Analytics processes
+  Allow GymDrobe to count promotion views and clicks, and allow
+  optional Google Analytics to measure page visits and shopping activity. Google Analytics processes
   browser, device and network information. Our shopping
   events do not include your name, email, delivery
   address or payment credentials. You can change your
