@@ -48,3 +48,13 @@ export function homeCollections(products = []) {
   const more = pick(trending.length ? trending : available.filter(p => p.isFeatured === true));
   return { available, lead, leadTitle: bestsellers.length ? 'Best sellers' : 'Selected for your routine', fresh, more, moreTitle: trending.length ? 'Trending now' : 'More to explore' };
 }
+
+// No admin calendar, editor or date conversion dependencies on the storefront.
+export const defaultShelves = ["featured", "women", "men", "accessories", "brands", "need"];
+
+export function shelfOrder(layout, screen) {
+  const rows = layout?.[screen];
+  if (!Array.isArray(rows) || !rows.includes("featured") ||
+      !rows.every(id => defaultShelves.includes(id)) || new Set(rows).size !== rows.length) return defaultShelves;
+  return rows;
+}

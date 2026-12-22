@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { keys, layoutBody, move, readLayout, shelfOrder } from "../src/utils/homeMerchandising.js";
+import { shelfOrder, defaultShelves } from "../src/utils/homeCollections.js";
+import { keys, layoutBody, move, readLayout } from "../src/utils/homeMerchandising.js";
 
 test("homepage layouts preserve independent device sorting and convert IST to UTC", () => {
   const form = readLayout();
@@ -17,6 +18,7 @@ test("homepage layouts preserve independent device sorting and convert IST to UT
 });
 
 test("missing, corrupt or unavailable layout data keeps shopping accessible", () => {
+  assert.deepEqual(keys, defaultShelves);
   for (const mobile of [null, [], ["featured", "unknown"], ["featured", "featured"], ["women"]]) {
     assert.deepEqual(shelfOrder({ mobile }, "mobile"), keys);
   }

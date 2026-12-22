@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-r
 import { Bookmark, Search, Share2 } from "lucide-react";
 import BrandPromotion from "../components/BrandPromotion.jsx";
 import BrandPill from "../components/BrandPill.jsx";
-import ProductSection from "../components/ProductSection.jsx";
+import Shop from "./Shop.jsx";
 import { brandKey } from "../utils/brandIdentity.js";
 import { brandStorePath } from "../utils/promotions.js";
 import { getBrandLogos, brandLogoUrl } from "../services/productApi.js";
@@ -65,7 +65,7 @@ function Store({ row }) {
       </div>
     </header>
     {!params.size && <BrandPromotion placement="brand" brand={row.name}/>}
-    <ProductSection storefrontBrand={row.name}/>
+    <Shop storefrontBrand={row.name}/>
   </>;
 }
 

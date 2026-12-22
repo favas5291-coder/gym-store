@@ -6,13 +6,6 @@ export const shelves = {
 };
 export const keys = Object.keys(shelves);
 
-export function shelfOrder(layout, screen) {
-  const rows = layout?.[screen];
-  if (!Array.isArray(rows) || !rows.includes("featured") ||
-      !rows.every(id => keys.includes(id)) || new Set(rows).size !== rows.length) return keys;
-  return rows;
-}
-
 export function readLayout(layout) {
   function screen(name) {
     const saved = layout?.[name];

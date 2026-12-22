@@ -8,8 +8,9 @@ import { STOREFRONT_COLLECTIONS } from "../utils/storefrontCollections.js";
 const ListingPromotion = lazy(() => import("../components/ListingPromotion.jsx")
   .catch(() => ({ default: () => null })));
 
-export default function Shop() {
+export default function Shop({ storefrontBrand } = {}) {
   const { pathname, search } = useLocation();
+  if (storefrontBrand) return <ProductSection storefrontBrand={storefrontBrand} />;
   const path = pathname.replace(/\/+$/, "");
   const collection = Object.hasOwn(STOREFRONT_COLLECTIONS, path) ? STOREFRONT_COLLECTIONS[path] : undefined;
   const params = new URLSearchParams(search);

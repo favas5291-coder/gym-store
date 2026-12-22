@@ -16,22 +16,29 @@ export default function Home() {
   // The catalogue query starts only once a specific department is chosen.
   const [showPromotions, setShowPromotions] = useState(false);
   useEffect(() => {
-    // The shop transition takes priority over below-the-fold imagery.
-    // Allow campaigns to load independently if prefetch is slow or disabled.
-    let active = true;
+    // Prioritise the department links, first product images and any immediate
+    // navigation. Start the optional campaign on approach or when the browser
+    // has finished loading the primary content and has idle capacity.
+    let stopped = false, idle;
     const ready = () => {
-      if (!active) return;
-      active = false;
-      window.clearTimeout(timer);
+      if (stopped) return;
+      stopped = true;
       setShowPromotions(true);
     };
-    const timer = window.setTimeout(ready, 1200);
-    const shop = prefetchRoute("/shop");
-    if (shop) shop.then(ready, ready);
-    else ready();
+    function afterLoad() {
+      if (stopped) return;
+      if (window.requestIdleCallback) idle = window.requestIdleCallback(ready, { timeout: 1000 });
+      else ready();
+    }
+    prefetchRoute("/shop");
+    if (document.readyState === "complete") afterLoad();
+    else window.addEventListener("load", afterLoad, { once: true });
+    window.addEventListener("scroll", ready, { once: true, passive: true });
     return () => {
-      active = false;
-      window.clearTimeout(timer);
+      stopped = true;
+      window.removeEventListener("load", afterLoad);
+      window.removeEventListener("scroll", ready);
+      if (idle !== undefined) window.cancelIdleCallback?.(idle);
     };
   }, []);
   useEffect(() => {

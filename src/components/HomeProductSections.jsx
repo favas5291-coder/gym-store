@@ -1,11 +1,10 @@
 import { Fragment, useState } from "react";
-import { shelfOrder } from "../utils/homeMerchandising.js";
 import HomeBrandGrid from "./HomeBrandGrid.jsx";
 import { useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useCatalog } from "../context/CatalogContext.jsx";
 import { discoveryNeeds, discoveryOffer } from "../utils/discovery.js";
-import { homeCollections } from "../utils/homeCollections.js";
+import { homeCollections, shelfOrder } from "../utils/homeCollections.js";
 import { productDepartment } from "../utils/catalog.js";
 import { homeCategorySizes } from "../utils/responsiveProductImage.js";
 import { ProductImage } from "./StorefrontShared.jsx";
