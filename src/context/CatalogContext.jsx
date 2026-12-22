@@ -263,7 +263,8 @@ export default function CatalogProvider({
   const page = Math.max(1, Math.min(10000, Number.parseInt(new URLSearchParams(search).get("page"), 10) || 1));
   // ImportRepair explicitly checks store visibility once a published revision is ready.
   // Opening, monitoring or refocusing the importer needs only its own job data.
-  const separate = /^\/(?:brands|compare)\/?$/.test(pathname) ||
+  const separate = /^\/promotions\/[^/]+\/?$/.test(pathname) ||
+    /^\/(?:brands|compare)\/?$/.test(pathname) ||
     /^\/admin\/automatic-brand-importer\/?$/.test(pathname) ||
     /^\/(?:supplier|admin\/marketplace)(?:\/|$)/.test(pathname);
 
