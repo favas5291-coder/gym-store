@@ -1,0 +1,84 @@
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowUpRight } from "lucide-react";
+import usePromotions, { measureCampaign } from "../hooks/usePromotions.js";
+import { promotionMedia } from "../utils/promotions.js";
+import "./BrandPromotion.css";
+
+function Artwork({ campaign, priority }) {
+  const desktop = promotionMedia(campaign.image);
+  const mobile = promotionMedia(campaign.mobileImage);
+  const [failed, setFailed] = useState(false);
+  return !failed && (desktop || mobile) ? (
+    <picture className="gd-promo-art">
+      {mobile && <source media="(max-width: 640px)" srcSet={mobile} />}
+      <img src={desktop || mobile} loading={priority ? "eager" : "lazy"} alt="" decoding="async"
+        referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+    </picture>
+  ) : null;
+}
+
+export function CampaignCreative({ campaign, landing = false }) {
+  const logo = promotionMedia(campaign.logo);
+  const Heading = landing ? "h1" : "h2";
+  return <>
+    <div className="gd-promo-text">
+      <div className="gd-promo-brand">
+        {campaign.sponsored && <span>Sponsored</span>}
+        {logo && <img alt="" src={logo} referrerPolicy="no-referrer" loading="lazy"
+          onError={e => { e.currentTarget.hidden = true; }} />}
+        {campaign.brand}
+      </div>
+      <Heading>{campaign.headline}</Heading>
+      {campaign.description && <p>{campaign.description}</p>}
+      {!landing && <span className="gd-promo-cta">{campaign.cta || "Shop collection"} <ArrowUpRight aria-hidden size={19}/></span>}
+    </div>
+    <Artwork key={[campaign.image, campaign.mobileImage].join("|")} campaign={campaign} priority={landing} />
+  </>;
+}
+
+function Placement({ campaign, placement }) {
+  const node = useRef(null);
+  const [eventId] = useState(() => globalThis.crypto?.randomUUID?.());
+  const sent = useRef(false);
+  useEffect(() => {
+    if (!eventId || !node.current || !("IntersectionObserver" in window)) return;
+    let visible = false;
+    function count() {
+      if (visible && !sent.current) {
+        sent.current = measureCampaign(campaign._id, eventId, "impression", placement);
+        if (sent.current) observer.disconnect();
+      }
+    }
+    const observer = new IntersectionObserver(entries => {
+      visible = entries.some(entry => entry.isIntersecting && entry.intersectionRatio >= 0.5);
+      count();
+    }, { threshold: 0.5 });
+    observer.observe(node.current);
+    document.addEventListener("visibilitychange", count);
+    window.addEventListener("gymdrobe-analytics-ready", count);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", count);
+      window.removeEventListener("gymdrobe-analytics-ready", count);
+    };
+  }, [campaign._id, eventId, placement]);
+  return <Link className="gd-promo-card" ref={node} to={"/promotions/" + campaign._id}
+    onClick={() => measureCampaign(campaign._id, eventId, "click", placement)}>
+    <CampaignCreative campaign={campaign} />
+  </Link>;
+}
+
+export default function BrandPromotion({ placement, brand, category, q }) {
+  const query = new URLSearchParams({ placement });
+  if (brand) query.set("brand", brand);
+  if (category) query.set("category", category);
+  if (q) query.set("q", q);
+  const path = "?" + query;
+  const { campaigns } = usePromotions(path);
+  if (!campaigns.length) return null;
+  return <section className="gd-promo" data-placement={placement} aria-label="Featured collections">
+    {campaigns.slice(0, placement === "home" ? 3 : 1).map(campaign =>
+      <Placement key={path + campaign._id} campaign={campaign} placement={placement}/>)}
+  </section>;
+}
