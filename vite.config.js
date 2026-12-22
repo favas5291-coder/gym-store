@@ -36,14 +36,16 @@ function directShoppingRoutes(mode) {
             link.href = "/" + file;
             document.head.append(link);
           }
-          // Both homepage department tiles use the same code. Fetch only
-          // those modules at low priority, never speculative product data.
+          // The department tiles share Shop's code and CSS. Vite waits for the
+          // stylesheet on navigation, so warm it without applying it to Home.
           const network = navigator.connection;
           if (page === "HomeProductSections" && !network?.saveData && !/(^|-)2g$/.test(network?.effectiveType || "")) {
             for (const file of routes.Shop?.assets || []) {
-              if (!file.endsWith(".js") || route.assets.includes(file)) continue;
+              const css = file.endsWith(".css");
+              if ((!css && !file.endsWith(".js")) || route.assets.includes(file)) continue;
               const link = document.createElement("link");
-              link.rel = "modulepreload";
+              link.rel = css ? "preload" : "modulepreload";
+              if (css) link.as = "style";
               link.fetchPriority = "low";
               link.crossOrigin = "anonymous";
               link.href = "/" + file;

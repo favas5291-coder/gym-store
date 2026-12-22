@@ -53,15 +53,29 @@ function useCampaignApproach(lead = false) {
     const tile = target.current.parentElement;
     const rail = tile.closest(".gd-rail");
     const wide = window.matchMedia("(min-width: 701px)");
+    let pending;
     const reveal = () => {
-      if (wide.matches || Math.abs(rail.scrollLeft) > 3 ||
-          tile === document.activeElement) setLoad(true);
+      clearTimeout(pending);
+      if (wide.matches || (tile === document.activeElement && tile.matches(":focus-visible"))) {
+        setLoad(true);
+        return;
+      }
+      if (Math.abs(rail.scrollLeft) <= 3) return;
+      // Tapping a partly visible department can scroll the rail just before
+      // navigation. Do not start all subsequent campaign downloads on a tap.
+      pending = setTimeout(() => {
+        if (!tile.isConnected) return;
+        const bounds = rail.getBoundingClientRect();
+        const card = tile.getBoundingClientRect();
+        if (card.left < bounds.right + bounds.width * .35 && card.right > bounds.left) setLoad(true);
+      }, 100);
     };
     reveal();
     wide.addEventListener("change", reveal);
     rail.addEventListener("scroll", reveal, { passive: true });
     rail.addEventListener("focusin", reveal);
     return () => {
+      clearTimeout(pending);
       wide.removeEventListener("change", reveal);
       rail.removeEventListener("scroll", reveal);
       rail.removeEventListener("focusin", reveal);
