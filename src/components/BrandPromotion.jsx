@@ -3,19 +3,25 @@ import { Link } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
 import usePromotions, { measureCampaign } from "../hooks/usePromotions.js";
 import { promotionMedia } from "../utils/promotions.js";
+import { ProductImage } from "./StorefrontShared.jsx";
+import { orderableOffer } from "../utils/productPurchase.js";
 import "./BrandPromotion.css";
 
 function Artwork({ campaign, priority }) {
   const desktop = promotionMedia(campaign.image);
   const mobile = promotionMedia(campaign.mobileImage);
   const [failed, setFailed] = useState(false);
+  const item = campaign.products[0];
+  const offer = orderableOffer(item);
   return !failed && (desktop || mobile) ? (
     <picture className="gd-promo-art">
       {mobile && <source media="(max-width: 640px)" srcSet={mobile} />}
       <img src={desktop || mobile} loading={priority ? "eager" : "lazy"} alt="" decoding="async"
         referrerPolicy="no-referrer" onError={() => setFailed(true)} />
     </picture>
-  ) : null;
+  ) : <div className="gd-promo-art"><ProductImage
+      decorative product={{ ...item, selectedColor: offer?.color, selectedSize: offer?.size }}
+      eager={priority} sizes="(max-width:640px) 100vw, 50vw" /></div>;
 }
 
 export function CampaignCreative({ campaign, landing = false }) {
