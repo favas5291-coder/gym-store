@@ -52,7 +52,14 @@ export default function OutageGate({ onRecovered }) {
       .catch(() => setItems([]))
       .finally(() => clearTimeout(timer));
     check();
+    const refresh = () => { if (document.visibilityState === "visible" && navigator.onLine !== false) check(); };
+    const interval = setInterval(refresh, 60000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
     return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
       clearTimeout(timer);
       controller.abort();
       active.current?.abort();

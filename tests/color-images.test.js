@@ -341,13 +341,14 @@ async function optionsHarness(
   return {
     bought,
 
-    render() {
+    render(showSupporting = true) {
       state.reset();
 
       const tree =
         module.ProductOptionsContent({
           product,
           onColorChange,
+          showSupporting,
         });
 
       state.run();
@@ -1181,4 +1182,58 @@ test("a blocked product link offers only the requested size with a verified pric
   assert.equal(recovery(switched), undefined);
   const held = await optionsHarness({ ...product, purchasable: false });
   assert.equal(recovery(held.render()), undefined);
+});
+
+
+test("detail bar opens the bag only after a confirmed addition and resets with a new size", async () => {
+  const app = await optionsHarness(fixture());
+  const render = () => app.render(false);
+  const viewBag = tree => nodes(tree).find(row => row.props.className === "button gd-view-bag");
+  const add = tree => nodes(tree).find(row => row.type === "button" && row.props.className === "button");
+
+  const initial = render();
+  assert.ok(button(initial, "Save to wishlist"));
+  assert.equal(viewBag(initial), undefined);
+  await add(initial).props.onClick();
+  assert.equal(app.bought.length, 0);
+  button(render(), "Size M").props.onClick();
+  const ready = add(render());
+  await Promise.all([ready.props.onClick(), ready.props.onClick()]);
+  const confirmed = render();
+  assert.equal(app.bought.length, 1);
+  assert.equal(viewBag(confirmed).props.to, "/cart");
+  assert.equal(add(confirmed), undefined);
+  button(confirmed, "Size L").props.onClick();
+  assert.equal(viewBag(render()), undefined);
+  assert.equal(add(render()).props.disabled, false);
+});
+
+test("detail gallery ignores vertical gestures and keeps colour and size across swipes", async () => {
+  const state = hooks("colour=Blue&size=L");
+  const product = fixture();
+  const module = await compiled("pages/ProductPage.jsx", "ProductDetail", {
+    ...common, ...state,
+    useShoppingTools: () => ({}),
+    useStore: () => ({shoppingKey: key => key, notify() {}}),
+  });
+  const photo = () => {
+    state.reset();
+    const tree = module.ProductDetail({product, products: [product]});
+    state.run();
+    return nodes(tree).find(node => node.props.className === "main-photo");
+  };
+  const start = {isPrimary: true, pointerType: "touch", pointerId: 1, clientX: 210, clientY: 260};
+  const swipe = (x,y) => {
+    const {props} = photo();
+    props.onPointerDown(start);
+    props.onPointerUp({...start, clientX:x, clientY:y, timeStamp:200});
+  };
+  swipe(160, 50);
+  assert.equal(photo().children[0].props.product.image, "/blue.jpg");
+  swipe(70, 250);
+  assert.equal(photo().children[0].props.product.image, "/shared-size-chart.jpg");
+  assert.equal(state.window.location.search, "?colour=Blue&size=L&photo=2");
+  photo().props.onKeyDown({key:"ArrowLeft", preventDefault() {}});
+  assert.equal(state.window.location.search, "?colour=Blue&size=L");
+  assert.equal(photo().children[0].props.product.image, "/blue.jpg");
 });

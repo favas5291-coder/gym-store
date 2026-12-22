@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { useCatalog } from "../context/CatalogContext.jsx";
 import { discoveryNeeds, discoveryOffer } from "../utils/discovery.js";
 import { homeCollections, shelfOrder } from "../utils/homeCollections.js";
+import { orderableOffer } from "../utils/productPurchase.js";
 import { productDepartment } from "../utils/catalog.js";
 import { homeCategorySizes } from "../utils/responsiveProductImage.js";
 import { ProductImage } from "./StorefrontShared.jsx";
@@ -46,7 +47,7 @@ function CategorySection({ title, products, gender, departments, id }) {
   </section>;
 }
 
-export default function HomeProductSections({ layout }) {
+export default function HomeProductSections({ layout, edit }) {
   const [small, setSmall] = useState(() => typeof window !== "undefined" &&
     Boolean(window.matchMedia?.("(max-width: 700px)")?.matches));
   useEffect(() => {
@@ -91,7 +92,38 @@ export default function HomeProductSections({ layout }) {
         {loading && <div className="opening-placeholders" aria-hidden="true"><i/><i/><i/><i/></div>}
         {error && <button type="button" className="button" onClick={publicRoute.active ? publicRoute.refresh : refreshProducts}>Retry collection</button>}
       </section>;
+  const { shortlist, fresh, trending, wellness, premium, budget } = useMemo(() => {
+    const stock = available.map(item => ({ item, offer: orderableOffer(item) }))
+      .filter(row => row.offer);
+    const shortlist = stock.map(row => row.item);
+    return {
+      shortlist,
+      fresh: shortlist.filter(p => (p.isNew ?? p.isNewArrival) === true),
+      trending: shortlist.filter(p => p.isTrending === true),
+      wellness: shortlist.filter(p => ["hydration", "supplements"].includes(productDepartment(p)) ||
+        /recovery|roller|yoga|massag/i.test(p.category)),
+      premium: shortlist.filter(p => p.isPremium === true || p.isFeatured === true),
+      budget: stock.filter(row => row.offer.price < 999).map(row => row.item),
+    };
+  }, [available]);
+  const row = (title, items) => items.length > 0 &&
+    <ProductRow title={title} products={items.slice(0, 8)} />;
+  const edits = {
+    wellness: ["Recovery and hydration", wellness, "/shop?need=recovery"],
+    premium: ["Featured collections", premium, "/brands"],
+    top20: ["Our picks", shortlist.slice(0, 20), "/shop"],
+  };
+  const selection = Object.hasOwn(edits, edit) && edits[edit];
   const blocks = {
+    new: row("New arrivals", fresh),
+    trending: row("Trending now", trending),
+    budget: row("Under ₹999", budget),
+    wellness: row("Recovery and hydration", wellness),
+    play: <section className="gm-section gd-home-play">
+      <Link to="/play"><img src="/media/campaign/hero-desktop.webp" loading="lazy" alt="" width="1920" height="1080" />
+        <span>GymDrobe Play</span><strong>Watch the training edit →</strong>
+      </Link>
+    </section>,
     featured,
     women: <CategorySection title="Women’s workout gear" products={categoryRows} gender="Women" id="categories" />,
     men: <CategorySection title="Men’s workout gear" products={categoryRows} gender="Men" />,
@@ -105,6 +137,10 @@ export default function HomeProductSections({ layout }) {
     </nav>,
   };
   return <>
+    {selection && <section className="gd-home-selection">
+      {selection[1].length ? <ProductRow products={selection[1]} title={selection[0]} grid /> :
+        <Link to={selection[2]}>{selection[0]} · Browse the collection →</Link>}
+    </section>}
     {order.map(id => <Fragment key={id}>
       {id === marker && <div ref={categoriesStart} aria-hidden="true" />}
       {id === marker && categories?.error && !loaded &&

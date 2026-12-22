@@ -26,7 +26,7 @@ export default function WishlistPage() {
     }),
   );
   return (
-    <div className="page">
+    <div className="page gd-wishlist">
       <ShoppingSyncNotice />
       <div className="page-heading">
         <h1>
@@ -36,7 +36,7 @@ export default function WishlistPage() {
           Saved for later →
         </Link>
       </div>
-      <details open={wishlist.length > 4 || undefined}><summary>Search and filter</summary>
+      <details className="gd-wishlist-controls"><summary>Search and filter</summary>
       <div className="browse-controls">
         <div className="field">
           <label htmlFor="wishlist-search">Search your wishlist</label>
@@ -70,7 +70,7 @@ export default function WishlistPage() {
       {result.length ? (
         <div className={`product-grid wishlist-grid${wishlist.length === 1 ? " single-saved" : ""}`}>
           {result.map((product) => (
-            <ProductCard key={product.id} product={product}
+            <ProductCard key={product.id} product={product} fromWishlist
               matchedOffer={product.wishlistColor ? catalogueOffer(product, [product.wishlistColor]) : null}
               photoSizes={wishlist.length === 1 ? "(max-width: 700px) calc(38vw - 15px), 300px" : undefined} />
           ))}

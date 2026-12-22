@@ -129,7 +129,7 @@ try {
           assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,route);
         }
         await p.goto(fixture.url+'/wishlist');await p.waitForLoadState('networkidle');
-        assert.equal(await p.getByRole('navigation',{name:'Shopping navigation'}).getByRole('link',{name:'Wishlist',exact:true}).getAttribute('aria-current'),'page');
+        assert.equal(await p.getByRole('link',{name:/^Wishlist, \d+ saved items$/}).getAttribute('aria-current'),'page');
         await p.goto(fixture.url+'/account');await p.waitForLoadState('networkidle');await p.locator('.gd-account-stats[aria-busy="false"]').waitFor();
         const [catalogueResponse] = await Promise.all([
           p.waitForResponse(response =>

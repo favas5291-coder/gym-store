@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { serve } from "./shoppable-server.mjs";
 
@@ -8,6 +8,8 @@ assert.equal(navigationOnly, true);
 assert.ok(items.length);
 const server = await serve(4298, "dist");
 const origin = "http://127.0.0.1:4298";
+const output = "test-results/storefront";
+await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 try {
   for (const width of [375, 1440]) {
@@ -46,11 +48,32 @@ try {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, path);
     }
     await visit("/");
+    await page.locator(".gd-rail").waitFor();
+    assert.equal(await page.locator(".od-intro h1").count(), 0);
+    const hero = page.locator(".gd-story").first();
+    await hero.locator("img").evaluate(image => image.decode());
+    for (const viewport of width === 375 ? [320,375,390,430,768] : [1024,1366,1440,1920]) {
+      await page.setViewportSize({width:viewport, height: viewport < 1024 ? 844 : 1024});
+      const box = await hero.boundingBox();
+      assert.ok(Math.abs(box.height - box.width) < 2, JSON.stringify(box));
+      const ratio = viewport < 701 ? .91 : viewport < 1024 ? .468 : .3276;
+      assert.ok(Math.abs(box.width - viewport * ratio) < 7, JSON.stringify({viewport, box}));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+      await page.screenshot({path:output + "/saved-home-" + viewport + ".png"});
+    }
+    await page.setViewportSize({width,height:880});
+    await hero.focus();
+    await hero.press("ArrowRight");
+    assert.equal(await page.locator(".gd-rail > a").nth(1).evaluate(el => el === document.activeElement),true);
+    await visit("/categories");
+    await page.locator(".market-switch button").last().click();
+    assert.equal(new URL(page.url()).searchParams.get("view"),"brands");
+    await visit("/shop");
     const cards = page.locator(".od-grid a");
     assert.equal(await cards.count(), Math.min(items.length, 24));
     if (items.length > 24) {
-      await page.locator(".od-more").click();
-      assert.equal(await cards.count(), Math.min(items.length, 48));
+      await cards.last().scrollIntoViewIfNeeded();
+      await cards.nth(Math.min(items.length,48) - 1).waitFor();
     }
     const chosen = await cards.first().locator("strong").innerText();
     await page.locator(".od-search input").fill(chosen);
@@ -81,10 +104,13 @@ try {
     await visit("/shop");
     assert.deepEqual(unexpected, []);
     assert.deepEqual(errors, []);
+    await page.locator(".od-search input").fill("yoga");
+    const expectedUrl = page.url();
     mode = "healthy";
     await page.locator(".od-banner button").click();
     await page.locator("[data-outage-directory]").waitFor({ state: "detached" });
     await page.locator(".premium-storefront").waitFor();
+    assert.equal(page.url(), expectedUrl);
     await page.close();
     console.log("Verified browse-only routes, order blocking and recovery at width", width);
   }

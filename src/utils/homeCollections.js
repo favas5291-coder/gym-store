@@ -50,7 +50,7 @@ export function homeCollections(products = []) {
 }
 
 // No admin calendar, editor or date conversion dependencies on the storefront.
-export const defaultShelves = ["featured", "women", "men", "accessories", "brands", "need"];
+export const defaultShelves = ["featured", "women", "men", "accessories", "brands", "need", "new", "trending", "budget", "wellness", "play"];
 
 export function shelfOrder(layout, screen) {
   const rows = layout?.[screen];

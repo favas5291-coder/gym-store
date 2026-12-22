@@ -677,6 +677,21 @@ function ProductOptionsContent({
   );
   const singleUnit = product.availabilityOptions?.length > 0 && quantityLimit <= 1 && quantity === "1";
 
+  const wishlistButton = (
+    <button
+      type="button"
+      className={showSupporting ? "button secondary full " + (saved ? "saved" : "") : "gd-purchase-heart"}
+      aria-label={saved ? "Remove from wishlist" : "Save to wishlist"}
+      aria-pressed={saved}
+      disabled={busy}
+      style={touchTarget}
+      onClick={() => toggleWishlist(product, color)}
+    >
+      <Heart filled={saved} />
+      {showSupporting && (saved ? "Wishlisted" : "Save to wishlist")}
+    </button>
+  );
+
   return (
     <div
       className="product-options"
@@ -1018,16 +1033,21 @@ function ProductOptionsContent({
 
       <div ref={actionSlot} className="purchase-action-slot">
       <div className={`purchase-actions product-primary-actions${floatingActions && (!purchaseDisabled || busy) ? " is-floating" : ""}`}>
-        <button
-          type="button"
-          className="button"
-          disabled={purchaseDisabled || added}
-          aria-describedby={`${stockId} ${errorId}`}
-          style={touchTarget}
-          onClick={() => purchase("bag")}
-        >
-          {buttonLabel}
-        </button>
+        {!showSupporting && wishlistButton}
+        {added && !showSupporting && !busy ? (
+          <Link className="button gd-view-bag" to="/cart">View Bag</Link>
+        ) : (
+          <button
+            type="button"
+            className="button"
+            disabled={purchaseDisabled || added}
+            aria-describedby={`${stockId} ${errorId}`}
+            style={touchTarget}
+            onClick={() => purchase("bag")}
+          >
+            {buttonLabel}
+          </button>
+        )}
 
         <button
           type="button"
@@ -1081,25 +1101,7 @@ function ProductOptionsContent({
         </div>
       )}
 
-      <button
-        type="button"
-        className={
-          "button secondary full " +
-          (saved ? "saved" : "")
-        }
-        aria-pressed={saved}
-        disabled={busy}
-        style={touchTarget}
-        onClick={() =>
-          toggleWishlist(product, color)
-        }
-      >
-        <Heart filled={saved} />
-
-        {saved
-          ? "Wishlisted"
-          : "Save to wishlist"}
-      </button>
+      {showSupporting && wishlistButton}
 
       {showTryOn && !busy && (
         <div className="product-secondary-tool">

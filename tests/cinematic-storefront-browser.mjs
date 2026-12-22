@@ -484,7 +484,7 @@ try{
  });
  const buy=await context(390);
  await check('Mobile menu, filter drawer, pincode and Buy Now',async()=>{
-  await visit(buy.p,'/');await buy.p.getByRole('navigation',{name:'Shopping navigation'}).getByRole('link',{name:'Categories',exact:true}).click();await buy.p.getByRole('heading',{name:'Shop by category',exact:true}).waitFor();
+  await visit(buy.p,'/');await buy.p.getByRole('link',{name:'Shop',exact:true}).first().click();await buy.p.getByRole('heading',{name:'Shop by category',exact:true}).waitFor();
   await visit(buy.p,'/shop');await buy.p.getByRole('button',{name:'Filters',exact:true}).click();await buy.p.getByRole('dialog').waitFor();await buy.p.keyboard.press('Escape');
   await visit(buy.p,`/product/${fixtureProductId}`);await choose(buy.p);
   const pin=buy.p.locator('.delivery-pincode input');if(await pin.count()){await pin.fill('12');await pin.press('Enter');assert.ok(await buy.p.locator('.delivery-pincode [aria-invalid="true"]').count());await pin.fill('673001');await pin.press('Enter');}
@@ -515,7 +515,7 @@ try{
    await v.p.locator('.athletic-category-grid a').first().waitFor({state:'visible'});
    assert.ok(await v.p.getByRole('combobox',{name:'Search products'}).isVisible());
    assert.ok(await v.p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-   if(width<1024) assert.deepEqual(await v.p.getByRole('navigation',{name:'Shopping navigation'}).getByRole('link').allTextContents(),['Home','Categories','Wishlist','Cart','Account']);
+   if(width<1024) assert.deepEqual(await v.p.getByRole('navigation',{name:'Shopping navigation'}).getByRole('link').allTextContents(),['Offers','Home','Play','Account']);
   });await v.c.close();
  }
  await check('Returning athletic homepage shows the first department action in the mobile viewport and opens real shopping routes', async () => {
@@ -527,7 +527,7 @@ try{
    assert.ok(await heading.isVisible());
    assert.equal(await view.p.locator('.gs-idle-hint').getAttribute('aria-hidden'), 'true');
    const tiles = view.p.locator('.department-tile');
-   assert.deepEqual(await tiles.allTextContents(), ['Women’s','Men’s']);
+   assert.deepEqual(await tiles.evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label'))), ['Women’s','Men’s']);
    const firstAction = await tiles.first().locator('span').boundingBox();
    const navigation = await view.p.getByRole('navigation', { name: 'Shopping navigation' }).boundingBox();
    assert.ok(firstAction.y + firstAction.height <= navigation.y);

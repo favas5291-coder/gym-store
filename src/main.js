@@ -60,3 +60,6 @@ if (window.__GYMDROBE_NAVIGATION_ONLY__ === true) {
 import "./native/shopping-navigation.css";
 import "./styles/approved-theme.css";
 import "./styles/home-editorial.css";
+
+import "./components/MarketShell.css";
+import "./styles/market-home.css";

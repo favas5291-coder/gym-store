@@ -71,6 +71,7 @@ import EmptyState from "../components/EmptyState.jsx";
 import GuestOrderAccess from "../components/GuestOrderAccess.jsx";
 import PaymentRecovery from "../components/PaymentRecovery.jsx";
 import Modal from "../components/Modal.jsx";
+import "../components/order-review.css";
 
 function showMoney(value) {
   const amount = recordedAmount(value);
@@ -719,7 +720,7 @@ function OrderDetail({
     "Not recorded";
 
   return (
-    <div className="page narrow">
+    <div className="page narrow gd-order-detail">
       <Link
         className="text-link"
         to="/orders"
@@ -865,7 +866,7 @@ function OrderDetail({
 
             const path =
               id != null
-                ? productPath(id)
+                ? productPath(id, item)
                 : null;
 
             const unit = recordedAmount(
@@ -1419,6 +1420,24 @@ function OrderDetail({
               </p>
             )}
 
+            <fieldset className="gd-cancel-options" disabled={busy}>
+              <legend>Why do you want to cancel?</legend>
+              {[
+                "Duplicate order",
+                "Delivery date is too late",
+                "Wrong size or colour",
+                "I forgot to apply a coupon",
+                "Found a better offer",
+                "I no longer need this product",
+                "I need to change my address or phone number",
+              ].map(option =>
+                <label key={option}>
+                  {option}
+                  <input type="radio" name="cancel-preset"
+                    checked={reason === option} onChange={() => setReason(option)}/>
+                </label>
+              )}
+            </fieldset>
             <div className="field">
               <label htmlFor="order-cancel-reason">
                 Cancellation reason
@@ -1426,7 +1445,8 @@ function OrderDetail({
 
               <textarea
                 id="order-cancel-reason"
-                rows={4}
+                placeholder="Choose a reason above or enter your own"
+                rows={2}
                 required
                 minLength={5}
                 maxLength={500}

@@ -3,6 +3,7 @@ import VerificationPanel from "../components/VerificationPanel.jsx";
 import ShoppingReminder from "../components/ShoppingReminder.jsx";
 import useTouchTap from "../hooks/useTouchTap.js";
 import "../styles/product-gallery-mobile.css";
+import "../styles/product-detail.css";
 import { isNativeApp } from "../native/platform.js";
 import { ArrowRight } from "lucide-react";
 import {
@@ -314,6 +315,37 @@ function ProductDetail({
   }
 
   const openPhotoTouch = useTouchTap(openViewer);
+  const swipeStart = useRef(null);
+  const swipedAt = useRef(-Infinity);
+  function movePhoto(direction) {
+    const next = photoIndex + direction;
+    if (next < 0 || next >= images.length) return;
+    choosePhoto(next);
+    const strip = mainPhotoButton.current?.parentElement?.querySelector(".thumbnails");
+    const thumb = strip?.children[next];
+    if (thumb && strip.scrollWidth > strip.clientWidth) {
+      const centre = thumb.getBoundingClientRect().left - strip.getBoundingClientRect().left
+        + (thumb.clientWidth - strip.clientWidth) / 2;
+      strip.scrollBy({ left: centre });
+    }
+  }
+
+  function startSwipe(event) {
+    swipeStart.current = event.isPrimary && images.length > 1 && event.pointerType !== "mouse"
+      ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+  }
+
+  function finishSwipe(event) {
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    if (!start || start.id !== event.pointerId) return;
+    const dx = event.clientX - start.x;
+    if (Math.abs(dx) < 40 || Math.abs(dx) < 1.6 * Math.abs(event.clientY - start.y)) return;
+    // Some mobile browsers dispatch a click after swiping. Only suppress that
+    // pointer click. Keyboard and screen reader activation should still zoom.
+    swipedAt.current = event.timeStamp;
+    movePhoto(dx < 0 ? 1 : -1);
+  }
 
   function closeViewer() {
     if (!closingViewer.current) {
@@ -537,7 +569,19 @@ function ProductDetail({
             style={{ "--gd-gallery-aspect": mainPhotoAspect }}
             onLoadCapture={rememberMainPhotoAspect}
             {...openPhotoTouch}
-            onClick={openViewer}
+            data-swipe={images.length > 1 || undefined}
+            onPointerDown={startSwipe}
+            onPointerCancel={() => { swipeStart.current = null; }}
+            onPointerUp={finishSwipe}
+            onClick={event => {
+              if (!event.detail || event.timeStamp - swipedAt.current > 400) openViewer();
+            }}
+            onKeyDown={event => {
+              if (images.length > 1 && ["ArrowRight", "ArrowLeft"].includes(event.key)) {
+                event.preventDefault();
+                movePhoto(event.key === "ArrowRight" ? 1 : -1);
+              }
+            }}
             aria-label={
               `Enlarge ${product.name} image`
             }
@@ -603,11 +647,18 @@ function ProductDetail({
               </p>
             )}
 
-          <p className="muted">
-            {activePhoto
-              ? "Select an image to view it larger."
-              : "Product photography is currently unavailable."}
-          </p>
+          <div className="gd-gallery-tools">
+            <button type="button" onClick={share} aria-label="Share product">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M7.7 10.6 16 6M7.7 13.4 16 18" />
+                <circle cx="5" cy="12" r="3" /><circle cx="19" cy="5" r="3" /><circle cx="19" cy="19" r="3" />
+              </svg>
+              Share
+            </button>
+            <span role="status">{activePhoto
+              ? (images.length > 1 ? `Photo ${photoIndex + 1} of ${images.length} · ` : "") + "Select to zoom"
+              : "Photo unavailable"}</span>
+          </div>
 
           <ProductVideo product={product} />
         </div>
@@ -913,13 +964,6 @@ function ProductDetail({
               Need help choosing?
             </Link>
 
-            <button
-              type="button"
-              className="text-link"
-              onClick={share}
-            >
-              Share product <ArrowRight className="premium-control-arrow" size={16} strokeWidth={1.7} aria-hidden="true" />
-            </button>
           </div>
         </div>
       </div>

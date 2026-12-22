@@ -1,0 +1,154 @@
+/* Scope detail styles to the public product route. The same options also
+   appear in quick-add, where the extra wishlist text remains visible. */
+#app .premium-storefront .gd-storefront .product-page {
+  --brand-green: #103f3c;
+  --brand-accent: #e7f4ef;
+  --ui-radius: 8px;
+  --panel-radius: 10px;
+  max-width: 1320px;
+  padding-top: 16px;
+}
+#app .premium-storefront .product-page .product-detail-layout { gap: clamp(24px,4vw,64px); }
+#app .premium-storefront .product-page .gd-color-gallery { top: 140px; }
+#app .premium-storefront .product-page .main-photo[data-swipe] { touch-action: pan-y pinch-zoom; }
+#app .premium-storefront .product-page .gd-gallery-tools {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #52636d;
+  margin: 4px 0;
+}
+#app .premium-storefront .product-page .gd-gallery-tools button {
+  color: #17262e;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  font: inherit;
+  font-weight: 650;
+  min-height: 44px;
+  background: white;
+  border: 1px solid #e5e9ed;
+  border-radius: 24px;
+  box-shadow: 0 2px 8px #2337450a;
+}
+#app .premium-storefront .product-page .product-brand {
+  margin: 0;
+  color: #103f3c;
+  font-size: 14px;
+  font-weight: 750;
+  letter-spacing: 0;
+  text-transform: none;
+}
+#app .premium-storefront .product-page .product-info h1 {
+  font: 650 clamp(18px,1.75vw,27px)/1.32 Manrope,system-ui,sans-serif;
+  margin: 6px 0 10px;
+  letter-spacing: -.015em;
+  color: #162631;
+  overflow-wrap: anywhere;
+}
+#app .premium-storefront .product-page .product-info > .muted { font-size: 13px; margin-block: 6px; }
+#app .premium-storefront .product-page .product-info .detail-rating {
+  margin: 0 0 10px;
+  font-size: 14px;
+  color: #192b35;
+}
+#app .premium-storefront .product-page .product-info .detail-price strong { font-size: 22px; font-weight: 750; }
+#app .premium-storefront .product-page .product-options { gap: 8px; }
+#app .premium-storefront .product-page .product-options .option-list button { border-radius: 8px; }
+#app .premium-storefront .product-page .product-options .option-list button[aria-pressed=true]:enabled {
+  color: #ac004d;
+  border-color: currentColor;
+  background: #fff4f8;
+}
+#app .premium-storefront .product-page .product-options legend {
+  color: #192b35;
+  font-size: 14px;
+  letter-spacing: 0;
+  font-weight: 700;
+  text-transform: none;
+}
+#app .premium-storefront .product-page .product-info .product-description summary { font-size: 14px; font-weight: 650; }
+#app .premium-storefront .product-page .product-info .product-description { border-color: #e7ebed; }
+#app .premium-storefront .product-page .product-options .product-primary-actions {
+  grid-template-columns: 48px repeat(2,minmax(0,1fr));
+  gap: 8px;
+  align-items: center;
+}
+#app .premium-storefront .product-page .gd-purchase-heart {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  padding: 0;
+  background: #fff0f5;
+  border: 0;
+  color: #d60060;
+}
+#app .premium-storefront .product-page .gd-purchase-heart[aria-pressed=true] { background: #ffe0ed; }
+#app .premium-storefront .product-page .product-options .product-primary-actions .button {
+  border-radius: 28px;
+  letter-spacing: 0;
+  font-weight: 700;
+  font-size: 14px;
+  text-transform: none;
+  white-space: normal;
+  line-height: 1.2;
+  padding-inline: 6px;
+}
+#app .premium-storefront .product-page .product-options .product-primary-actions :is(.button:not(.secondary):enabled, .gd-view-bag) {
+  background: #d60060;
+  color: white !important;
+  border-color: #d60060;
+}
+#app .premium-storefront .product-page .product-options .product-primary-actions :is(.button:not(.secondary):enabled, .gd-view-bag):hover {
+  background: #b40050;
+  border-color: #b40050;
+}
+#app .premium-storefront .product-page .product-options .product-primary-actions .buy-now {
+  color: #103f3c !important;
+  border-color: #103f3c;
+}
+#app .premium-storefront .product-page .purchase-feedback {
+  margin: 0;
+  border-radius: 8px;
+  border: 0;
+  color: white;
+  background: #162932;
+}
+#app .premium-storefront .product-page .purchase-feedback a { color: inherit; }
+#app .premium-storefront .product-page .gm-section { padding: 16px 0; }
+#app .premium-storefront .product-page .gm-section-head { margin-bottom: 12px; }
+#app .premium-storefront .product-page .gm-section-head h2 {
+  font: 750 clamp(16px,1.65vw,23px)/1.25 Manrope,system-ui,sans-serif;
+  letter-spacing: -.02em;
+}
+@media (max-width: 1023px) {
+  #app .premium-storefront .product-page .gd-color-gallery { top: 72px; }
+}
+@media (max-width: 760px) {
+  #app .premium-storefront .gd-storefront .product-page { padding-top: 6px; padding-inline: 20px; }
+  #app .premium-storefront .product-page .product-detail-layout { grid-template-columns: minmax(0,1fr); gap: 10px; }
+  #app .premium-storefront .product-page .gd-color-gallery { position: static; }
+  #app .premium-storefront .product-page .breadcrumb { font-size: 11px; margin-bottom: 8px; }
+  #app .premium-storefront .product-page .product-options .product-primary-actions {
+    grid-template-columns: 44px repeat(2,minmax(0,1fr));
+    gap: 6px;
+  }
+  #app .premium-storefront .product-page .product-options .product-primary-actions .button {
+    font-size: 13px;
+    min-height: 46px;
+    height: 46px;
+  }
+  #app .premium-storefront .product-page .product-options .product-primary-actions.is-floating {
+    padding-block: 8px;
+    background: white;
+    border-color: #e7ebef;
+  }
+  #app .premium-storefront .product-page .gm-product-track {
+    grid-auto-columns: max(154px,43vw);
+    gap: 10px;
+  }
+}

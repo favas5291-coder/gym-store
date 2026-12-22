@@ -26,6 +26,33 @@ export default function HomeLayout({ board, busy, mutate }) {
   return <details className="bp-panel gd-layout">
     <summary>Homepage builder · Arrange collections</summary>
     <p>Drag cards or use the arrows. Your changes remain here until you publish both layouts.</p>
+    <div className="gd-style-controls">
+      <label>Campaign ribbon
+        <input maxLength={42} value={form.style.ribbon} onChange={e =>
+          setForm({ ...form, style: { ...form.style, ribbon: e.target.value } })} />
+      </label>
+      <label>Colour theme
+        <select value={form.style.palette} onChange={e =>
+          setForm({ ...form, style: { ...form.style, palette: e.target.value } })}>
+          <option value="peach">Peach</option><option value="mint">Mint</option>
+          <option value="berry">Berry</option><option value="night">Midnight</option>
+        </select>
+      </label>
+      <label className="gd-layout-enabled"><input type="checkbox" checked={form.style.rotate}
+        onChange={e => setForm({ ...form, style: { ...form.style, rotate: e.target.checked } })} />
+        Rotate campaigns</label>
+      {board.layouts?.length > 1 && <label>Restore a layout into the editor
+        <select value="" onChange={e => {
+          const record = board.layouts.find(entry => String(entry.revision) === e.target.value);
+          if (record && window.confirm("Replace the unsaved preview with this version?")) setForm(readLayout(record.layout));
+        }}>
+          <option value="">Select a published version</option>
+          {[...board.layouts].reverse().map(entry => <option key={entry.revision} value={entry.revision}>
+            Version {entry.revision} · {toIST(entry.at).replace("T"," ")} IST
+          </option>)}
+        </select>
+      </label>}
+    </div>
     <div className="bp-actions">
       {["mobile", "desktop"].map(key =>
         <button type="button" key={key} aria-pressed={screen === key} onClick={() => setScreen(key)}>
@@ -70,7 +97,9 @@ export default function HomeLayout({ board, busy, mutate }) {
         <label>Preview order at (IST)<input type="datetime-local" value={preview}
           onChange={event => setPreview(event.target.value)} /></label>
         <div className={"gd-layout-preview " + screen}>
-          <span>Departments</span><span>Eligible campaigns</span>
+          <span>Departments</span>
+          <div className="gd-ribbon" data-palette={form.style.palette}>{form.style.ribbon}</div>
+          <span>Eligible campaigns</span>
           {visible.map(row => <strong key={row.id}>{shelves[row.id]}</strong>)}
           <span>Shopping support</span>
         </div>

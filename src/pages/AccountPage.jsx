@@ -4,13 +4,11 @@ import { Link, useNavigate } from "react-router-dom";
 import { Package, MapPin, Heart, Bookmark, ChevronRight } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useStore } from "../context/StoreContext.jsx";
+import { prepareOrderList } from "../utils/customerOrders.js";
+import { BuyAgain, RecentOrders } from "../components/OrderStrip.jsx";
 import { getOrders } from "../services/orderApi.js";
 import { getAddresses } from "../services/addressApi.js";
 import AccountLayout, { AccountMenu, openProfile } from "../components/AccountLayout.jsx";
-
-function orderId(order) { return order?.orderNumber || order?.id || order?._id || ""; }
-function statusLabel(value) { return String(value || "confirmed").replace(/-/g, " ").replace(/\b\w/g, letter => letter.toUpperCase()); }
-function formatDate(value) { const date = new Date(value); return value && !Number.isNaN(date.getTime()) ? date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : ""; }
 
 const quickActions = [["/orders", "My orders", Package], ["/addresses", "Saved addresses", MapPin], ["/wishlist", "Wishlist", Heart], ["/saved", "Saved for later", Bookmark]];
 
@@ -39,15 +37,21 @@ export default function AccountPage() {
       const [orderResult, addressResult] = await Promise.allSettled([getOrders(token), getAddresses(token)]);
       if (cancelled) return;
       const errors = {};
-      if (orderResult.status === "fulfilled" && Array.isArray(orderResult.value)) setOrders(orderResult.value);
-      else { setOrders([]); errors.orders = orderResult.reason?.message || "Orders could not be loaded."; }
+      if (orderResult.status === "fulfilled") {
+        try {
+          setOrders(prepareOrderList(orderResult.value, user.id || user._id));
+        } catch {
+          setOrders([]);
+          errors.orders = "Please refresh to verify your order history.";
+        }
+      } else { setOrders([]); errors.orders = orderResult.reason?.message || "Orders could not be loaded."; }
       if (addressResult.status === "fulfilled" && Array.isArray(addressResult.value)) setAddresses(addressResult.value);
       else { setAddresses([]); errors.addresses = addressResult.reason?.message || "Saved addresses could not be loaded."; }
       setDataErrors(errors); setLoading(false);
     }
     loadAccount();
     return () => { cancelled = true; };
-  }, [user?.id, token, reloadAttempt]);
+  }, [user?.id, user?._id, token, reloadAttempt]);
 
   const activeOrders = useMemo(() => orders.filter(order => !["delivered", "cancelled", "returned", "refunded"].includes(String(order?.status || "").toLowerCase())).length, [orders]);
   const defaultAddress = addresses.find(address => address.isDefault);
@@ -79,9 +83,6 @@ export default function AccountPage() {
   }
 
   return <AccountLayout title="Account overview">
-    <nav className="gd-account-quick" aria-label="Quick account actions">
-      {quickActions.map(([to, label, Icon]) => <Link to={to} key={to}><Icon size={22} aria-hidden="true"/><span>{label}</span><ChevronRight size={16} aria-hidden="true"/></Link>)}
-    </nav>
     <section className="gd-account-summary" aria-labelledby="account-overview-title">
       <h2 id="account-overview-title">Account overview</h2>
       <div className="gd-account-stats" aria-busy={loading}>
@@ -90,13 +91,16 @@ export default function AccountPage() {
       </div>
     </section>
     {Object.keys(dataErrors).length > 0 && <div className="gd-account-notice" role="alert"><strong>Some account details are unavailable.</strong><p>{Object.values(dataErrors).join(" ")}</p><button type="button" onClick={() => setReloadAttempt(attempt => attempt + 1)}>Retry account details</button></div>}
-    <InboxInvitation/>
-    <p><Link to="/account/partnerships">Brand and creator partnerships <span aria-hidden="true">→</span></Link></p>
     <section className="gd-account-recent" aria-labelledby="account-recent-title">
       <div className="gd-account-section-heading"><h2 id="account-recent-title">Recent orders</h2><Link to="/orders">View all<ChevronRight size={16} aria-hidden="true"/></Link></div>
-      {loading ? <div className="gd-account-skeleton" role="status">Loading your recent orders…</div> : dataErrors.orders ? <p className="gd-account-muted">Your recent orders could not load. Use Retry account details to try again.</p> : recentOrders.length === 0 ? <div className="gd-account-empty"><Package size={26} aria-hidden="true"/><h3>Your next workout starts here</h3><p>You haven't placed an order yet.</p><Link to="/shop">Explore the collection<ChevronRight size={16} aria-hidden="true"/></Link></div> : <div className="gd-account-order-list">{recentOrders.map(order => <Link className="gd-account-order" key={order.id || order._id || orderId(order)} to={`/orders/${encodeURIComponent(order.id || order._id || orderId(order))}`}><Package size={20} aria-hidden="true"/><span><strong>{orderId(order)}</strong><small>{formatDate(order.createdAt)}</small></span><em>{statusLabel(order.status)}</em><ChevronRight size={16} aria-hidden="true"/></Link>)}</div>}
+      {loading ? <div className="gd-account-skeleton" role="status">Loading your recent orders…</div> : dataErrors.orders ? <p className="gd-account-muted">Your recent orders could not load. Use Retry account details to try again.</p> : recentOrders.length === 0 ? <div className="gd-account-empty"><Package size={26} aria-hidden="true"/><h3>Your next workout starts here</h3><p>You haven't placed an order yet.</p><Link to="/shop">Explore the collection<ChevronRight size={16} aria-hidden="true"/></Link></div> : <RecentOrders orders={recentOrders}/>}
     </section>
+    {!loading && !dataErrors.orders && <BuyAgain orders={orders}/>}
+    <nav className="gd-account-quick" aria-label="Quick account actions">
+      {quickActions.map(([to, label, Icon]) => <Link to={to} key={to}><Icon size={22} aria-hidden="true"/><span>{label}</span><ChevronRight size={16} aria-hidden="true"/></Link>)}
+    </nav>
     <AccountMenu/>
+    <InboxInvitation/>
     <details className="gd-account-profile" id="profile-details">
       <summary>Personal information<span>Edit your name and mobile number</span></summary>
         <form

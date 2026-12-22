@@ -49,6 +49,7 @@ export default function ProductCard({
   matchedOffer,
   singleSize = false,
   rememberSwatch = false,
+  fromWishlist = false,
   priority = false,
   featured = false,
   photoSizes = featured ? featuredProductSizes : productGridSizes,
@@ -193,6 +194,20 @@ export default function ProductCard({
     selectedSize: quickColor?.id === item.id ? quickColor.size : initialQuickSize,
   };
 
+  const heart = (
+    <IconButton
+      className={`card-heart ${saved ? "saved" : ""}`}
+      label={`${saved ? "Remove" : "Save"} ${item.name} ${saved ? "from" : "to"} wishlist`}
+      aria-pressed={saved}
+      onClick={() => toggleWishlist(item, initialQuickColor)}
+    >
+      <HeartIcon size={19} strokeWidth={1.7} fill={saved ? "currentColor" : "none"} aria-hidden="true" />
+    </IconButton>
+  );
+  const quickLabel = fromWishlist && !initialQuickSize && item.sizes?.length > 1
+    ? "Select size"
+    : "Quick add";
+
   return (
     <article className="gm-product-card" data-product-id={item.id ?? item._id} onMouseEnter={warmAlternate} onFocus={warmAlternate}>
       <div className="gm-product-visual">
@@ -227,14 +242,14 @@ export default function ProductCard({
           </span>
         )}
 
-        <IconButton
-          className={`card-heart ${saved ? "saved" : ""}`}
-          label={`${saved ? "Remove" : "Save"} ${item.name} ${saved ? "from" : "to"} wishlist`}
-          aria-pressed={saved}
-          onClick={() => toggleWishlist(item, initialQuickColor)}
-        >
-          <HeartIcon size={19} strokeWidth={1.7} fill={saved ? "currentColor" : "none"} aria-hidden="true" />
-        </IconButton>
+        {featured && heart}
+        {!featured && <div className="gm-card-compare">
+          <button type="button" aria-label={`${isCompared ? "Added to comparison" : "Compare"} ${item.name}`} title={isCompared ? "Remove from comparison" : "Compare"} aria-pressed={isCompared} onClick={() => toggleCompare(item)}>
+            {isCompared ? <Check size={15} aria-hidden="true" /> : <ArrowLeftRight size={15} aria-hidden="true" />}
+            <span className="sr-only">{isCompared ? "Added" : "Compare"}</span>
+          </button>
+          {isCompared && <Link to="/compare" aria-label="Compare now">Compare now</Link>}
+        </div>}
 
         {sold && (
           <span className="gm-stock-label">
@@ -304,7 +319,7 @@ export default function ProductCard({
             : sold ? "Out of stock" : "Temporarily unavailable"}
         </p>
 
-        {Array.isArray(item.colors) && item.colors.length > 0 && <div className="card-colors" role="group" aria-label={`${item.name} colours`}>
+        {Array.isArray(item.colors) && item.colors.length > 1 && <div className="card-colors" role="group" aria-label={`${item.name} colours`}>
           {item.colors.slice(0, 4).map(color => <button type="button" key={color} aria-label={`Preview ${color} ${item.name}`} aria-pressed={initialQuickColor === color} title={color} onClick={() => previewColor(color)}>
             <span aria-hidden="true" style={{ backgroundColor: typeof CSS !== "undefined" && CSS.supports("color", color) ? color : "#b2b2a5" }} />
           </button>)}
@@ -312,12 +327,14 @@ export default function ProductCard({
         </div>}
 
         <div className="gm-product-card-cta">
+          {!featured && heart}
           {available ? (
             <PremiumButton
               className="button full"
-              aria-label={`Quick add ${item.name}`}
+              aria-label={`${quickLabel} ${item.name}`}
+              aria-haspopup="dialog"
               onClick={openQuick}
-            >Quick add</PremiumButton>
+            >{quickLabel}</PremiumButton>
           ) : alternative ? (
             <PremiumButton variant="outline" className="button full"
               to={productPath(item.id, { selectedColor: alternative.color, selectedSize: filteredSize })}>See {alternative.color}</PremiumButton>
@@ -325,13 +342,6 @@ export default function ProductCard({
             <PremiumButton variant="outline" className="button full" to={path}>View product</PremiumButton>
           )}
         </div>
-        {!featured && <div className="gm-card-compare">
-          <button type="button" aria-label={`${isCompared ? "Added to comparison" : "Compare"} ${item.name}`} aria-pressed={isCompared} onClick={() => toggleCompare(item)}>
-            {isCompared ? <Check size={15} aria-hidden="true" /> : <ArrowLeftRight size={15} aria-hidden="true" />}
-            {isCompared ? "Added" : "Compare"}
-          </button>
-          {isCompared && <Link to="/compare" aria-label="Compare now">Compare now</Link>}
-        </div>}
       </div>
 
       {quick && !item.catalogueOnly && (

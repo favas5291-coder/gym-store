@@ -84,8 +84,10 @@ export default function BrandPromotion({ placement, brand, category, q, onLayout
   const { campaigns, layout } = usePromotions(path);
   useEffect(() => { onLayout?.(layout); }, [onLayout, layout]);
   if (!campaigns.length) return null;
+  if (placement === "home") return campaigns.slice(0, 3).map(campaign =>
+    <Placement key={path + campaign._id} campaign={campaign} placement={placement}/>);
   return <section className="gd-promo" data-placement={placement} aria-label="Featured collections">
-    {campaigns.slice(0, placement === "home" ? 3 : 1).map(campaign =>
+    {campaigns.slice(0, 1).map(campaign =>
       <Placement key={path + campaign._id} campaign={campaign} placement={placement}/>)}
   </section>;
 }

@@ -1,10 +1,10 @@
+import { ShopDirectory } from "../components/MarketDirectory.jsx";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { House, Grid2X2, Search, Heart, UserRound, ShoppingBag, ArrowUpRight } from "lucide-react";
+import { House, Grid2X2, Search, Heart, UserRound, ShoppingBag, BadgePercent, CirclePlay } from "lucide-react";
 import { useStore } from "../context/StoreContext.jsx";
 import { useCatalog } from "../context/CatalogContext.jsx";
-import { SHOP_DEPARTMENTS, catalogOptions, productDepartment } from "../utils/catalog.js";
-import { collectionPathForCategory } from "../utils/storefrontCollections.js";
+import { SHOP_DEPARTMENTS, productDepartment } from "../utils/catalog.js";
 import { isNativeApp } from "./platform.js";
 import PhotoSearchButton from "../components/PhotoSearchButton.jsx";
 import { searchCatalogue } from "../utils/smartSearch.js";
@@ -33,10 +33,12 @@ export function NativeShoppingNavigation() {
   if (/^\/(admin|supplier|dev)(\/|$)/.test(pathname)) return null;
   const count = cart.reduce((sum, item) => sum + Math.max(0, Math.floor(Number(item.quantity) || 0)), 0);
   const account = /^\/(account|orders|addresses|saved|notifications|help|support|track|login|register)(\/|$)/.test(pathname);
-  const tabs = [["/", "Home", House], ["/categories", "Categories", Grid2X2], ["/wishlist", "Wishlist", Heart], ["/cart", "Cart", ShoppingBag], ["/account", "Account", UserRound]];
+  const native = isNativeApp();
+  const tabs = native ? [["/", "Home", House], ["/categories", "Categories", Grid2X2], ["/wishlist", "Wishlist", Heart], ["/cart", "Cart", ShoppingBag], ["/account", "Account", UserRound]] :
+    [["/offers", "Offers", BadgePercent], ["/", "Home", House], ["/play", "Play", CirclePlay], ["/account", "Account", UserRound]];
   return <>
     {isNativeApp() && offline && <div className="native-offline" role="status">You’re offline. Your saved bag is kept on this device. Reconnect to check stock or pay.</div>}
-    <nav className="shopping-bottom-nav" aria-label="Shopping navigation">
+    <nav className={native ? "shopping-bottom-nav" : "shopping-bottom-nav market-tabs"} aria-label="Shopping navigation">
       {tabs.map(([to, label, Icon]) => {
         const active = to === '/account' ? account : to === '/' ? pathname === '/' : pathname === to || (to === '/categories' && (pathname === '/shop' || pathname === '/brands' || pathname.startsWith('/collections/'))) || (to === '/cart' && pathname === '/checkout');
         return <Link key={to} to={to} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined} aria-label={label === 'Cart' ? `Cart, ${count} items` : label}><span className="shopping-tab-icon"><Icon size={22} strokeWidth={active ? 2 : 1.65} aria-hidden="true"/>{label === 'Cart' && count > 0 && <span className="shopping-cart-badge" aria-hidden="true">{count > 99 ? '99+' : count}</span>}</span><span>{label}</span></Link>;
@@ -85,19 +87,12 @@ function SavedCategories() {
 
 export function NativeCategoriesPage() {
   const { products, loading, error } = useCatalog();
-  return <div className="page native-discover">
+  return <div className="page native-discover market-categories">
     <h1>Shop by category</h1>
     {loading && <p role="status">Loading collections…</p>}
     {error && <p role="alert">Collections could not load. Check your connection and try again.</p>}
     {(loading || error) && !products.length && <SavedCategories />}
-    {SHOP_DEPARTMENTS.map((department) => {
-      const scoped = products.filter((product) => productDepartment(product) === department.id);
-      if (!scoped.length) return null;
-      return <section className="native-collection" key={department.id}>
-        <Link to={`/shop?department=${department.id}`}><h2>{department.title}</h2><ArrowUpRight aria-hidden="true" size={24}/></Link>
-        <div>{catalogOptions(scoped, "category").map((category) => <Link key={category} to={collectionPathForCategory(category) || `/shop?${new URLSearchParams({ department: department.id, category })}`}>{{ BAG: "Gym bags", SNEAKERS: "Sneakers", "Compression T-shirt": "Compression T-shirts" }[category] || category}</Link>)}</div>
-      </section>;
-    })}
+    {Boolean(products.length) && <ShopDirectory products={products} />}
     <Link className="button secondary" to="/brands">Shop by brand</Link>
     <Link className="button secondary" to="/shop">Explore all products</Link>
   </div>;

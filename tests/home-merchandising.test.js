@@ -35,3 +35,14 @@ test("promotion exports avoid spreadsheet formulas and omit customer and supplie
   assert.ok(file.includes('"5.00%"'));
   assert.ok(!file.includes("hidden"));
 });
+
+test("restoring a legacy layout preserves order and does not silently publish extra sections", () => {
+  const rows = keys.slice(0, 6).reverse().map(id => ({id, enabled: true}));
+  const form = readLayout({ desktop: rows, mobile: rows });
+  assert.equal(form.mobile[0].id, "need");
+  assert.equal(form.mobile.filter(row => row.enabled).length, 6);
+  form.style = { ribbon: "Run club", palette: "berry", rotate: true };
+  assert.deepEqual(readLayout(layoutBody(form, 18)), form);
+  form.style.ribbon = "99% off";
+  assert.throws(() => layoutBody(form, 19));
+});

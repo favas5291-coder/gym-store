@@ -1,0 +1,40 @@
+#app .gd-play {
+  max-width: 540px;
+  margin: auto;
+  padding: 20px 10px calc(100px + env(safe-area-inset-bottom));
+  color: #172431;
+  --play-accent: #d60060;
+}
+#app .gd-play h1 {font-size: 25px; line-height: 1.2; letter-spacing: -.04em; margin: 0 4px 20px; font-weight: 800; color: #103f3c}
+#app .gd-play h1 em {color: var(--play-accent)}
+#app .gd-play button {background: transparent; color: inherit; border: 0; padding: 0; min-height: 44px; min-width: 44px; cursor: pointer; font: inherit}
+#app .gd-play :is(a,button):focus-visible {outline: 3px solid #103f3c; outline-offset: -3px}
+#app .gd-play button[aria-pressed=true] {color: var(--play-accent)}
+#app .gd-play :is(.gd-play-topics,.gd-play-tabs) {display: flex; gap: 8px; overflow-x: auto; margin-bottom: 12px; overscroll-behavior-x: contain; scrollbar-width: thin}
+#app .gd-play-topics button {flex: 0 0 86px; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; display: grid; align-content: start; justify-items: center; gap: 6px}
+#app .gd-play-topics :is(img,.gm-image-fallback) {width: 76px; height: 76px; border-radius: 50%; object-fit: cover; border: 1px solid #dadde1; padding: 2px}
+#app .gd-play-topics [aria-pressed=true] img {border: 2px solid currentColor}
+#app .gd-play-tabs button {font-size: 14px; font-weight: 600; white-space: nowrap; flex: 1; border-bottom: 2px solid #e8ebed}
+#app .gd-play-tabs button[aria-pressed=true] {border-color: currentColor}
+#app .gd-play .gd-clear-topic {display: block; font-size: 13px; color: var(--play-accent)}
+#app .gd-post {background: white; border: 1px solid #e8ebed; margin: 0 0 24px; border-radius: 12px; overflow: hidden; overflow-wrap: anywhere}
+#app .gd-post header {display: flex; align-items: center; background: white; position: static; padding: 4px 6px 4px 16px}
+#app .gd-post header :is(a,strong) {flex: 1; font-size: 15px; font-weight: 700; text-decoration: none; padding-block: 12px}
+#app .gd-post-screen {background: #0a191d; height: min(68vh, 680px); height: min(68svh, 680px); position: relative}
+#app .gd-post-screen :is(video,iframe,.gd-start-video,img) {display: block; width: 100%; height: 100%; border: none; object-fit: contain}
+#app .gd-post-screen .gd-start-video {position: relative; color: white}
+#app .gd-start-video img {object-fit: cover!important}
+#app .gd-start-video > .gd-play-overlay {display: grid; place-items: center; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); border-radius: 50%; background: #10232db3; width: 64px; height: 64px}
+#app .gd-start-video > small {position: absolute; inset: auto 12px 12px; background: #10232ddd; color: #fff; font-size: 13px; padding: 8px; border-radius: 6px}
+#app .gd-post p {font-size: 13px; padding-inline: 12px}
+#app .gd-post p:empty {margin: 0}
+#app .gd-shop-post {display: flex; align-items: center; padding: 12px; gap: 12px; font-size: 14px; text-decoration: none}
+#app .gd-shop-post strong {flex: 1; font-weight: 600; line-height: 1.35}
+#app .gd-shop-post :is(img,.gm-image-fallback) {width: 48px; height: 56px; object-fit: cover; border-radius: 5px}
+#app .gd-shop-post > span:last-child, #app .gd-play .gd-play-more, #app .gd-play-empty a {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: var(--play-accent); color: white;
+  min-height: 44px; padding: 8px 13px; font-size: 13px; font-weight: 600; border-radius: 22px; text-decoration: none;
+}
+#app .gd-play-empty, #app .gd-play-loading {padding: 70px 20px; background: #fff5f8; border-radius: 12px; text-align: center}
+#app .gd-play-empty h2 {font-size: 20px}
+#app .gd-play-empty p {margin-bottom: 24px}

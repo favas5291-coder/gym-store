@@ -1,12 +1,24 @@
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { UserRound, Pencil, Package, MapPin, Heart, Bookmark, Bell, ShieldCheck, CircleHelp, RotateCcw, ChevronRight, Settings2 } from "lucide-react";
+import { UserRound, Pencil, Package, MapPin, Heart, Bookmark, Bell, ShieldCheck, CircleHelp, TicketPercent, Users, CirclePlay, RotateCcw, ChevronRight, Settings2 } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
 import "./account-dashboard.css";
 
 const groups = [
-  { title: "Shopping & activity", items: [["/orders", "Orders & returns", Package], ["/notifications", "Notifications & watches", Bell]] },
-  { title: "Account settings", items: [["/account#profile-details", "Personal information", UserRound], ["/account/security", "Password & security", ShieldCheck]] },
-  { title: "Support", items: [["/help", "Help & support", CircleHelp], ["/shipping-and-returns.html", "Returns & refunds", RotateCcw]] },
+  { title: "Shopping & activity", items: [
+    ["/orders", "Orders & returns", Package, "Track deliveries, cancellations and refunds"],
+    ["/offers", "Coupons", TicketPercent, "Find offers for your bag"],
+    ["/notifications", "Notifications & watches", Bell, "Manage price and stock alerts"],
+    ["/play", "GymDrobe Play", CirclePlay, "Watch product videos"],
+  ] },
+  { title: "Account settings", items: [
+    ["/account#profile-details", "Personal information", UserRound, "Edit your name and phone number"],
+    ["/account/security", "Password & security", ShieldCheck, "Sign-in, data download and account deletion"],
+    ["/account/partnerships", "Brand and creator partnerships", Users, "Submit a proposal or follow its progress"],
+  ] },
+  { title: "Support", items: [
+    ["/help", "Help & support", CircleHelp, "Get help with your order"],
+    ["/shipping-and-returns.html", "Returns & refunds", RotateCcw, "Read our shipping and return policies"],
+  ] },
 ];
 
 export function openProfile(event) {
@@ -23,8 +35,8 @@ export function AccountMenu({ compact = false }) {
   return <nav className="gd-account-menu" aria-label="Account navigation">
     {sections.map(group => <section key={group.title}>
       <h2>{group.title}</h2>
-      {group.items.map(([to, label, Icon]) => {
-        const contents = <><Icon size={20} aria-hidden="true"/><span>{label}</span><ChevronRight size={17} aria-hidden="true"/></>;
+      {group.items.map(([to, label, Icon, hint]) => {
+        const contents = <><Icon size={20} aria-hidden="true"/><span>{label}{!compact && hint && <small>{hint}</small>}</span><ChevronRight size={17} aria-hidden="true"/></>;
         return to.endsWith(".html") ? <a className="gd-account-row" key={to} href={to}>{contents}</a> :
           <NavLink className="gd-account-row" key={to} to={to} end={to.startsWith("/account#")} onClick={to.includes("#profile-details") ? openProfile : undefined}>{contents}</NavLink>;
       })}
@@ -40,7 +52,7 @@ export default function AccountLayout({ title, children }) {
   return <div className={`page gd-account-page${dashboard ? " gd-account-dashboard" : ""}`}>
     <header className="gd-account-header">
       <div className="gd-account-avatar" aria-hidden="true">{initials || <UserRound size={23}/>}</div>
-      <div className="gd-account-identity"><p>Good to see you</p><h1>{user?.name || "Your account"}</h1>{(user?.email || user?.phone) && <p className="gd-account-contact">{user.email || user.phone}</p>}</div>
+      <div className="gd-account-identity"><p>{dashboard ? "Welcome back" : "Your account"}</p><h1>{user?.name || "Your account"}</h1>{(user?.email || user?.phone) && <p className="gd-account-contact">{user.email || user.phone}</p>}</div>
       <Link className="gd-account-edit" to="/account#profile-details" onClick={openProfile}><Pencil size={15} aria-hidden="true"/>Edit profile</Link>
     </header>
     <div className={`gd-account-body${dashboard ? "" : " gd-account-with-menu"}`}>

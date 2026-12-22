@@ -82,3 +82,13 @@ test("browse-only documents bypass the opening and preserve canonical product al
     await rm(out, { recursive: true, force: true });
   }
 });
+
+test("saved and live home share navigation-only creative without transaction controls", async () => {
+  const source = path => readFile(new URL("../src/" + path, import.meta.url), "utf8");
+  for (const path of ["pages/Home.jsx","components/OutageDirectory.jsx"]) {
+    assert.match(await source(path), /<HomeEditorial/);
+  }
+  for (const path of ["components/HomeEditorial.jsx","components/CampaignRail.jsx","components/BrowseHeader.jsx"]) {
+    assert.doesNotMatch(await source(path), /useAuth\(|useStore\(|addToCart\(|buyNow\(|\/checkout|\/cart\b/);
+  }
+});

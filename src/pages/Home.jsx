@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import HomeEditorial from "../components/HomeEditorial.jsx";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { isNativeApp } from "../native/platform.js";
 import { prefetchRoute, readyShoppingPage } from "../utils/routePrefetch.js";
 
@@ -9,6 +9,8 @@ const BrandPromotion = lazy(() => import("../components/BrandPromotion.jsx")
   .catch(() => ({ default: () => null })));
 
 export default function Home() {
+  const [params] = useSearchParams();
+  const edit = params.get("edit");
   const [sections, setSections] = useState(() => ({page: readyShoppingPage("HomeProductSections")}));
   const [layout, setLayout] = useState();
   const [attempt, setAttempt] = useState(0);
@@ -53,9 +55,10 @@ export default function Home() {
   }, [sections.page, attempt]);
   const HomeProductSections = sections.page;
   return <div className="cinematic-home">
-    <HomeEditorial />
-    {showPromotions && <Suspense fallback={null}><BrandPromotion placement="home" onLayout={setLayout} /></Suspense>}
-    {HomeProductSections ? <HomeProductSections layout={layout} /> : <section className="gm-section catalog-status home-catalog-loading" role="status">
+    <HomeEditorial edit={edit} theme={layout?.style}>
+      {showPromotions && <Suspense fallback={null}><BrandPromotion placement="home" onLayout={setLayout} /></Suspense>}
+    </HomeEditorial>
+    {HomeProductSections ? <HomeProductSections edit={edit} layout={layout} /> : <section className="gm-section catalog-status home-catalog-loading" role="status">
       {sections.failed ? <button type="button" onClick={() => { setSections({}); setAttempt(value => value + 1); }}>Retry collection</button> : "Loading products…"}
     </section>}
     {!isNativeApp() && <section className="gm-section home-app-discovery" aria-labelledby="home-app-title">

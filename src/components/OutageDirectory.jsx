@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowUpRight, ImageOff, RefreshCw, Search } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowLeft, ArrowUpRight, ImageOff, RefreshCw } from "lucide-react";
 import { helpContent } from "../pages/helpContent.js";
 import "./OutageDirectory.css";
+import HomeEditorial from "./HomeEditorial.jsx";
+import BrowseHeader from "./BrowseHeader.jsx";
+import { ShopDirectory } from "./MarketDirectory.jsx";
 
 // Saved navigation metadata only. Never send these rows to the live store or bag.
 const collections = [
@@ -72,7 +75,7 @@ function Product({ item }) {
 }
 
 function Catalogue({ items, path, brands }) {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const collection = collections.find(row => row.path === path);
   const filter = path === "/shop" || path === "/search";
   const search = params.get("search") || params.get("q") || "";
@@ -89,23 +92,24 @@ function Catalogue({ items, path, brands }) {
 
   const results = collection || search ? matches : leadWithVariety(matches);
 
-  function updateSearch(input) {
-    setLimit(24);
-    const next = new URLSearchParams();
-    if (brand) next.set("brand", brand);
-    if (input) next.set("search", input);
-    setParams(next, { replace: true });
-  }
+  const sentinel = useRef(null);
+  const hasMore = matches.length > limit;
+  useEffect(() => {
+    if (!hasMore || !sentinel.current || !window.IntersectionObserver) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        setLimit(n => n + 24);
+      }
+    }, { rootMargin: "200px" });
+    observer.observe(sentinel.current);
+    return () => observer.disconnect();
+  }, [hasMore, limit]);
 
   return (
     <>
       <div className="od-intro">
         <h1>{active || collection?.label || "Explore the catalogue"}</h1>
-        <label className="od-search">
-          <Search size={19} aria-hidden />
-          <input type="search" value={search} onChange={event => updateSearch(event.target.value)}
-            aria-label="Search products" placeholder="Search products and brands" maxLength={100} />
-        </label>
       </div>
       <nav className="od-filters" aria-label="Collections">
         <Link to="/shop" aria-current={!brand && !collection && !search ? "page" : undefined}>All products</Link>
@@ -132,10 +136,31 @@ function Catalogue({ items, path, brands }) {
         </div>
       )}
       {matches.length > limit && (
-        <button className="od-more" type="button" onClick={() => setLimit(n => n + 24)}>Show more products</button>
+        <button ref={sentinel} className="od-more" type="button" onClick={() => setLimit(n => n + 24)}>Show more products</button>
       )}
     </>
   );
+}
+
+function BrowseHome({ items, brands }) {
+  const highlights = leadWithVariety(items).slice(0, 8);
+  return <>
+    <HomeEditorial browse />
+    <section className="od-shelf">
+      <div className="od-intro"><h2>Explore brands</h2><Link to="/brands">View all</Link></div>
+      <div className="od-logos">
+        {brands.slice(0, 10).map(brand => <Link key={brand} to={"/shop?brand=" + encodeURIComponent(brand)}>{brand}</Link>)}
+      </div>
+      <div className="od-intro"><h2>Explore training gear</h2><Link to="/shop">View all</Link></div>
+      <p className="od-count">Saved previews · Prices and availability temporarily unavailable</p>
+      <div className="od-grid">{highlights.map(item => (
+        <Link key={item.id} to={"/product/" + item.id} state={{ directoryPath: "/" }}>
+          <Photo item={item} /><span className="od-brand">{item.brand}</span>
+          <strong>{item.name}</strong>
+        </Link>))}
+      </div>
+    </section>
+  </>;
 }
 
 function Help() {
@@ -153,7 +178,16 @@ function Help() {
 }
 
 export default function OutageDirectory({ items, onRetry, checking }) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const query = params.get("search") || params.get("q") || "";
+  const onSearch = value => {
+    const next = new URLSearchParams();
+    if (value) next.set("search", value.slice(0, 100));
+    if (path === "/shop" && params.has("brand")) next.set("brand", params.get("brand"));
+    navigate("/shop" + (next.size ? "?" + next : ""), { replace: path === "/shop" });
+  };
   const path = pathname.replace(/\/+$/, "") || "/";
   const brands = [...new Set(items.map(row => row.brand).filter(Boolean))].sort();
   const product = path.startsWith("/product/");
@@ -163,7 +197,7 @@ export default function OutageDirectory({ items, onRetry, checking }) {
     collections.some(row => row.path === path);
   const paused = ["/checkout", "/cart"].includes(path) ? "Ordering is paused" : "Service temporarily paused";
   const directory = path === "/brands";
-  const title = product ? item?.name || "Preview unavailable" : directory ? "Brands" :
+  const title = path === "/" ? "Training gear and activewear" : product ? item?.name || "Preview unavailable" : directory ? "Brands" :
     path === "/help" ? "Help" : listing ? collections.find(row => row.path === path)?.label || "Catalogue" : paused;
 
   useEffect(() => {
@@ -179,15 +213,11 @@ export default function OutageDirectory({ items, onRetry, checking }) {
           <RefreshCw size={14} aria-hidden /> Retry
         </button>
       </div>
-      <header>
-        <Link to="/"><img src="/brand/gymdrobe-wordmark-green.webp" width="720" height="134" alt="GymDrobe" /></Link>
-        <nav aria-label="Main">
-          <Link to="/shop">Catalogue</Link>
-          <Link to="/brands">Brands</Link>
-        </nav>
-      </header>
-      <main>
-        {product ? <Product item={item} /> : directory ? (
+      <BrowseHeader products={items} query={query} onSearch={onSearch} />
+      <main className={path === "/" ? "od-home" : undefined}>
+        {path === "/" ? <BrowseHome items={items} brands={brands} /> :
+         path === "/categories" ? <ShopDirectory products={items} browse /> :
+         product ? <Product item={item} /> : directory ? (
           <>
             <h1>Explore by brand</h1>
             <div className="od-brands">
@@ -200,7 +230,7 @@ export default function OutageDirectory({ items, onRetry, checking }) {
             {!brands.length && <p>Brand previews are temporarily unavailable.</p>}
           </>
         ) : path === "/help" ? <Help /> : listing ? (
-          <Catalogue key={path} path={path} items={items} brands={brands} />
+          <Catalogue key={path + search} path={path} items={items} brands={brands} />
         ) : (
           <div className="od-empty">
             <h1>{paused}</h1>
