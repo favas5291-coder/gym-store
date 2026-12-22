@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import subprocess
+import time
 
 output = Path("test-results/ios")
 device = json.loads((output / "simulator.json").read_text())
@@ -15,8 +16,40 @@ test_command = [
     "-resultBundlePath", str(output / "Shopping.xcresult"),
     "test-without-building",
 ]
+def accessibility_startup_timeout():
+    # Retry solely when the AX service prevented the runner from starting.
+    # Never replay a shopping assertion or discard the first result bundle.
+    try:
+        report = subprocess.run([
+            "xcrun", "xcresulttool", "get", "test-results", "summary",
+            "--path", str(output / "Shopping.xcresult"),
+        ], capture_output=True, text=True, timeout=20, check=True)
+        summary = json.loads(report.stdout)
+        failures = summary.get("testFailures") or []
+        return len(failures) == 1 and "Timed out waiting for AX loaded notification" in str(
+            failures[0].get("failureText") or ""
+        ) and "failed to initialize for UI testing" in str(failures[0].get("failureText") or "")
+    except (OSError, ValueError, AttributeError, TypeError, KeyError, subprocess.SubprocessError):
+        return False
+
+
 try:
-    subprocess.run(test_command, check=True, timeout=480)
+    # Warm the simulator UI services before XCTest requests the AX tree.
+    # This only reads the preferred content size of the disposable phone.
+    try:
+        subprocess.run(["xcrun", "simctl", "ui", device["udid"], "content_size"],
+                       capture_output=True, check=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        print("UI readiness probe unavailable. Running the full XCTest suite.")
+    deadline = time.monotonic() + 480
+    try:
+        subprocess.run(test_command, check=True, timeout=480)
+    except subprocess.CalledProcessError:
+        if not accessibility_startup_timeout() or deadline - time.monotonic() < 100:
+            raise
+        (output / "Shopping.xcresult").rename(output / "StartupError.xcresult")
+        print("Accessibility service did not start. Retrying XCTest once on the booted simulator.", flush=True)
+        subprocess.run(test_command, check=True, timeout=deadline - time.monotonic())
 finally:
     # Capture resource/launch failures too. Diagnostics never replace the real
     # XCTest exit code and do not start the app or any provider interaction.

@@ -152,25 +152,49 @@ def mobile():
     with tempfile.TemporaryDirectory() as folder:
         # Stock Vision OCR lets us distinguish storefront content from an
         # interstitial without allowing the script to click or dismiss anything.
-        source = Path(folder) / "ReadScreen.swift"
-        source.write_text("""
-import Foundation
-import Vision
-let recognition = VNRecognizeTextRequest()
-recognition.recognitionLevel = .accurate
-recognition.recognitionLanguages = ["en-US"]
-recognition.usesLanguageCorrection = false
-try VNImageRequestHandler(url: URL(fileURLWithPath: CommandLine.arguments[1])).perform([recognition])
-for line in recognition.results ?? [] { if let text = line.topCandidates(1).first { print(text.string) } }
+        # Save a real frame before OCR, even on a runner with a cold SDK cache.
+        run("xcrun", "simctl", "launch", udid, "com.apple.mobilesafari", timeout=40)
+        run("xcrun", "simctl", "openurl", udid, HOME, timeout=35)
+        screen = str(OUT / "iphone-safari-screen.png")
+        time.sleep(4)
+        run("xcrun", "simctl", "io", udid, "screenshot", screen, timeout=35)
+        # Vision has a native Objective-C interface. Compile one small file
+        # without building the Swift module graph inside the simulator job.
+        source = Path(folder) / "ReadScreen.m"
+        source.write_text(r"""
+#import <Foundation/Foundation.h>
+#import <Vision/Vision.h>
+#include <stdio.h>
+
+int main(int argc, char **argv) {
+    @autoreleasepool {
+        if (argc != 2) return 2;
+        NSURL *file = [NSURL fileURLWithPath:[NSString stringWithUTF8String:argv[1]]];
+        VNRecognizeTextRequest *request = [[VNRecognizeTextRequest alloc] init];
+        request.recognitionLevel = VNRequestTextRecognitionLevelAccurate;
+        request.recognitionLanguages = @[@"en-US"];
+        request.usesLanguageCorrection = NO;
+        VNImageRequestHandler *handler = [[VNImageRequestHandler alloc] initWithURL:file options:@{}];
+        NSError *error = nil;
+        if (![handler performRequests:@[request] error:&error]) {
+            fprintf(stderr, "Vision read failed (%ld)\n", (long)error.code);
+            return 1;
+        }
+        for (VNRecognizedTextObservation *line in request.results) {
+            VNRecognizedText *candidate = [line topCandidates:1].firstObject;
+            if (candidate.string.length) puts(candidate.string.UTF8String);
+        }
+        return 0;
+    }
+}
 """)
         reader = str(Path(folder) / "read-screen")
-        run("xcrun", "swiftc", str(source), "-o", reader, timeout=105)
-        run("xcrun", "simctl", "launch", udid, "com.apple.mobilesafari")
-        run("xcrun", "simctl", "openurl", udid, HOME)
-        screen = str(OUT / "iphone-safari-screen.png")
+        run("xcrun", "--sdk", "macosx", "clang", "-fobjc-arc", "-fno-modules",
+            str(source), "-framework", "Foundation", "-framework", "Vision", "-o", reader, timeout=65)
         for attempt in range(6):
-            time.sleep(4)
-            run("xcrun", "simctl", "io", udid, "screenshot", screen)
+            if attempt:
+                time.sleep(4)
+                run("xcrun", "simctl", "io", udid, "screenshot", screen, timeout=35)
             text = run(reader, screen, timeout=65)
             (OUT / "iphone-visible-text.txt").write_text(text)
             if re.search(r"not private|not secure|isn.t private|certificate|impersonat|deceptive|fraudulent|"
