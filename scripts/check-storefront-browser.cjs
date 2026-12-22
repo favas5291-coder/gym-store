@@ -54,6 +54,33 @@ async function checkShopping(page, name) {
   await page.locator(".od-back").click({timeout:10000});
   await page.locator(".od-grid a").first().waitFor({timeout:10000});
   console.log(name, "saved catalogue, product details, back navigation and order pause verified");
+  // Exercise a real browser Back on a product below the initial page too.
+  const cards = page.locator('.od-grid a[href^="/product/"]');
+  const counts = [await cards.count()];
+  for (let batch = 0; batch < 2 && await page.locator(".od-more").count(); batch++) {
+    await cards.last().evaluate(el => el.scrollIntoView({block:"end", behavior:"instant"}));
+    await page.waitForFunction(n => document.querySelectorAll(".od-grid a").length > n, counts.at(-1), {timeout:10000});
+    const urls = await cards.evaluateAll(links => links.map(a => a.pathname));
+    assert.equal(new Set(urls).size, urls.length);
+    counts.push(urls.length);
+  }
+  if (counts.length > 1) {
+    const link = cards.nth(counts[0]);
+    const before = await link.evaluate(el => {
+      el.scrollIntoView({block:"center", behavior:"instant"});
+      return { path:el.pathname, y:scrollY };
+    });
+    assert.ok(before.y > 0);
+    await link.click({timeout:10000});
+    await page.locator(".od-detail h1").waitFor({timeout:10000});
+    assert.equal(new URL(page.url()).pathname, before.path);
+    await page.goBack({waitUntil:"commit", timeout:10000});
+    await page.waitForFunction(y => location.pathname === "/shop" && Math.abs(scrollY - y) <= 8,
+      before.y, {timeout:10000});
+    assert.equal(await link.evaluate(el => el.pathname), before.path);
+    await guarded();
+    console.log(name, "saved catalogue, unique products and browser Back verified", JSON.stringify(counts));
+  }
 }
 
 (async () => {
