@@ -20,6 +20,7 @@ test("a campaign starts inclusively, expires exclusively and fails closed for in
   assert.equal(live({}, now + 60000), 0);
   assert.equal(live({ endsAt: "unknown" }), 0);
   assert.equal(live({ startsAt: "unknown" }), 0);
+  assert.equal(live({ products: [{ ...product, brand: "Different brand" }] }), 0);
   assert.equal(live({ _id: "../../checkout" }), 0);
   assert.equal(live({ endsAt: null }), 1);
 });
@@ -51,7 +52,7 @@ test("promote relevant search, brand and category results and exclude sensitive 
     { placement: "search", q: "gym bags", brand: "Example", category: "" });
   assert.equal(placementParams("", "BAG").placement, "category");
   assert.equal(placementParams("?brand=Example").placement, "brand");
-  for (const value of ["", "?search=test%40example.org", "?search=1234567890", "?brand=A,B", "?brand=A&page=2"]) {
+  for (const value of ["", "?search=test%40example.org", "?search=1234567890", "?brand=A,B", "?search=1234+5678", "?brand=A&brand=B", "?brand=A&page=2"]) {
     assert.equal(placementParams(value), null);
   }
 });
