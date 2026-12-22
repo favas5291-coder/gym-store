@@ -1,15 +1,63 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
 import { requestPromotions } from "../services/adminApi.js";
 import { getAdminBrands } from "../services/productApi.js";
-import { editCampaign, newCampaign, placements, rate, toIST } from "../utils/brandPromotions.js";
+import { campaignMonth, monthStart, editCampaign, newCampaign, placements, rate, toIST } from "../utils/brandPromotions.js";
 import PromotionEditor from "../components/PromotionEditor.jsx";
 import "./AdminPromotions.css";
 
 const date = value => toIST(value).replace("T", " ") || "Open";
 const total = (rows, key) => rows.every(row => Number.isFinite(row.metrics?.[key]))
   ? rows.reduce((sum, row) => sum + row.metrics[key], 0) : null;
+
+function CampaignCalendar({ rows, edit, busy }) {
+  const today = toIST(Date.now()).slice(0, 10);
+  const [day, setDay] = useState(today);
+  const { days, offset } = useMemo(() => campaignMonth(day, rows), [day, rows]);
+  const selected = days.find(entry => entry.key === day);
+  const month = new Date(day).toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
+  return <details className="bp-panel">
+    <summary>Campaign calendar · IST</summary>
+    <div className="bp-calendar">
+      <div>
+        <div className="bp-actions">
+          <button type="button" aria-label="Previous month" onClick={() => setDay(monthStart(day, -1))}>←</button>
+          <strong aria-live="polite">{month}</strong>
+          <button type="button" aria-label="Next month" onClick={() => setDay(monthStart(day, 1))}>→</button>
+          <button type="button" onClick={() => setDay(today)}>Today</button>
+        </div>
+        <div className="bp-month">
+          {["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map(name => <span key={name}>{name}</span>)}
+          {days.map(({ key, campaigns }, index) => <button key={key} type="button"
+            aria-label={key + " IST, " + campaigns.length + " campaign(s)"}
+            aria-current={key === today ? "date" : undefined}
+            aria-pressed={key === day}
+            style={index === 0 ? { gridColumnStart: offset + 1 } : undefined}
+            onClick={() => setDay(key)}>
+            {index + 1}<small>{campaigns.length || ""}</small>
+          </button>)}
+        </div>
+      </div>
+      <div aria-live="polite">
+        <h2>{day} · IST</h2>
+        <p>Published and paused campaigns scheduled for this day. Intervals exclude their end time.</p>
+        {!selected.campaigns.length && <p>No campaigns for this date.</p>}
+        {selected.campaigns.map(row => <div key={row._id} className="bp-interval">
+          <strong>{row.name} · {row.brand}</strong>
+          <p>{date(row.startsAt)} — {date(row.endsAt)} IST</p>
+          <p>{row.placements.map(slot => placements[slot]).join(" · ")}</p>
+          <div className="bp-actions">
+            <span className={"bp-status bp-" + row.status}>{row.status}</span>
+            <button type="button" disabled={busy} onClick={() => edit(row, row.status === "expired")}>
+              {row.status === "expired" ? "Duplicate" : "Edit & preview"}
+            </button>
+          </div>
+        </div>)}
+      </div>
+    </div>
+  </details>;
+}
 
 function Campaign({ row, paused, edit, transition, busy }) {
   const state = row.state;
@@ -169,6 +217,7 @@ export default function AdminPromotions() {
             }
           }}>{board.paused ? "Resume placements" : "Pause placements"}</button>
         </div>
+        <CampaignCalendar rows={rows} edit={open} busy={busy} />
         {!!upcoming.length && <details className="bp-panel">
           <summary>Upcoming schedule · IST</summary>
           {upcoming.map(row => <p key={row._id}><time dateTime={row.startsAt}>{date(row.startsAt)}</time> · {row.name} · {row.brand}</p>)}
