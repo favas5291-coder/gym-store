@@ -1,0 +1,31 @@
+.gd-partner {
+  --partner-ink: #103e38;
+  width: min(1120px, 92%); margin: 36px auto 128px; color: var(--partner-ink);
+  font: inherit; overflow-wrap: anywhere;
+}
+.gd-partner a { color: var(--partner-ink); text-decoration: underline; text-underline-offset: .2em; }
+.gd-partner h1 { margin: 25px 0 10px; font-size: clamp(1.8rem, 4vw, 3.3rem); letter-spacing: -.035em; line-height: 1.1; }
+.gd-partner p { margin: .6rem 0; max-width: 70ch; line-height: 1.55; }
+.gd-partner-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: clamp(14px,2.5vw,32px); align-items: start; margin-top: 28px;
+}
+.gd-partner-panel { background: #faf9f4; border: 1px solid #dde2dc; padding: clamp(18px,3vw,36px); border-radius: 15px; }
+.gd-partner-panel h2 { font-size: clamp(1.3rem,2.4vw,1.9rem); letter-spacing: -.02em; line-height: 1.18; }
+.gd-partner-tag { font-weight: 750; text-transform: uppercase; letter-spacing: .12em; font-size: .75rem; }
+.gd-partner-panel form, .gd-partner-panel label { display: grid; gap: 8px; min-width: 0; }
+.gd-partner-panel form { margin-top: 18px; gap: 17px; }
+.gd-partner-panel label { font-size: .92rem; font-weight: 650; }
+.gd-partner-panel label.gd-partner-permission { grid-template-columns: auto 1fr; font-weight: 500; align-items: start; line-height: 1.45; }
+.gd-partner :is(input:not([type="checkbox"]), textarea, select) {
+  color: #172e2c; border: 1px solid #91a69e; width: 100%; min-width: 0; border-radius: 6px;
+  padding: 11px 12px; font: inherit; font-weight: 400; font-size: 16px; background: white; box-sizing: border-box;
+}
+.gd-partner input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--partner-ink); }
+.gd-partner small { font-size: .85rem; line-height: 1.5; }
+.gd-partner button { background: var(--partner-ink); color: white; padding: 12px 18px; min-height: 44px; font: inherit; font-weight: 650; border-radius: 6px; border: 0; cursor: pointer; }
+.gd-partner button:disabled { opacity: .6; cursor: progress; }
+.gd-partner :focus-visible { outline: 3px solid #268174; outline-offset: 3px; }
+.gd-partner-insights, .gd-partner blockquote { margin: 1rem 0 0; padding: 1rem; background: #e4efe8; border-radius: 8px; }
+.gd-partner-controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 20px 0; }
+.gd-partner-controls select { max-width: 240px; }
