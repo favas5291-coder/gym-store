@@ -5,9 +5,13 @@ import { useStore } from "../context/StoreContext.jsx";
 import { useCatalog } from "../context/CatalogContext.jsx";
 import { ProductImage, productPath, resolveProductImage } from "../components/StorefrontShared.jsx";
 import { playClips, playSelection } from "../utils/playFeed.js";
+import { brandStorePath } from "../utils/promotions.js";
 import { isNativeApp } from "../native/platform.js";
 import CampaignFilm from "../components/CampaignFilm.jsx";
 import "./PlayPage.css";
+
+// Consent is specific to a video. A feed refresh may change the source for the same product.
+const playbackKey = clip => JSON.stringify([clip.id, clip.media.url]);
 
 function Post({ clip, open, setActive, saved }) {
   const { toggleWishlist } = useStore();
@@ -18,11 +22,12 @@ function Post({ clip, open, setActive, saved }) {
   const to = productPath(id);
   const title = product.name + " video";
   const youtube = media.kind === "youtube";
+  const key = playbackKey(clip);
 
   // Only the selected media may be mounted. Removing it also stops a cross-origin iframe.
   useEffect(() => {
     if (!open) return;
-    const stop = () => setActive(current => current === id ? "" : current);
+    const stop = () => setActive(current => current === key ? "" : current);
     const hidden = () => { if (document.hidden) stop(); };
     const observer = typeof IntersectionObserver === "undefined" ? null :
       new IntersectionObserver(([entry]) => { if (!entry.isIntersecting) stop(); });
@@ -32,7 +37,7 @@ function Post({ clip, open, setActive, saved }) {
       observer?.disconnect();
       document.removeEventListener("visibilitychange", hidden);
     };
-  }, [id, open, setActive]);
+  }, [key, open, setActive]);
 
   async function share() {
     const url = new URL("/play", isNativeApp() ? "https://www.gymdrobe.com" : window.location.origin);
@@ -54,7 +59,7 @@ function Post({ clip, open, setActive, saved }) {
 
   return <article className="gd-post">
     <header>
-      {brand ? <Link to={"/brands/store/" + encodeURIComponent(brand)}>{brand}</Link> : <strong>{product.name}</strong>}
+      {brand ? <Link to={brandStorePath(brand)}>{brand}</Link> : <strong>{product.name}</strong>}
       <button type="button" aria-label={"Save " + product.name + " to wishlist"}
         aria-pressed={saved} onClick={() => toggleWishlist(product)}>
         <Heart size={20} fill={saved ? "currentColor" : "none"} />
@@ -63,8 +68,8 @@ function Post({ clip, open, setActive, saved }) {
     </header>
     <div ref={frame} className="gd-post-screen">
       {!open ?
-        <button type="button" className="gd-start-video" aria-label={"Watch " + title}
-          onClick={() => { setFailed(false); setActive(id); }}>
+        <button type="button" className="gd-start-video" aria-label={"Watch " + title + (youtube ? " · Connects to YouTube" : "")}
+          onClick={() => { setFailed(false); setActive(key); }}>
           <ProductImage product={product} decorative sizes="(max-width: 560px) 100vw, 520px" />
           <span className="gd-play-overlay"><Play fill="white" size={25}/></span>
           {youtube && <small>Play on YouTube · Connects to YouTube</small>}
@@ -74,7 +79,7 @@ function Post({ clip, open, setActive, saved }) {
             allow="encrypted-media; picture-in-picture; fullscreen" referrerPolicy="strict-origin-when-cross-origin"/> :
           <video src={media.src} aria-label={title} poster={resolveProductImage(product.image) || undefined}
             playsInline autoPlay controls preload="none"
-            onError={() => { setFailed(true); setActive(current => current === id ? "" : current); }} />}
+            onError={() => { setFailed(true); setActive(current => current === key ? "" : current); }} />}
     </div>
     {failed && <p role="alert">Video unavailable. Try again or view product photos.</p>}
     <p role="status">{feedback}</p>
@@ -96,7 +101,7 @@ export default function PlayPage() {
   const [tab, setTab] = useState("For you");
   const [limit, setLimit] = useState(6);
   const clips = useMemo(() => playClips(products), [products]);
-  const covers = new Map(clips.filter(c => c.category).map(c => [c.category, c.product]));
+  const covers = useMemo(() => new Map(clips.filter(c => c.category).map(c => [c.category, c.product])), [clips]);
   const categories = [...covers.keys()];
   const tabs = ["For you"];
   if (clips.some(c => Date.parse(c.product.createdAt))) tabs.push("New");
@@ -105,8 +110,13 @@ export default function PlayPage() {
   const currentTab = tabs.includes(tab) ? tab : tabs[0];
   const currentCategory = categories.includes(category) ? category : "";
   const feed = useMemo(() => playSelection(clips, wishlist, {
-    tab: currentTab, category: currentCategory, pinned,
+    tab: currentTab, category: currentCategory, pinned: currentTab === "For you" ? pinned : "",
   }), [clips, wishlist, currentTab, currentCategory, pinned]);
+  const visible = feed.slice(0, limit);
+  const playing = !loading && !error && active && visible.some(clip => playbackKey(clip) === active);
+  useEffect(() => {
+    if (active && !playing) setActive("");
+  }, [active, playing]);
   const saved = new Set(wishlist.map(p => String(p.id)));
   function choose(setter, value) {
     setActive("");
@@ -139,8 +149,8 @@ export default function PlayPage() {
         {currentTab === "New" && <small>Newest product listings first</small>}
         {currentCategory && <button type="button" className="gd-clear-topic" onClick={() => choose(setCategory, "")}>Clear category ×</button>}
         {!feed.length && <p role="status">No saved videos here. Tap the heart on a video to save its product.</p>}
-        {feed.slice(0, limit).map(clip => <Post clip={clip} key={clip.id + ":" + clip.media.url}
-          saved={saved.has(clip.id)} open={active === clip.id} setActive={setActive}/>)}
+        {visible.map(clip => <Post clip={clip} key={playbackKey(clip)}
+          saved={saved.has(clip.id)} open={active === playbackKey(clip)} setActive={setActive}/>)}
         {limit < feed.length && <button type="button" className="gd-play-more" onClick={() => setLimit(n => n + 6)}>Show more videos</button>}
       </>}
   </section>;

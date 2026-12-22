@@ -484,6 +484,20 @@ try {
         try {
           if (cache === "warm") await page.goto("about:blank");
           row.result = await visit(page, route, run);
+          if (route === "home" && cache === "cold" && isWebKit) {
+            // Diagnose the existing budget with timings from the controlled
+            // fixture. Omit query strings, external URLs and shopper data.
+            const timings = await page.evaluate(() => {
+              const photos = new Set(Array.from(document.querySelectorAll("#featured .gm-product-image img")).slice(0, 2).map(img => img.currentSrc));
+              const timing = performance.getEntriesByType("resource").filter(r =>
+                photos.has(r.name) || r.name.startsWith(location.origin + "/media/campaign/") ||
+                r.name.startsWith(location.origin + "/assets/HomeProductSections-")
+              ).map(r => [photos.has(r.name) ? "first row" : new URL(r.name).pathname.split("/").pop(),
+                          Math.round(r.startTime), Math.round(r.responseEnd)]);
+              return { approach: Math.round(window.shoppingAudit.approach), timing };
+            });
+            console.log("Home image timings (ms)", JSON.stringify(timings));
+          }
         } catch (error) {
           failures++;
           row.error = error.message;

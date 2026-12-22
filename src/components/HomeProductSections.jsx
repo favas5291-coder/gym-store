@@ -47,6 +47,32 @@ function CategorySection({ title, products, gender, departments, id }) {
   </section>;
 }
 
+// Preserve each shelf's dimensions and links. Below the featured row
+// WebKit would otherwise start fetching images several viewports away.
+function ExtraShelf({ title, items, film = false }) {
+  const marker = useRef(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (!window.IntersectionObserver) { setNear(true); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(row => row.isIntersecting)) {
+        observer.disconnect();
+        setNear(true);
+      }
+    }, { rootMargin: "280px 0px" });
+    observer.observe(marker.current);
+    return () => observer.disconnect();
+  }, []);
+  return <>
+    <div ref={marker} aria-hidden="true" />
+    {film ? <section className="gm-section gd-home-play">
+      <Link to="/play">{near && <img src="/media/campaign/hero-desktop.webp" fetchPriority="low" loading="lazy" alt="" width="1920" height="1080" />}
+        <span>GymDrobe Play</span><strong>Watch the training edit →</strong>
+      </Link>
+    </section> : <ProductRow title={title} products={items.slice(0, 8)} loadPhotos={near} />}
+  </>;
+}
+
 export default function HomeProductSections({ layout, edit }) {
   const [small, setSmall] = useState(() => typeof window !== "undefined" &&
     Boolean(window.matchMedia?.("(max-width: 700px)")?.matches));
@@ -107,7 +133,7 @@ export default function HomeProductSections({ layout, edit }) {
     };
   }, [available]);
   const row = (title, items) => items.length > 0 &&
-    <ProductRow title={title} products={items.slice(0, 8)} />;
+    <ExtraShelf title={title} items={items} />;
   const edits = {
     wellness: ["Recovery and hydration", wellness, "/shop?need=recovery"],
     premium: ["Featured collections", premium, "/brands"],
@@ -119,11 +145,7 @@ export default function HomeProductSections({ layout, edit }) {
     trending: row("Trending now", trending),
     budget: row("Under ₹999", budget),
     wellness: row("Recovery and hydration", wellness),
-    play: <section className="gm-section gd-home-play">
-      <Link to="/play"><img src="/media/campaign/hero-desktop.webp" fetchPriority="low" loading="lazy" alt="" width="1920" height="1080" />
-        <span>GymDrobe Play</span><strong>Watch the training edit →</strong>
-      </Link>
-    </section>,
+    play: <ExtraShelf film />,
     featured,
     women: <CategorySection title="Women’s workout gear" products={categoryRows} gender="Women" id="categories" />,
     men: <CategorySection title="Men’s workout gear" products={categoryRows} gender="Men" />,

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight, ImageOff, RefreshCw } from "lucide-react";
 import { helpContent } from "../pages/helpContent.js";
@@ -76,15 +76,17 @@ function Product({ item }) {
   );
 }
 
-function Catalogue({ items, path, brands }) {
+function Catalogue({ items, path, brands, historyPoint }) {
   const [params] = useSearchParams();
   const collection = collections.find(row => row.path === path);
   const filter = path === "/shop" || path === "/search";
   const search = params.get("search") || params.get("q") || "";
   const brand = filter ? params.get("brand") || params.get("brandKey") || "" : "";
-  const { state } = useLocation();
+  const { state, search: suffix } = useLocation();
+  const last = historyPoint.current;
+  const restored = last?.path === path + suffix ? last.limit : state?.limit;
   const [limit, setLimit] = useState(() => Math.max(24,
-    Math.min(items.length, Number.isSafeInteger(state?.limit) ? state.limit : 24)));
+    Math.min(items.length, Number.isSafeInteger(restored) ? restored : 24)));
   const terms = search.toLowerCase().trim().split(/\s+/);
   const active = brands.find(name => name.toLowerCase() === brand.toLowerCase());
   const matches = items.filter(item => {
@@ -125,7 +127,8 @@ function Catalogue({ items, path, brands }) {
       <div className="od-grid">
         {results.slice(0, limit).map(item => (
           <Link key={item.id} to={"/product/" + item.id}
-            state={{ directoryPath: path + (params.size ? "?" + params : ""), limit }}>
+            onClick={() => { historyPoint.current = {path: path + suffix, top: window.scrollY, limit}; }}
+            state={{ directoryPath: path + suffix, limit }}>
             <Photo item={item} />
             <span className="od-brand">{item.brand}</span>
             <strong>{item.name}</strong>
@@ -183,6 +186,7 @@ function Help() {
 
 export default function OutageDirectory({ items, onRetry, checking }) {
   const { pathname, search, state } = useLocation();
+  const historyPoint = useRef(null);
   const path = pathname.replace(/\/+$/, "") || "/";
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -208,10 +212,13 @@ export default function OutageDirectory({ items, onRetry, checking }) {
   const title = path === "/" ? "Training gear and activewear" : product ? item?.name || "Preview unavailable" : directory ? "Brands" :
     path === "/play" ? "GymDrobe Play" : path === "/find-gear" ? "Find gear" : path === "/help" ? "Help" : listing ? collections.find(row => row.path === path)?.label || "Catalogue" : paused;
 
-  useEffect(() => {
-    document.title = title + " | GymDrobe";
-    window.scrollTo(0, 0);
-  }, [path, title]);
+  useEffect(() => { document.title = title + " | GymDrobe"; }, [title]);
+  useLayoutEffect(() => {
+    const last = historyPoint.current;
+    const matches = last?.path === path + search;
+    window.scrollTo({ top: matches ? last.top : 0, behavior: "instant" });
+    if (!path.startsWith("/product/")) historyPoint.current = null;
+  }, [path, search]);
 
   return (
     <div className="od-root" data-outage-directory="">
@@ -245,7 +252,7 @@ export default function OutageDirectory({ items, onRetry, checking }) {
             {!brands.length && <p>Brand previews are temporarily unavailable.</p>}
           </>
         ) : path === "/help" ? <Help /> : listing ? (
-          <Catalogue key={path + search} path={path} items={items} brands={brands} />
+          <Catalogue key={path + search} path={path} items={items} brands={brands} historyPoint={historyPoint} />
         ) : (
           <div className="od-empty">
             <h1>{paused}</h1>

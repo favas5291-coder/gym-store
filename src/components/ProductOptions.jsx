@@ -177,7 +177,8 @@ function ProductOptionsContent({
       const bottom = navigation?.getBoundingClientRect().top || window.innerHeight;
       // Move the same controls into thumb reach when the customer reaches
       // the options, and keep them visible past the inline controls.
-      const inOptions = options?.getBoundingClientRect().top <= bottom - 92;
+      // Keep the initial gallery unobstructed, even on tall phones where options peek into view.
+      const inOptions = window.scrollY > 0 && options?.getBoundingClientRect().top <= bottom - 92;
       setFloatingActions(inOptions && (bounds.top < top || bounds.bottom > bottom));
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
@@ -681,7 +682,8 @@ function ProductOptionsContent({
     <button
       type="button"
       className={showSupporting ? "button secondary full " + (saved ? "saved" : "") : "gd-purchase-heart"}
-      aria-label={saved ? "Remove from wishlist" : "Save to wishlist"}
+      aria-label={saved ? "Wishlisted" : "Save to wishlist"}
+      title={saved ? "Remove from wishlist" : "Save to wishlist"}
       aria-pressed={saved}
       disabled={busy}
       style={touchTarget}

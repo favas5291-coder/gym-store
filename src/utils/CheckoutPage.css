@@ -347,7 +347,7 @@
 .gd-checkout .gd-delivery-result .text-link { display: block; }
 .gd-checkout .gd-checkout-pay { position: relative; }
 #app .premium-storefront .gd-checkout .price-summary button.gd-checkout-pay:not(:disabled) {
-  background: #10483e !important; color: white !important;
+  background: #d60060 !important; color: white !important;
 }
 #app .premium-storefront .gd-checkout .price-summary button.gd-checkout-pay:disabled {
   background: #e0e6e2 !important; color: #435951 !important; opacity: 1 !important;

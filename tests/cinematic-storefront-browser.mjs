@@ -246,7 +246,7 @@ try{
   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('gymdrobe-recent-searches')||'[]').length),0);
   await product.click();
   await page.waitForURL(destination.href);
-  await page.getByRole('heading',{name:'Gym Training T-Shirt',exact:true}).waitFor();
+  await page.locator('.product-page').getByRole('heading',{level:1,name:'Gym Training T-Shirt',exact:true}).waitFor();
   assert.equal(keyboardUI.mock.requests.filter(r=>r.path==='/api/products' && !r.query && r.method==='GET').length,0);
  });await keyboardUI.c.close();
  const recovery=await context(390,{browser:{isMobile:true,hasTouch:true}});
@@ -388,7 +388,7 @@ try{
   await p.getByRole('heading',{name:'Compression T-shirts',exact:true}).waitFor();
   await p.locator('.product-grid .gm-product-card').first().waitFor();
   assert.equal(await p.locator('.product-grid .gm-product-card').count(),1);
-  assert.equal(await p.getByRole('navigation',{name:'Shop by category'}).getByRole('link',{name:'Compression T-shirts'}).getAttribute('href'),'/collections/compression-t-shirts');
+  assert.equal(await p.locator('.breadcrumb [aria-current="page"]').textContent(), 'Compression T-shirts');
   assert.match(await p.locator('link[rel=canonical]').getAttribute('href'),/\/collections\/compression-t-shirts$/);
   assert.equal(await p.locator('meta[name=robots]').getAttribute('content'),'index, follow');
   await p.getByLabel('Sort by:').selectOption('price-low');

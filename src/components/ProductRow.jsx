@@ -12,6 +12,7 @@ export default function ProductRow({
   id,
   grid = false,
   opening = false,
+  loadPhotos = true,
   featured = false,
   to = "/shop",
 }) {
@@ -132,7 +133,7 @@ export default function ProductRow({
         {rows.map((product, index) => (
           <ProductCard
             key={product.id}
-            loadPhoto={!featured || index < 4 + visibleExtras}
+            loadPhoto={loadPhotos && (!featured || index < 4 + visibleExtras)}
             featured={featured}
             photoSizes={grid ? undefined : "(max-width: 700px) calc(72vw - 44px), 25vw"}
             priority={(opening || featured) && index < 2}

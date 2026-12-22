@@ -12,11 +12,17 @@ export default function CampaignRail({ children, live, autoRotate = false }) {
 
   function move(step) {
     const el = rail.current;
-    const [first, next] = el.children;
-    if (!next) return;
-    const distance = next.offsetLeft - first.offsetLeft;
-    const pos = Math.round(el.scrollLeft / distance);
-    const target = step === "last" ? el.scrollWidth : step === "first" ? 0 : (pos + step) * distance;
+    // The final desktop position can be a fraction of a card. Move to
+    // adjacent reachable snap points, including that partial last step.
+    const cards = Array.from(el.children);
+    if (cards.length < 2) return;
+    const limit = Math.max(0, el.scrollWidth - el.clientWidth);
+    const stops = cards.map(card => Math.min(limit, card.offsetLeft - cards[0].offsetLeft));
+    const x = el.scrollLeft;
+    const target = step === "first" ? 0 : step === "last" ? limit :
+      step === 1 ? stops.find(stop => stop > x + 2) ?? limit :
+      step === -1 ? stops.reverse().find(stop => stop < x - 2) ?? 0 :
+      stops.reduce((a, b) => Math.abs(b - x) < Math.abs(a - x) ? b : a);
     el.scrollTo({ left: target });
   }
   useEffect(() => {
@@ -79,7 +85,7 @@ export default function CampaignRail({ children, live, autoRotate = false }) {
         el.scrollLeft = start.scroll + delta;
       }}
       onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
-      onClickCapture={e => { if (moved.current && e.detail) e.preventDefault(); }}
+      onClickCapture={e => { if (moved.current && e.detail) { e.preventDefault(); e.stopPropagation(); } }}
       onKeyDown={e => {
         const step = { ArrowRight: 1, ArrowLeft: -1, Home: "first", End: "last" }[e.key];
         if (step && !e.ctrlKey && !e.metaKey && !e.altKey) {

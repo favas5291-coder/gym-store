@@ -43,10 +43,18 @@ export async function checkPlay({check, context, visit, products: catalogue, out
         assert.equal(media.length, 0, "Embeds load after a tap only");
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
         await page.screenshot({path: path.join(output, "play-feed-" + width + ".png")});
+        const running = page.locator(".gd-play-topics").getByRole("button", { name: "Running", exact: true });
+        await running.click();
+        assert.equal(await posts.count(), 1);
+        assert.equal(await posts.first().locator(".gd-shop-post").getAttribute("href"), "/product/" + products[1].id);
+        assert.equal(await running.getAttribute("aria-pressed"), "true");
+        await running.click();
+        assert.equal(await posts.count(), 2);
         await filters.getByText("New", { exact: true }).click();
         assert.equal(await posts.first().locator(".gd-shop-post").getAttribute("href"), "/product/" + products[1].id);
         await filters.getByText("Popular", { exact: true }).click();
-        await posts.first().locator(".gd-start-video").click();
+        assert.equal(media.length, 0, "Sorting and filtering require no remote media");
+        await posts.first().getByRole("button", { name: /Connects to YouTube/ }).click();
         await page.locator(".gd-post iframe").waitFor();
         await filters.getByText("Saved", { exact: true }).click();
         await page.getByText(/No saved videos here/).waitFor();
@@ -55,6 +63,8 @@ export async function checkPlay({check, context, visit, products: catalogue, out
         await posts.first().locator("button[aria-pressed]").click();
         await filters.getByText("Saved", { exact: true }).click();
         assert.equal(await posts.count(), 1);
+        assert.equal(await posts.first().locator("button[aria-pressed]").getAttribute("aria-pressed"), "true");
+        assert.equal(await page.locator(".gd-post iframe").count(), 0, "Returning to the saved feed never reopens a video");
         assert.equal(await posts.first().locator(".gd-shop-post").getAttribute("href"), "/product/" + products[0].id);
         assert.equal(mock.requests.some(req => /^\/api\/(orders|payments)/.test(req.path) && req.method !== "GET"), false);
       } finally {

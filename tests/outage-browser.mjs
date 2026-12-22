@@ -65,6 +65,18 @@ try {
       await page.screenshot({path:output + "/saved-home-" + viewport + ".png"});
     }
     await page.setViewportSize({width,height:880});
+    if (width === 1440) {
+      await page.emulateMedia({reducedMotion: "reduce"});
+      const rail = page.locator(".gd-rail");
+      const next = page.getByRole("button", {name: "Next campaign"});
+      await next.click();
+      await page.waitForFunction(() => document.querySelector(".gd-rail").scrollLeft > 10);
+      const middle = await rail.evaluate(node => node.scrollLeft);
+      await next.click();
+      await page.waitForFunction(() => document.querySelector(".gd-next").disabled);
+      await page.getByRole("button", {name: "Previous campaign"}).click();
+      await page.waitForFunction(x => Math.abs(document.querySelector(".gd-rail").scrollLeft - x) < 2, middle);
+    }
     await hero.focus();
     await hero.press("ArrowRight");
     assert.equal(await page.locator(".gd-rail > a").nth(1).evaluate(el => el === document.activeElement),true);
@@ -77,6 +89,15 @@ try {
     if (items.length > 24) {
       await cards.last().scrollIntoViewIfNeeded();
       await cards.nth(Math.min(items.length,48) - 1).waitFor();
+    }
+    if (items.length > 24) {
+      await cards.nth(24).evaluate(node => node.scrollIntoView({ block: "center", behavior: "instant" }));
+      const y = await page.evaluate(() => scrollY);
+      await cards.nth(24).click();
+      await page.locator(".od-detail").waitFor();
+      await page.locator(".od-back").click();
+      await cards.nth(24).waitFor();
+      assert.ok(await page.evaluate(old => old > 0 && Math.abs(old - scrollY) <= 4, y), "restore catalogue position");
     }
     const chosen = await cards.first().locator("strong").innerText();
     await page.locator(".od-search input").fill(chosen);
