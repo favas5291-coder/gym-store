@@ -102,3 +102,24 @@ export function rate(metrics) {
   return metrics?.impressions > 0 && Number.isFinite(metrics.clicks)
     ? (100 * metrics.clicks / metrics.impressions).toFixed(1) + "%" : "—";
 }
+
+// Keys are IST calendar dates. Keep all arithmetic in UTC to avoid host DST.
+export function monthStart(day, delta = 0) {
+  const [year, month] = day.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1 + delta, 1)).toISOString().slice(0, 10);
+}
+
+export function campaignMonth(day, rows) {
+  const start = Date.parse(monthStart(day) + "T00:00:00Z");
+  const next = Date.parse(monthStart(day, 1) + "T00:00:00Z");
+  const days = [];
+  const offset = (new Date(start).getUTCDay() + 6) % 7;
+  for (let stamp = start; stamp < next; stamp += 86400000) {
+    const key = new Date(stamp).toISOString().slice(0, 10);
+    const midnight = stamp - 330 * MINUTE;
+    const campaigns = rows.filter(item => ["paused", "published"].includes(item.state) &&
+      Date.parse(item.startsAt) < midnight + 86400000 && Date.parse(item.endsAt) > midnight);
+    days.push({ key, campaigns });
+  }
+  return { days, offset };
+}
