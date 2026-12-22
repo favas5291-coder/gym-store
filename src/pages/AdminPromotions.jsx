@@ -118,6 +118,11 @@ export default function AdminPromotions() {
 
   function transition(row, action, label) {
     const review = ["publish", "resume"].includes(action) ? "\nConfirm you have rights to this artwork and have verified the copy and any sponsorship disclosure." : "";
+    if (["publish", "resume"].includes(action) && row.placements.includes("category") && !row.category) {
+      setError("Choose a category or remove the category placement before publishing.");
+      top.current?.focus();
+      return;
+    }
     if (window.confirm(label + " “" + row.name + "”?" + review)) {
       mutate("/" + row._id, "PATCH", { action, version: row.version }, "Campaign updated.");
     }
@@ -134,7 +139,10 @@ export default function AdminPromotions() {
         <small>Marketing</small>
         <h1 ref={top} tabIndex={-1}>Brand promotions</h1>
       </div>
-      {!editor && board && <button disabled={busy} className="bp-primary" onClick={() => open()}>+ Create brand promotion</button>}
+      <div className="bp-actions">
+        {!editor && <Link to="/admin/marketing/partnerships">Partner applications</Link>}
+        {!editor && board && <button disabled={busy} className="bp-primary" onClick={() => open()}>+ Create brand promotion</button>}
+      </div>
     </div>
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}</p>}
@@ -148,6 +156,7 @@ export default function AdminPromotions() {
           <div>
             <strong>{board.paused ? "All placements paused" : "Campaign delivery enabled"}</strong>
             <p>Schedules run in India time. Display also depends on live product eligibility.</p>
+            <small>Views, clicks and click-through rates cover the last {board.measuredDays ?? 90} days.</small>
           </div>
           <dl className="bp-numbers">
             <div><dt>Scheduled</dt><dd>{upcoming.length}</dd></div>
