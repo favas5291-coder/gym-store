@@ -25,7 +25,7 @@ function Store({ row }) {
     } catch { setStatus("Can’t save this choice on this device."); }
   }
   async function share() {
-    const url = new URL(brandStorePath(row.name), window.location.origin).href;
+    const url = new URL(brandStorePath(row.name), "https://www.gymdrobe.com").href;
     try {
       if (navigator.share) await navigator.share({ title: row.name + " | GymDrobe", url });
       else {
