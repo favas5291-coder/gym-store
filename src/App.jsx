@@ -62,6 +62,8 @@ function shoppingPage(name, loader) {
   };
 }
 
+const BrandStorePage = lazy(() => import("./pages/BrandStorePage.jsx"));
+const PromotionPage = lazy(() => import("./pages/PromotionPage.jsx"));
 const BrandsPage = lazy(() => import("./pages/BrandsPage.jsx"));
 const Shop = shoppingPage("Shop", () => import("./pages/Shop.jsx"));
 const InstallAppPage = lazy(() => import("./pages/InstallAppPage.jsx"));
@@ -659,6 +661,8 @@ function Layout() {
                 ["/install", InstallAppPage],
                 ["/shop", Shop],
                 ["/brands", BrandsPage],
+                ["/brands/store/:brand", BrandStorePage],
+                ["/promotions/:id", PromotionPage],
                 ...Object.keys(STOREFRONT_COLLECTIONS).map(path => [path, Shop]),
                 ["/categories", NativeCategoriesPage],
                 ["/search", NativeSearchPage],
