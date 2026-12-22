@@ -15,14 +15,14 @@ export default function usePromotions(path) {
     if (!path) return;
     let closed = false, current, timer, expiry, live = [], lastRead = 0;
     setSnapshot(pending);
-    function publish(campaigns) {
+    function publish(campaigns, layout) {
       window.clearTimeout(expiry);
       live = activeCampaigns(campaigns, Date.now(), orderableOffer);
-      setSnapshot({ path, campaigns: live });
+      setSnapshot({ path, campaigns: live, layout });
       if (!live.length) window.clearTimeout(timer);
       const soonest = Math.min(...live.filter(item => item.endsAt).map(item => Date.parse(item.endsAt)));
       if (soonest <= Date.now() + 120000) {
-        expiry = window.setTimeout(() => publish(live), Math.max(0, soonest - Date.now()));
+        expiry = window.setTimeout(() => publish(live, layout), Math.max(0, soonest - Date.now()));
       }
     }
     async function refresh(event) {
@@ -41,7 +41,7 @@ export default function usePromotions(path) {
         if (!response.ok) throw new Error();
         const data = await response.json();
         if (!data?.success) throw new Error();
-        if (!closed) publish(path.startsWith("/") ? [data.campaign] : data.campaigns);
+        if (!closed) publish(path.startsWith("/") ? [data.campaign] : data.campaigns, data.layout);
       } catch {
         if (!closed) {
           window.clearTimeout(expiry);

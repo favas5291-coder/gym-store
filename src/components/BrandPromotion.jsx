@@ -75,13 +75,14 @@ function Placement({ campaign, placement }) {
   </Link>;
 }
 
-export default function BrandPromotion({ placement, brand, category, q }) {
+export default function BrandPromotion({ placement, brand, category, q, onLayout }) {
   const query = new URLSearchParams({ placement });
   if (brand) query.set("brand", brand);
   if (category) query.set("category", category);
   if (q) query.set("q", q);
   const path = "?" + query;
-  const { campaigns } = usePromotions(path);
+  const { campaigns, layout } = usePromotions(path);
+  useEffect(() => { onLayout?.(layout); }, [onLayout, layout]);
   if (!campaigns.length) return null;
   return <section className="gd-promo" data-placement={placement} aria-label="Featured collections">
     {campaigns.slice(0, placement === "home" ? 3 : 1).map(campaign =>

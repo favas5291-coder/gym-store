@@ -1,3 +1,5 @@
+import { exportCampaigns } from "../utils/promotionReport.js";
+import HomeLayout from "../components/HomeLayout.jsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext.jsx";
@@ -217,6 +219,7 @@ export default function AdminPromotions() {
             }
           }}>{board.paused ? "Resume placements" : "Pause placements"}</button>
         </div>
+        <HomeLayout key={board.layoutRevision || 0} board={board} busy={busy} mutate={mutate} />
         <CampaignCalendar rows={rows} edit={open} busy={busy} />
         {!!upcoming.length && <details className="bp-panel">
           <summary>Upcoming schedule · IST</summary>
@@ -230,6 +233,7 @@ export default function AdminPromotions() {
             {["active", "scheduled", "draft", "paused", "ended", "expired"].map(status =>
               <option key={status} value={status}>{status[0].toUpperCase() + status.slice(1)}</option>)}
           </select>
+          <button disabled={busy || !shown.length} onClick={() => exportCampaigns(shown, board.measuredDays)}>Export CSV</button>
           <button disabled={busy} onClick={() => setReload(prev => prev + 1)}>Refresh</button>
         </div>
         {shown.length === 0 && <p className="bp-panel">{rows.length ? "No campaigns match these filters." : "Create your first promotion or choose Promote brand in the importer."}</p>}

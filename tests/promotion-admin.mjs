@@ -11,7 +11,7 @@ export async function checkPromotionEditor({ check, context, visit, products, ou
     const product = { ...products[0], brand, name: "Track jacket" };
     const id = "ac0000000000000000000001";
     const changes = [];
-    let record, paused = false, stock = true;
+    let layout, record, paused = false, stock = true;
     const button = name => p.locator(".bp-centre").getByRole("button", { name, exact: true });
     const waitStatus = state => p.locator(".bp-entry .bp-status.bp-" + state).waitFor();
     const now = Date.now();
@@ -33,9 +33,13 @@ export async function checkPromotionEditor({ check, context, visit, products, ou
         if (!req.headers().authorization) return route.fulfill({ status: 401, json: { success: false } });
         if (method === "GET") {
           if (pathname.endsWith("/products")) return send({ products: stock ? [product] : [] });
-          return send({ paused, campaigns: record ? [record] : [] });
+          return send({ paused, layout, layoutRevision: layout ? 1 : 0, campaigns: record ? [record] : [] });
         }
         const body = req.postDataJSON();
+        if (pathname.endsWith("/layout")) {
+          layout = body;
+          return send({ layout, layoutRevision: 1 });
+        }
         if (pathname.endsWith("/settings")) {
           paused = body.paused;
           return send({ paused });
@@ -107,6 +111,18 @@ export async function checkPromotionEditor({ check, context, visit, products, ou
       await button("Refresh").click();
       await waitStatus("expired");
       assert.equal(await p.locator(".bp-entry a").count(), 0);
+      const builder = p.locator(".gd-layout");
+      await builder.locator(":scope > summary").click();
+      await button("Move up Women’s workout gear").click();
+      assert.equal(await builder.locator(".gd-layout-preview strong").first().textContent(), "Women’s workout gear");
+      await button("Desktop layout").click();
+      assert.equal(await builder.locator(".gd-layout-preview strong").first().textContent(), "Featured gear");
+      await p.screenshot({ path: path.join(output, "admin-homepage-builder.png"), fullPage: true });
+      await button("Publish homepage layouts").click();
+      await p.getByText("Homepage layouts saved.", { exact: true }).waitFor();
+      assert.equal(layout.mobile[0].id, "women");
+      assert.equal(layout.desktop[0].id, "featured");
+      assert.equal(layout.revision, 0);
       assert.deepEqual(changes, ["POST", "publish", "pause", "PUT", "publish", "publish", "pause", "resume"]);
     } finally {
       await c.close();

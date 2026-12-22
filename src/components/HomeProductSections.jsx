@@ -1,3 +1,5 @@
+import { Fragment, useState } from "react";
+import { shelfOrder } from "../utils/homeMerchandising.js";
 import HomeBrandGrid from "./HomeBrandGrid.jsx";
 import { useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
@@ -45,7 +47,17 @@ function CategorySection({ title, products, gender, departments, id }) {
   </section>;
 }
 
-export default function HomeProductSections() {
+export default function HomeProductSections({ layout }) {
+  const [small, setSmall] = useState(() => typeof window !== "undefined" &&
+    Boolean(window.matchMedia?.("(max-width: 700px)")?.matches));
+  useEffect(() => {
+    const query = window.matchMedia?.("(max-width: 700px)");
+    const changed = () => setSmall(Boolean(query?.matches));
+    query?.addEventListener?.("change", changed);
+    return () => query?.removeEventListener?.("change", changed);
+  }, []);
+  const order = shelfOrder(layout, small ? "mobile" : "desktop");
+  const marker = order.find(id => id !== "featured");
   const { products: fullCatalogue, homeProducts, loaded, loading, error, publicRoute, refreshProducts } = useCatalog();
   const products = loaded ? fullCatalogue : homeProducts;
   const completeHome = loaded || Boolean(homeProducts.length && !homeProducts[0].cardSummary && publicRoute.total === homeProducts.length);
@@ -53,7 +65,7 @@ export default function HomeProductSections() {
   const loadPage = publicRoute.load;
   const categoriesStart = useRef(null);
   useEffect(() => {
-    if (completeHome || !homeProducts.length || categories?.finished) return;
+    if (!marker || completeHome || !homeProducts.length || categories?.finished) return;
     const ensureProducts = () => loadPage(categoryPath);
     if (!window.IntersectionObserver) { ensureProducts(); return; }
     const observer = new IntersectionObserver(entries => {
@@ -64,7 +76,7 @@ export default function HomeProductSections() {
     }, {rootMargin: "350px 0px"});
     if (categoriesStart.current) observer.observe(categoriesStart.current);
     return () => observer.disconnect();
-  }, [completeHome, homeProducts, categories?.finished, loadPage]);
+  }, [marker, completeHome, homeProducts, categories?.finished, loadPage]);
   const { lead, available } = useMemo(() => homeCollections(products), [products]);
   // Keep the existing lead selection, then fill the desktop rail with distinct gear.
   const featuredProducts = useMemo(() => {
@@ -80,20 +92,26 @@ export default function HomeProductSections() {
         {loading && <div className="opening-placeholders" aria-hidden="true"><i/><i/><i/><i/></div>}
         {error && <button type="button" className="button" onClick={publicRoute.active ? publicRoute.refresh : refreshProducts}>Retry collection</button>}
       </section>;
-  return <>
-    {featured}
-    <div ref={categoriesStart} aria-hidden="true" />
-    {categories?.error && !loaded && <button className="button" onClick={() => loadPage(categoryPath, 1, true)}>Retry categories</button>}
-    <CategorySection title="Women’s workout gear" products={categoryRows} gender="Women" id="categories" />
-    <CategorySection title="Men’s workout gear" products={categoryRows} gender="Men" />
-    <CategorySection title="Accessories & essentials" products={categoryRows} departments={["accessories", "hydration"]} />
-    {categoryRows.length > 0 && <HomeBrandGrid products={categoryRows}/>}
-    {categoryRows.length > 0 && <nav className="gm-section" aria-label="Shop by need">
+  const blocks = {
+    featured,
+    women: <CategorySection title="Women’s workout gear" products={categoryRows} gender="Women" id="categories" />,
+    men: <CategorySection title="Men’s workout gear" products={categoryRows} gender="Men" />,
+    accessories: <CategorySection title="Accessories & essentials" products={categoryRows} departments={["accessories", "hydration"]} />,
+    brands: categoryRows.length > 0 && <HomeBrandGrid products={categoryRows}/>,
+    need: categoryRows.length > 0 && <nav className="gm-section" aria-label="Shop by need">
       <h2>Shop by need</h2>
       <div className="discovery-refinements">{discoveryNeeds.filter(rule => categoryRows.some(product =>
         discoveryOffer(product, new URLSearchParams({ need: rule.id })))).map(rule =>
         <Link key={rule.id} className="discovery-link" to={"/shop?need=" + rule.id}>{rule.label}</Link>)}</div>
-    </nav>}
+    </nav>,
+  };
+  return <>
+    {order.map(id => <Fragment key={id}>
+      {id === marker && <div ref={categoriesStart} aria-hidden="true" />}
+      {id === marker && categories?.error && !loaded &&
+        <button className="button" onClick={() => loadPage(categoryPath, 1, true)}>Retry categories</button>}
+      {blocks[id]}
+    </Fragment>)}
     <section className="gm-section athletic-support" aria-label="Shopping support">
       <Link to="/orders">Track your order</Link><Link to="/help">Contact GymDrobe</Link><a href="/shipping-and-returns.html">Delivery & exchanges</a>
     </section>

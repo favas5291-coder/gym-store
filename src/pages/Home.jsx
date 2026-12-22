@@ -9,6 +9,7 @@ const BrandPromotion = lazy(() => import("../components/BrandPromotion.jsx"));
 
 export default function Home() {
   const [sections, setSections] = useState(() => ({page: readyShoppingPage("HomeProductSections")}));
+  const [layout, setLayout] = useState();
   const [attempt, setAttempt] = useState(0);
   // Resolve the shared department module while visitors see the campaign.
   // The catalogue query starts only once a specific department is chosen.
@@ -26,8 +27,8 @@ export default function Home() {
   const HomeProductSections = sections.page;
   return <div className="cinematic-home">
     <HomeEditorial />
-    <Suspense fallback={null}><BrandPromotion placement="home" /></Suspense>
-    {HomeProductSections ? <HomeProductSections /> : <section className="gm-section catalog-status home-catalog-loading" role="status">
+    <Suspense fallback={null}><BrandPromotion placement="home" onLayout={setLayout} /></Suspense>
+    {HomeProductSections ? <HomeProductSections layout={layout} /> : <section className="gm-section catalog-status home-catalog-loading" role="status">
       {sections.failed ? <button type="button" onClick={() => { setSections({}); setAttempt(value => value + 1); }}>Retry collection</button> : "Loading products…"}
     </section>}
     {!isNativeApp() && <section className="gm-section home-app-discovery" aria-labelledby="home-app-title">
