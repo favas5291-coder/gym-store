@@ -4,14 +4,15 @@ const assert = require("node:assert/strict");
 const { mkdir, writeFile } = require("node:fs/promises");
 const output = "test-results/performance";
 const shop = "https://www.gymdrobe.com/shop";
-const cards = ".shop-results .gm-product-card[data-product-id]";
+const liveCards = ".shop-results .gm-product-card[data-product-id]";
 const allowed = new Set(["www.gymdrobe.com","gymdrobe.com","gym-drobe-backend.onrender.com",
-  "cdn.shopify.com","res.cloudinary.com","coitonic.com","www.coitonic.com"]);
+  "cdn.shopify.com","images.meesho.com","res.cloudinary.com","coitonic.com","www.coitonic.com"]);
 async function review(browser, width) {
   const ctx = await browser.newContext({ viewport: {width, height: 920},
     hasTouch: width < 600, isMobile: width < 600, reducedMotion: "reduce", serviceWorkers: "block" });
   const page = await ctx.newPage();
   page.setDefaultTimeout(22000);
+  let cards = liveCards;
   const timings = [];
   const catalogue = [];
   page.on("response", response => {
@@ -30,11 +31,24 @@ async function review(browser, width) {
   });
   try {
     await page.goto(shop, {waitUntil: "domcontentloaded"});
-    await page.locator(cards).first().waitFor();
-    await page.locator(".shop-results [data-feed-end]").first().waitFor({state: "attached"});
-    assert.equal(await page.locator(".shop-results .pagination:visible").count(), 0);
+    // The emergency build declares its mode before any browser-side request.
+    // A recovered API can switch the same document back to the live store.
+    const savedCards = '[data-outage-directory] .od-grid a[href^="/product/"]';
+    await page.locator(liveCards + ", " + savedCards).first().waitFor();
+    const saved = await page.locator(savedCards).count() > 0;
+    if (saved) {
+      assert.equal(await page.evaluate(() => window.__GYMDROBE_NAVIGATION_ONLY__ === true), true);
+      cards = savedCards;
+      await page.locator(".od-more").waitFor({state:"attached"});
+      assert.match(await page.locator(".od-banner").innerText(), /Ordering is temporarily paused/i);
+      assert.equal(await page.locator('a[href="/checkout"], a[href="/cart"], form').count(), 0);
+      assert.equal(await page.locator(".pagination:visible").count(), 0);
+    } else {
+      await page.locator(".shop-results [data-feed-end]").first().waitFor({state: "attached"});
+      assert.equal(await page.locator(".shop-results .pagination:visible").count(), 0);
+    }
     const list = page.locator(cards);
-    const identities = () => list.evaluateAll(items => items.map(n => n.querySelector("a.gm-product-info-link").href));
+    const identities = () => list.evaluateAll(items => items.map(n => n.matches("a") ? n.href : n.querySelector("a.gm-product-info-link").href));
     const counts = [await list.count()];
     let seen = await identities();
     await page.screenshot({path: output + "/shop-" + width + "-start.png"});
@@ -50,7 +64,8 @@ async function review(browser, width) {
       seen = next;
       counts.push(next.length);
     }
-    const item = list.nth(counts[1]-3).locator("a.gm-product-info-link");
+    const row = list.nth(counts[1]-3);
+    const item = saved ? row : row.locator("a.gm-product-info-link");
     const anchor = await item.getAttribute("href");
     const before = await item.evaluate(el => {
       el.scrollIntoView({block:"center",behavior:"instant"});
@@ -58,14 +73,18 @@ async function review(browser, width) {
     });
     await item.click();
     await page.waitForURL(url => url.pathname.startsWith("/product/"));
-    await page.locator(".product-detail-layout").waitFor();
+    await page.locator(saved ? ".od-detail h1" : ".product-detail-layout").waitFor();
+    if (saved) {
+      assert.equal(new URL(page.url()).pathname, new URL(anchor, shop).pathname);
+      assert.doesNotMatch(await page.locator(".od-detail").innerText(), /add to (bag|cart)|buy now|₹/i);
+    }
     await page.goBack();
     await page.waitForURL(shop);
     await page.waitForFunction(y => Math.abs(window.scrollY - y) <= 8, before);
     assert.equal(await item.getAttribute("href"), anchor);
     const after = await page.evaluate(() => window.scrollY);
     await page.screenshot({path: output + "/shop-" + width + "-back.png"});
-    const result = {width, counts, catalogue, anchor, before, after, elapsedUntilMoreCardsMs: timings};
+    const result = {width, mode: saved ? "saved" : "live", counts, catalogue, anchor, before, after, elapsedUntilMoreCardsMs: timings};
     console.log("SHOP_SCROLL", JSON.stringify(result));
     await writeFile(output + "/scroll-" + width + ".json", JSON.stringify(result, null, 2));
   } catch (err) {
