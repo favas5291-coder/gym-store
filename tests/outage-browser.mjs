@@ -33,7 +33,7 @@ try {
       errors.push(error.message);
       console.error("Saved storefront crashed", error.message);
     });
-    await page.route("**/*", route => {
+    await page.route("**/*", async route => {
       const req = route.request();
       const url = new URL(req.url());
       if (url.origin === origin) return route.continue();
