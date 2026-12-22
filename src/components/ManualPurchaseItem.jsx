@@ -259,6 +259,14 @@ export default function ManualPurchaseItem({ item, token, locked, onChanged, onE
         onChanged(result.message || (receipt ? item.name + " · " + fields.status : "Purchasing status updated."));
         return;
       }
+      if (action === "inspect") {
+        const {observation} = await manualRequest(token, path + "/recheck", signal, {version:item.version}, "POST");
+        if (signal.aborted) return;
+        const details = [date(observation.checkedAt), stock[observation.availability] || stock.unknown,
+          amount(observation.currentPrice) + " per unit"].join(" · ");
+        setNotice((observation.changed ? "Supplier details changed. Review before buying. " : "Brand checked · ") + details);
+        return;
+      }
       // Reserve the tab within the user gesture so mobile browsers can open
       // it. Navigation happens only after the server revalidates the claim.
       if (action === "open") {
@@ -287,12 +295,17 @@ export default function ManualPurchaseItem({ item, token, locked, onChanged, onE
         anchor.click();
       } else {
         const delivery = action === "delivery";
-        const value = delivery ? fresh.deliveryText : link;
+        const summary = action === "summary";
+        const value = delivery ? fresh.deliveryText : summary ? [
+          fresh.brand, fresh.name, optionText(fresh),
+          fresh.sku && "SKU " + fresh.sku, fresh.brandProductId && "Product " + fresh.brandProductId,
+          fresh.variantId && "Variant " + fresh.variantId, fresh.barcode && "Barcode " + fresh.barcode, link,
+        ].filter(Boolean).join("\n") : link;
         if (!value) throw Error("Delivery details are unavailable.");
         try {
           await navigator.clipboard.writeText(value);
           setNotice(delivery ? "Delivery details copied. Share only with the authorized fulfilment partner." :
-            "Product link copied.");
+            summary ? "Item details copied without delivery information." : "Product link copied.");
         } catch {
           setNotice("Clipboard unavailable. Allow copying in the browser and try again.");
         }
@@ -394,6 +407,8 @@ export default function ManualPurchaseItem({ item, token, locked, onChanged, onE
                 Open original product <ArrowUpRight size={17} aria-hidden />
               </button>
               <div className="mf-actions">
+                <button type="button" disabled={disabled} onClick={() => act("inspect")}>Recheck stock and price</button>
+                <button type="button" disabled={disabled} onClick={() => act("summary")}>Copy item details</button>
                 <button type="button" disabled={disabled} onClick={() => act("copy")}>
                   <Copy size={16} aria-hidden /> Copy product link
                 </button>
@@ -434,6 +449,16 @@ export default function ManualPurchaseItem({ item, token, locked, onChanged, onE
           </>}
         </section>
         <section>
+          <details>
+            <summary>Order line and original product</summary>
+            <Metrics entries={[
+              ["GymDrobe order", item.orderId], ["Line", item.id],
+              ["Brand product", item.brandProductId || "Unknown"], ["Barcode", item.barcode || "Unknown"],
+              ["MRP at checkout", amount(item.mrpAtCheckout)], ["MRP source", item.mrpBasis || "Unknown"],
+              ["Checked at order", item.sourceCheckedAt ? date(item.sourceCheckedAt) : "Unknown"],
+            ]} />
+            {/^[a-f0-9]{24}$/i.test(item.productId) && <Link to={"/product/" + item.productId}>View GymDrobe product</Link>}
+          </details>
           <h3>Item pricing</h3>
           <Metrics
             entries={[

@@ -373,6 +373,22 @@ try {
   assert.equal(staleClaim.status, 409);
   assert.equal((await request("/" + was.id, f.customer)).status, 403);
   console.log("PASS competing admin cannot see private link, copy delivery details or reuse a stale claim");
+  assert.equal(was.brandProductId, "8311");
+  assert.equal(was.mrpAtCheckout, 2199);
+  const denied = await fetch(base + "/" + was.id + "/recheck", {
+    method:"POST", headers:{"Content-Type":"application/json",Authorization:"Bearer "+f.token(colleague)},
+    body:JSON.stringify({version:was.version}),
+  });
+  assert.equal(denied.status,409);
+  await button(card,"Recheck stock and price").click();
+  await card.getByText(/Brand checked ·/).first().waitFor({timeout:12000});
+  await button(card,"Copy item details").click();
+  await page.waitForFunction(()=>window.testCopy?.includes("EXAMPLE-8311"));
+  const summary=await page.evaluate(()=>window.testCopy);
+  assert.match(summary,/variant=8411/);
+  assert(!summary.includes(f.fixtures.shippingAddress.phone));
+  assert(!summary.includes(f.fixtures.shippingAddress.addressLine));
+  console.log("PASS original checkout MRP, live recheck by claimant only and private item copy");
   const link = new URL(was.sourceUrl);
   assert.equal(link.origin + link.pathname, hoodie.source.url);
   assert.equal(link.searchParams.get("variant"), "8411");
