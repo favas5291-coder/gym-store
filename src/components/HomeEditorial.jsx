@@ -45,16 +45,25 @@ function LaterArtwork({ image }) {
   const target = useRef(null);
   const [load, setLoad] = useState(false);
   useEffect(() => {
-    if (!window.IntersectionObserver) { setLoad(true); return; }
-    const node = target.current;
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        setLoad(true);
-        observer.disconnect();
-      }
-    }, { root: node.closest(".gd-rail"), rootMargin: "0px 35%" });
-    observer.observe(node);
-    return () => observer.disconnect();
+    // The opening can mount before stylesheets have arrived. An unstyled
+    // row makes every slide intersect in WebKit. Wait for an actual move on
+    // phones, including keyboard, assistive focus and automatic rotation.
+    const tile = target.current.parentElement;
+    const rail = tile.closest(".gd-rail");
+    const wide = window.matchMedia("(min-width: 701px)");
+    const reveal = () => {
+      if (wide.matches || Math.abs(rail.scrollLeft) > 3 ||
+          tile === document.activeElement) setLoad(true);
+    };
+    reveal();
+    wide.addEventListener("change", reveal);
+    rail.addEventListener("scroll", reveal, { passive: true });
+    rail.addEventListener("focusin", reveal);
+    return () => {
+      wide.removeEventListener("change", reveal);
+      rail.removeEventListener("scroll", reveal);
+      rail.removeEventListener("focusin", reveal);
+    };
   }, []);
   return <img ref={target} src={load ? "/media/campaign/" + image + ".webp" : undefined}
     alt="" fetchPriority="low" decoding="async" />;

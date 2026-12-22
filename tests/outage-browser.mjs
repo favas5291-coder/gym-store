@@ -55,6 +55,16 @@ try {
     assert.equal(await page.locator(".od-intro h1").count(), 0);
     const hero = page.locator(".gd-story").first();
     await hero.locator("img").evaluate(image => image.decode());
+    if (width === 375) {
+      await page.evaluate(() => document.fonts.ready);
+      const extra = page.locator(".gd-rail > .copper img");
+      assert.equal(await extra.getAttribute("src"), null);
+      await hero.focus();
+      await hero.press("ArrowRight");
+      await page.locator(".gd-rail > .copper img[src]").waitFor({state:"attached"});
+      await page.locator(".gd-rail > a").nth(1).press("Home");
+      await page.waitForFunction(() => document.querySelector(".gd-rail").scrollLeft < 2);
+    }
     for (const viewport of width === 375 ? [320,375,390,430,768] : [1024,1366,1440,1920]) {
       await page.setViewportSize({width:viewport, height: viewport < 1024 ? 844 : 1024});
       const box = await hero.boundingBox();
