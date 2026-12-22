@@ -173,13 +173,16 @@ async function writeAtomically(filename, contents) {
   }
 }
 
+const network = new Set(["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "EAI_AGAIN",
+  "UND_ERR_SOCKET", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT"]);
+const temporaryDisconnect = error => error?.name === "TimeoutError" || network.has(error?.cause?.code);
+
 // The hosting service can take longer than one request to start. This read
 // is idempotent. Never substitute an empty or stale catalogue on failure.
 export async function readCatalogue(api, request = fetch, wait = ms =>
   new Promise(resolve => setTimeout(resolve, ms))) {
   const attempts = 3;
-  const network = new Set(["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "EAI_AGAIN",
-    "UND_ERR_SOCKET", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT"]);
+
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const delay = attempt * 5000;
     let response;
@@ -192,8 +195,7 @@ export async function readCatalogue(api, request = fetch, wait = ms =>
       });
       if (response.ok) return await response.json();
     } catch (error) {
-      if (attempt === attempts || (error?.name !== "TimeoutError" &&
-          !network.has(error?.cause?.code))) throw error;
+      if (attempt === attempts || !temporaryDisconnect(error)) throw error;
       console.warn("Temporary catalogue connection failure. Retrying the website build request.");
       await wait(delay);
       continue;
@@ -218,7 +220,7 @@ export async function buildCatalogue(origin, api, request = fetch, wait) {
   } catch (error) {
     if (origin !== "https://www.gymdrobe.com" ||
         api !== "https://gym-drobe-backend.onrender.com/api" ||
-        !/^Product API returned HTTP 50[234]\.$/.test(error.message)) throw error;
+        (!temporaryDisconnect(error) && !/^Product API returned HTTP (?:402|50[234])\.$/.test(error.message))) throw error;
 
     const response = await request(origin + "/sitemap.xml", {
       cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15000),

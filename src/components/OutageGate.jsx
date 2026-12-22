@@ -13,8 +13,8 @@ async function readJson(url, signal) {
   return response.json();
 }
 
-export default function OutageGate({ onRecovered }) {
-  const [items, setItems] = useState(null);
+export default function OutageGate({ onRecovered, saved }) {
+  const items = saved?.navigationOnly === true && Array.isArray(saved.items) ? saved.items : [];
   const [checking, setChecking] = useState(false);
   const active = useRef(null);
   const check = useCallback(async () => {
@@ -40,17 +40,6 @@ export default function OutageGate({ onRecovered }) {
   }, [onRecovered]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
-    readJson("/browse-directory.json", controller.signal)
-      .then(data => {
-        if (data?.navigationOnly !== true || !Array.isArray(data.items) || !data.items.length) {
-          throw new Error("Missing directory");
-        }
-        setItems(data.items);
-      })
-      .catch(() => setItems([]))
-      .finally(() => clearTimeout(timer));
     check();
     const refresh = () => { if (document.visibilityState === "visible" && navigator.onLine !== false) check(); };
     const interval = setInterval(refresh, 60000);
@@ -60,14 +49,11 @@ export default function OutageGate({ onRecovered }) {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("online", refresh);
-      clearTimeout(timer);
-      controller.abort();
       active.current?.abort();
     };
   }, [check]);
 
-  if (!items) return <p role="status">Opening the GymDrobe catalogue…</p>;
-  if (!items.length) return (
+  if (!items.length && window.location.pathname !== "/") return (
     <main style={{ margin: "12vh auto", maxWidth: 520, padding: 24 }}>
       <h1>GymDrobe</h1>
       <p>Ordering is paused and the saved catalogue couldn’t load.</p>

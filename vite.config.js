@@ -95,30 +95,38 @@ function publicCatalogueStartup(env, mode) {
           response.catch(() => {});
           const early = { path, url, response, controller };
           window.__gymdrobeCatalogueRequest = early;
-          if (path.startsWith("/products?") || path.startsWith("/products/")) {
-            early.body = response.then(reply => reply.json()).then(data => {
-              early.receivedAt = Date.now();
-              early.data = data;
-              // Start a plain local lead photo before React is ready. Variant
-              // galleries and responsive remote images have their own hints.
-              try {
-                const item = data?.product || data?.products?.[0];
-                const direct = location.pathname === "/shop" || location.pathname.startsWith("/product/");
-                if (direct && !location.search && !location.hash && data?.success &&
-                    item?.isActive !== false && !Object.keys(item?.colorImages || {}).length &&
-                    !Object.keys(item?.colorGalleries || {}).length && typeof item?.image === "string" &&
-                    /^\\/(assets|media|images)\\/[a-z0-9_/-]+\\.(webp|avif|jpe?g|png)$/i.test(item.image)) {
-                  const link = document.createElement("link");
-                  link.rel = "preload";
-                  link.as = "image";
-                  link.fetchPriority = "high";
-                  link.href = item.image;
-                  document.head.append(link);
-                }
-              } catch { /* A hint must never interfere with catalogue loading. */ }
-              return data;
-            }).catch(() => null);
-          }
+          // Share a single parse with React, including the full search index.
+          // Keep non-2xx bodies available to the normal API error handler.
+          early.body = response.then(async reply => {
+            const data = await reply.json();
+            if (!reply.ok || data?.success !== true) return data;
+            early.receivedAt = Date.now();
+            early.data = data;
+            try {
+              // Match the two eager cards of a plain Shop visit. Filters, saved
+              // colours and responsive galleries choose images in React instead.
+              if (location.search || location.hash || history.state?.gymdrobeCardColors) return data;
+              const items = location.pathname === "/shop" && Array.isArray(data.products)
+                ? data.products.slice(0, 2)
+                : location.pathname.startsWith("/product/") ? [data.product] : [];
+              const photos = new Set();
+              for (const item of items) {
+                const src = item?.image || item?.images?.[0];
+                if (item?.isActive !== false && !Object.keys(item?.colorImages || {}).length &&
+                    !Object.keys(item?.colorGalleries || {}).length && typeof src === "string" &&
+                    /^\\/(assets|media|images)\\/[a-z0-9_/-]+\\.(webp|avif|jpe?g|png)$/i.test(src)) photos.add(src);
+              }
+              for (const src of photos) {
+                const link = document.createElement("link");
+                link.rel = "preload";
+                link.as = "image";
+                link.fetchPriority = "high";
+                link.href = src;
+                document.head.append(link);
+              }
+            } catch { /* A hint must never interfere with catalogue loading. */ }
+            return data;
+          }).catch(() => null);
         })();`,
       }];
       if (api.origin !== site?.origin) {

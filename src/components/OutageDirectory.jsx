@@ -150,6 +150,12 @@ function Catalogue({ items, path, brands, historyPoint }) {
 }
 
 function BrowseHome({ items, brands }) {
+  if (!items.length) return <>
+    <HomeEditorial browse />
+    <section className="od-shelf">
+      <p role="status">Saved products couldn’t load. <a href="/">Retry catalogue</a></p>
+    </section>
+  </>;
   const highlights = leadWithVariety(items).slice(0, 8);
   return <>
     <HomeEditorial browse />

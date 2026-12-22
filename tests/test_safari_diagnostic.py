@@ -22,6 +22,20 @@ class SafariDiagnosticTest(unittest.TestCase):
         self.assertFalse(safari.storefront_visible("GymDrobe\nSearch for Protein"))
         self.assertFalse(safari.storefront_visible("gymdrobe.com\nView Bookmarks, Share Menu, and Open Tabs"))
 
+    def test_customer_home_and_saved_catalogue_require_both_host_and_shopping_ui(self):
+        for copy in ("Explore the catalogue\n390 saved products",
+                     "THE WORKOUT EDIT\nHome Categories Brands Help",
+                     "All products\nStudio collection\nMove freely",
+                     "THE WORKOUT EDIT\nOffers Home Play Account"):
+            with self.subTest(copy=copy):
+                self.assertTrue(safari.storefront_visible(copy + "\nwww.gymdrobe.com"))
+                self.assertFalse(safari.storefront_visible(copy))
+                self.assertFalse(safari.storefront_visible(copy + "\nnotgymdrobe.com"))
+                self.assertFalse(safari.storefront_visible(copy + "\ngymdrobe.com.invalid"))
+        self.assertFalse(safari.storefront_visible("gymdrobe.com\nTHE WORKOUT EDIT"))
+        self.assertFalse(safari.storefront_visible("gymdrobe.com\nBrowse only\nOrdering paused"))
+        self.assertFalse(safari.storefront_visible("gymdrobe.com\nAll products"))
+
     def test_simulator_timeout_is_reported_without_losing_prior_results(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder)

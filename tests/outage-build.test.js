@@ -39,6 +39,25 @@ test("the saved directory contains only published IDs with public navigation fie
   assert.doesNotMatch(JSON.stringify(snapshot.entries), /"(price|offers|availability|stock|aggregateRating)":/);
 });
 
+test("provider billing and repeated transport timeouts still require current published links", async () => {
+  const xml = buildSitemap(origin, saved);
+  for (const failure of [402, "TimeoutError", "ETIMEDOUT"]) {
+    const request = async (url, options) => {
+      if (url === api + "/products" && failure !== 402) {
+        if (failure === "TimeoutError") throw new DOMException("deadline", failure);
+        throw new TypeError("failed", { cause: { code: failure } });
+      }
+      return suspended(xml, 402)(url, options);
+    };
+    const { directory } = await buildCatalogue(origin, api, request, noDelay);
+    assert.equal(directory.navigationOnly, true);
+    assert.equal(directory.items.length, saved.length);
+    assert.ok(directory.items.every(item => !("stock" in item) && !("price" in item)));
+  }
+  await assert.rejects(buildCatalogue(origin, api, suspended(xml, 401), noDelay), /HTTP 401/);
+  await assert.rejects(buildCatalogue(origin, api, async () => new Response("<html>"), noDelay), SyntaxError);
+});
+
 test("a healthy API clears emergency data, errors outside the outage policy fail closed", async () => {
   const live = { products: [{ id: "test", name: "Live tee", price: 350, stock: 3 }] };
   const { data, directory } = await buildCatalogue(origin, api, async () => Response.json(live), noDelay);
@@ -71,6 +90,12 @@ test("browse-only documents bypass the opening and preserve canonical product al
       const html = await readFile(path.join(out, file), "utf8");
       assert.match(html, /<head><script>window\.__GYMDROBE_NAVIGATION_ONLY__ = true;<\/script>/);
       assert.ok(html.includes(css));
+      assert.equal(html.includes("data-saved-entrance"), file === "index.html");
+      if (file === "index.html") {
+        assert.match(html, /THE WORKOUT EDIT/);
+        assert.match(html, /women-hoodie-432\.webp/);
+        assert.doesNotMatch(html, /href="\/(checkout|cart)"/);
+      }
       assert.doesNotMatch(html, /data-home-boot|data-home-styles|gymdrobe-opening|gymdrobe-shop-preview/);
       if (file.startsWith("product/")) {
         assert.ok(html.includes('rel="canonical" href="' + origin + "/product/" + product.id + '"'));

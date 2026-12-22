@@ -21,14 +21,16 @@ function Batch({ rows, offset, offers, singleSize, className }) {
       setPhotos(previous => {
         const next = new Set(previous);
         for (const { target } of visible) next.add(target.dataset.productId);
-        return next;
+        return next.size === previous.size ? previous : next;
       });
     }, { rootMargin: "300px 0px" });
-    for (const card of grid.current.children) {
-      if (!photos.has(card.dataset.productId)) observer.observe(card);
+    // Eager cards already have photos. Keep one observer for the remaining
+    // batch instead of rebuilding it as each row approaches the viewport.
+    for (const [index, card] of Array.from(grid.current.children).entries()) {
+      if (offset + index >= 2 && !photos.has(card.dataset.productId)) observer.observe(card);
     }
     return () => observer.disconnect();
-  }, [ids, photos]);
+  }, [ids, offset]);
 
   return <div ref={grid} className={className} data-batch={offset / batchSize}>
     {rows.map((product, index) => (

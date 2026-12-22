@@ -6,27 +6,54 @@ final class GymDrobeUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
-        XCTAssertEqual(app.state, .runningForeground)
-        XCTAssertTrue(app.links["Categories"].firstMatch.waitForExistence(timeout: 45))
-        XCTAssertTrue(app.links["Categories"].firstMatch.isHittable)
-        capture("iPhone-home", app: app)
-        tapVisibleTab("Categories", app: app)
-        XCTAssertTrue(app.webViews.staticTexts["Shop by category"].firstMatch.waitForExistence(timeout: 15))
-        XCTAssertTrue(app.webViews.staticTexts["Workout clothing"].firstMatch.waitForExistence(timeout: 60), "Capture a loaded collection, not the catalogue loading state")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "The app never reached the foreground")
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30), "Capacitor did not mount its WebView")
+        tapVisibleTab("Categories", app: app, captureBeforeTap: "iPhone-home")
+        XCTAssertTrue(app.webViews.staticTexts["Shop by category"].firstMatch.waitForExistence(timeout: 15), "Categories did not open")
+        // The saved directory uses a heading and the live directory uses a
+        // department switcher. Both require a non-empty Workout collection.
+        let heading = app.webViews.staticTexts["Workout clothing"].firstMatch
+        let button = app.webViews.buttons["Workout clothing"].firstMatch
+        let deadline = ProcessInfo.processInfo.systemUptime + 60
+        while !heading.exists && !button.exists && ProcessInfo.processInfo.systemUptime < deadline {
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        XCTAssertTrue(heading.exists || button.exists, "Workout clothing was absent from the loaded directory")
         capture("iPhone-categories", app: app)
         XCTAssertFalse(app.buttons["Search by photo"].firstMatch.exists, "Free release must hide deferred photo search")
         tapVisibleTab("Wishlist", app: app)
-        XCTAssertTrue(app.webViews.staticTexts["Your wishlist is waiting"].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.webViews.staticTexts["Your wishlist is waiting"].firstMatch.waitForExistence(timeout: 15), "Wishlist did not open")
     }
-    private func tapVisibleTab(_ label: String, app: XCUIApplication) {
-        let link = app.links[label].firstMatch
-        XCTAssertTrue(link.isHittable)
-        // WebKit exposes the label bounds separately from the full tab.
-        // Tap the visible label at its screen location, as a shopper would.
-        let bounds = link.frame
-        XCTAssertTrue(app.frame.contains(CGPoint(x: bounds.midX, y: bounds.midY)))
-        app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: bounds.midX - app.frame.minX, dy: bounds.midY - app.frame.minY)).tap()
+
+    private func tapVisibleTab(_ label: String, app: XCUIApplication, captureBeforeTap: String? = nil) {
+        // Mobile drawers and the footer can expose identically named links.
+        // A tab has to be visible and tappable in the bottom navigation itself.
+        let candidates = app.links.matching(NSPredicate(format: "label == %@ OR identifier == %@", label, label))
+        let deadline = ProcessInfo.processInfo.systemUptime + 45
+        var captureName = captureBeforeTap
+        repeat {
+            let window = app.frame
+            for link in candidates.allElementsBoundByIndex {
+                let bounds = link.frame
+                let centre = CGPoint(x: bounds.midX, y: bounds.midY)
+                guard window.contains(centre), centre.y > window.maxY - 140, link.isHittable else { continue }
+                if let name = captureName {
+                    capture(name, app: app)
+                    captureName = nil
+                    // Re-read the frame after capture in case safe insets settled.
+                    break
+                }
+                app.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: centre.x - window.minX, dy: centre.y - window.minY)).tap()
+                return
+            }
+            Thread.sleep(forTimeInterval: 0.3)
+        } while ProcessInfo.processInfo.systemUptime < deadline
+        let display = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        display.name = "Missing-" + label
+        display.lifetime = .keepAlways
+        add(display)
+        XCTFail("No tappable bottom tab for \(label). Matching links: \(candidates.count), WebViews: \(app.webViews.count)")
     }
 
     private func capture(_ name: String, app: XCUIApplication) {

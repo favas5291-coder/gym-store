@@ -33,11 +33,13 @@ export function NativeShoppingNavigation() {
   if (/^\/(admin|supplier|dev)(\/|$)/.test(pathname)) return null;
   const count = cart.reduce((sum, item) => sum + Math.max(0, Math.floor(Number(item.quantity) || 0)), 0);
   const account = /^\/(account|orders|addresses|saved|notifications|help|support|track|login|register)(\/|$)/.test(pathname);
-  const native = isNativeApp();
+  // The bundled iPhone layout must be stable even before the bridge is ready.
+  // Native APIs still check the actual runtime through isNativeApp().
+  const native = import.meta.env.MODE === "ios" || isNativeApp();
   const tabs = native ? [["/", "Home", House], ["/categories", "Categories", Grid2X2], ["/wishlist", "Wishlist", Heart], ["/cart", "Cart", ShoppingBag], ["/account", "Account", UserRound]] :
     [["/offers", "Offers", BadgePercent], ["/", "Home", House], ["/play", "Play", CirclePlay], ["/account", "Account", UserRound]];
   return <>
-    {isNativeApp() && offline && <div className="native-offline" role="status">You’re offline. Your saved bag is kept on this device. Reconnect to check stock or pay.</div>}
+    {native && offline && <div className="native-offline" role="status">You’re offline. Your saved bag is kept on this device. Reconnect to check stock or pay.</div>}
     <nav className={native ? "shopping-bottom-nav" : "shopping-bottom-nav market-tabs"} aria-label="Shopping navigation">
       {tabs.map(([to, label, Icon]) => {
         const active = to === '/account' ? account : to === '/' ? pathname === '/' : pathname === to || (to === '/categories' && (pathname === '/shop' || pathname === '/brands' || pathname.startsWith('/collections/'))) || (to === '/cart' && pathname === '/checkout');
@@ -86,12 +88,12 @@ function SavedCategories() {
 }
 
 export function NativeCategoriesPage() {
-  const { products, loading, error } = useCatalog();
+  const { products, loading, error, catalogReady } = useCatalog();
   return <div className="page native-discover market-categories">
     <h1>Shop by category</h1>
     {loading && <p role="status">Loading collections…</p>}
     {error && <p role="alert">Collections could not load. Check your connection and try again.</p>}
-    {(loading || error) && !products.length && <SavedCategories />}
+    {!catalogReady && !products.length && <SavedCategories />}
     {Boolean(products.length) && <ShopDirectory products={products} />}
     <Link className="button secondary" to="/brands">Shop by brand</Link>
     <Link className="button secondary" to="/shop">Explore all products</Link>

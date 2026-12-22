@@ -123,14 +123,23 @@ def desktop():
 
 
 def storefront_visible(text):
-    # The compact Home folds categories below the first campaign photo.
-    # Require either a shopping section or BOTH the brand and search prompt.
-    if "gymdrobe.com" not in re.sub(r"\s+", "", text.lower()):
+    # A URL can also appear in an error dialog. Require a complete hostname
+    # and visible shopping content, including on the saved catalogue route.
+    if not re.search(r"(?<![\w.@-])(?:www\s*\.\s*)?gymdrobe\s*\.\s*com(?![\w.@-])", text, re.I):
         return False
     rows = text.splitlines()
-    return bool(re.search(r"\b(women|men|accessories|collections|wishlist|gym clothing|shopping bag)\b", text, re.I)
-                or (any(re.search(r"\bgymdrobe\b(?!\s*\.)", row, re.I) for row in rows)
-                    and re.search(r"\bsearch for\b", text, re.I)))
+    if re.search(r"\b(women|men|accessories|collections|wishlist|gym clothing|shopping bag)\b", text, re.I):
+        return True
+    if (any(re.search(r"\bgymdrobe\b(?!\s*\.)", row, re.I) for row in rows)
+            and re.search(r"\bsearch for\b", text, re.I)):
+        return True
+    copy = " ".join(text.lower().split())
+    catalogue = "explore the catalogue" in copy and "saved products" in copy
+    campaign = any(phrase in copy for phrase in ("the workout edit", "studio collection", "move freely"))
+    navigation = ("search products and brands" in copy or "all products" in copy or
+                  ("categories" in copy and "brands" in copy) or
+                  ("offers" in copy and "account" in copy))
+    return catalogue or (campaign and navigation)
 
 
 def mobile():
@@ -148,17 +157,18 @@ def mobile():
 import Foundation
 import Vision
 let recognition = VNRecognizeTextRequest()
-recognition.recognitionLevel = .fast
+recognition.recognitionLevel = .accurate
+recognition.recognitionLanguages = ["en-US"]
 recognition.usesLanguageCorrection = false
 try VNImageRequestHandler(url: URL(fileURLWithPath: CommandLine.arguments[1])).perform([recognition])
 for line in recognition.results ?? [] { if let text = line.topCandidates(1).first { print(text.string) } }
 """)
         reader = str(Path(folder) / "read-screen")
-        run("xcrun", "swiftc", str(source), "-o", reader, timeout=55)
+        run("xcrun", "swiftc", str(source), "-o", reader, timeout=105)
         run("xcrun", "simctl", "launch", udid, "com.apple.mobilesafari")
         run("xcrun", "simctl", "openurl", udid, HOME)
         screen = str(OUT / "iphone-safari-screen.png")
-        for _ in range(4):
+        for attempt in range(6):
             time.sleep(4)
             run("xcrun", "simctl", "io", udid, "screenshot", screen)
             text = run(reader, screen, timeout=65)
@@ -166,6 +176,8 @@ for line in recognition.results ?? [] { if let text = line.topCandidates(1).firs
             if re.search(r"not private|not secure|isn.t private|certificate|impersonat|deceptive|fraudulent|"
                          r"privacy error|phishing|unsafe (?:site|website)|dangerous (?:site|website)", text, re.I):
                 raise ValueError("Mobile Safari displayed a security warning. See the saved screenshot.")
+            print(f"iPhone Safari frame {attempt + 1}: {len(text.splitlines())} OCR lines, "
+                  f"host visible={'gymdrobe.com' in text.lower()}, campaign={'workout edit' in text.lower()}")
             if storefront_visible(text):
                 return {"runtime": device["runtime"], "device": device["device"], "requestedURL": HOME,
                         "addressAndStorefrontVisible": True}

@@ -12,6 +12,16 @@ const output = "test-results/storefront";
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 try {
+  // No Render, no React and no external scripts. The deployed HTML must
+  // already contain a usable, branded opening, even on a slow first visit.
+  const first = await browser.newPage({ viewport: {width: 390, height: 844}, javaScriptEnabled: false, serviceWorkers: "block" });
+  await first.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await first.goto(origin + "/", { waitUntil: "domcontentloaded" });
+  await first.locator("[data-saved-entrance] .gd-rail .berry").waitFor({ timeout: 8000 });
+  assert.ok(await first.locator('[data-saved-entrance] a[href="/shop"]').count());
+  assert.equal(await first.locator('a[href="/checkout"], a[href="/cart"]').count(), 0);
+  await first.screenshot({path:output + "/saved-initial-html.png"});
+  await first.close();
   for (const width of [375, 1440]) {
     const page = await browser.newPage({ viewport: { width, height: 880 }, serviceWorkers: "block" });
     page.setDefaultTimeout(6500);

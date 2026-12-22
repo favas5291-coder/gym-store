@@ -42,6 +42,16 @@ finally:
                     ], stdout=destination, check=False, timeout=30)
                 if result.returncode:
                     print(f"XCTest {report} export failed; inspect the result bundle.")
+                elif report == "summary":
+                    # -quiet omits the first failing assertion. Surface that
+                    # diagnostic without printing captured screens or app logs.
+                    summary = json.loads((output / "native-test-summary.json").read_text())
+                    for failure in summary.get("testFailures") or []:
+                        if isinstance(failure, dict):
+                            reason = str(failure.get("failureText") or "Native test failed").partition("\n")[0]
+                            print("Native test failure:", reason[:300], flush=True)
+            except (OSError, ValueError, AttributeError, TypeError) as error:
+                print(f"Diagnostic {report} unavailable: {type(error).__name__}")
             except subprocess.TimeoutExpired:
                 print(f"XCTest {report} export timed out; inspect the result bundle.")
         try:
