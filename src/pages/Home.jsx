@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import HomeEditorial from "../components/HomeEditorial.jsx";
 import { Link } from "react-router-dom";
 import { isNativeApp } from "../native/platform.js";
 import { prefetchRoute, readyShoppingPage } from "../utils/routePrefetch.js";
 
+
+const BrandPromotion = lazy(() => import("../components/BrandPromotion.jsx"));
 
 export default function Home() {
   const [sections, setSections] = useState(() => ({page: readyShoppingPage("HomeProductSections")}));
@@ -24,6 +26,7 @@ export default function Home() {
   const HomeProductSections = sections.page;
   return <div className="cinematic-home">
     <HomeEditorial />
+    <Suspense fallback={null}><BrandPromotion placement="home" /></Suspense>
     {HomeProductSections ? <HomeProductSections /> : <section className="gm-section catalog-status home-catalog-loading" role="status">
       {sections.failed ? <button type="button" onClick={() => { setSections({}); setAttempt(value => value + 1); }}>Retry collection</button> : "Loading products…"}
     </section>}
