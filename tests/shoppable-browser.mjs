@@ -497,6 +497,11 @@ try {
               return { approach: Math.round(window.shoppingAudit.approach), timing };
             });
             console.log("Home image timings (ms)", JSON.stringify(timings));
+            if (width <= 700 && await page.locator(".gd-rail .gd-story").count()) {
+              const earlyBanners = timings.timing.filter(([name, start]) =>
+                (name === "hero-mobile.webp" || name === "editorial.webp") && start <= timings.approach);
+              assert.deepEqual(earlyBanners, [], "Later banners competed with the first mobile row");
+            }
           }
         } catch (error) {
           failures++;
