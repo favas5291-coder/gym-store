@@ -933,6 +933,9 @@ export default function AutomaticBrandImporter() {
       )}
       {id && source?.id === id && (
         <section className="pi-panel">
+          {source.name && <Link className="text-link" to={"/admin/marketing/brand-promotions?brand=" + encodeURIComponent(source.name)}>
+            Promote brand →
+          </Link>}
           <ImportRepair
             evidenceLink={selected === source.id && params.get("missingEvidence") === "1"}
             key={"repair-" + source.id + "-" + source.revision}
