@@ -45,7 +45,7 @@ function Preview({ form, product }) {
   </aside>;
 }
 
-function ProductPicker({ token, form, change, products, setQuery, query, productStatus }) {
+function ProductPicker({ form, change, products, setQuery, query, productStatus }) {
   const selected = form.productIds;
   const [labels, setLabels] = useState({});
   useEffect(() => {
@@ -203,7 +203,7 @@ export default function PromotionEditor({ token, initial, brands, campaigns, clo
             <h2>Campaign creative</h2>
             <button type="button" disabled={!form.brand.trim()} onClick={() => change(createCopy(form))}>Fill blank copy</button>
           </div>
-          <p>Check all claims before publication. This campaign does not change product prices.</p>
+          <p>Use editorial copy. Leave discount amounts and price claims to the verified product cards.</p>
           {field("headline", "Headline", 100)}
           <label>Description
             <textarea rows="3" maxLength={300} value={form.description} onChange={e => change({ description: e.target.value })}/>
@@ -234,6 +234,8 @@ export default function PromotionEditor({ token, initial, brands, campaigns, clo
               onChange={() => change({ placements: move(form.placements, key) })}/>{label}
           </label>)}
         </div>
+        {form.placements.includes("category") && !form.category.trim() &&
+          <p className="bp-wide bp-warning">Select a category before publishing this placement.</p>}
         {overlap.length > 0 && <p className="bp-wide bp-warning">
           Overlapping placement times with {overlap.map(c => c.name).join(", ")}. Review priority before publishing.
         </p>}
