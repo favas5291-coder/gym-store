@@ -63,15 +63,18 @@ export function campaignBody(form) {
 
 export function sharedSlots(form, campaigns) {
   if (!form.startsAt || !form.endsAt) return [];
+  const normal = value => String(value || "").toLowerCase().trim().replace(/[-_\s]+/g, " ");
   return campaigns.filter(item =>
     item._id !== form._id && item.state === "published" &&
     toIST(item.startsAt) < form.endsAt && toIST(item.endsAt) > form.startsAt &&
-    item.placements.some(slot => form.placements.includes(slot)));
+    item.placements.some(slot => form.placements.includes(slot) &&
+      (slot !== "category" || normal(item.category) === normal(form.category)) &&
+      (slot !== "brand" || normal(item.brand) === normal(form.brand))));
 }
 
 export function changeBrand(form, brand) {
   return { ...form, brand, productIds: [], category: "", logo: "", image: "", mobileImage: "",
-    video: "", headline: "", description: "", name: "" };
+    video: "", headline: "", description: "", name: form.brand ? "" : form.name, cta: "Shop collection" };
 }
 
 export function createCopy(form) {
