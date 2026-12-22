@@ -13,6 +13,7 @@ const edits = {
   top20: "THE TRAINING SHORTLIST",
 };
 const sizes = "(max-width: 700px) 91vw, (max-width: 1023px) 47vw, 33vw";
+const previewSizes = "(max-width: 700px) 9vw, (max-width: 1023px) 47vw, 33vw";
 
 async function campaignLoaded(event) {
   const image = event.currentTarget;
@@ -41,10 +42,11 @@ function campaignFailed(event) {
 
 // Horizontal lazy loading varies by engine. Avoid competing with the first
 // product images on phones until the shopper approaches the next slide.
-function LaterArtwork({ image }) {
+function useCampaignApproach(lead = false) {
   const target = useRef(null);
-  const [load, setLoad] = useState(false);
+  const [load, setLoad] = useState(lead);
   useEffect(() => {
+    if (load) return;
     // The opening can mount before stylesheets have arrived. An unstyled
     // row makes every slide intersect in WebKit. Wait for an actual move on
     // phones, including keyboard, assistive focus and automatic rotation.
@@ -64,20 +66,26 @@ function LaterArtwork({ image }) {
       rail.removeEventListener("scroll", reveal);
       rail.removeEventListener("focusin", reveal);
     };
-  }, []);
+  }, [load]);
+  return [target, load];
+}
+
+function LaterArtwork({ image }) {
+  const [target, load] = useCampaignApproach();
   return <img ref={target} src={load ? "/media/campaign/" + image + ".webp" : undefined}
     alt="" fetchPriority="low" decoding="async" />;
 }
 
 function Department({ entry, lead, browse }) {
   const { gender, image, colour, collection, line } = entry;
+  const [target, approached] = useCampaignApproach(Boolean(lead));
   return <Link aria-label={browse ? (lead ? "Leggings" : "Joggers") : gender + "’s"} className={"department-tile gd-story " + colour}
     data-home-lead={lead ? "" : undefined}
     to={browse ? (lead ? "/shop?search=leggings" : "/collections/gym-joggers") : "/shop?gender=" + gender}>
-    <img src={`/media/campaign/${image}-736.webp?v=3`}
+    <img ref={target} src={`/media/campaign/${image}-736.webp?v=3`}
       srcSet={`/media/campaign/${image}-432.webp?v=3 432w, /media/campaign/${image}-736.webp?v=3 736w`}
-      sizes={sizes} alt="" width="736" height="736" loading={lead ? "eager" : "lazy"}
-      onLoad={campaignLoaded} onError={campaignFailed} fetchPriority={lead ? "high" : "auto"} />
+      sizes={approached ? sizes : previewSizes} alt="" width="736" height="736" loading={lead ? "eager" : "lazy"}
+      onLoad={campaignLoaded} onError={campaignFailed} fetchPriority={lead ? "high" : approached ? "auto" : "low"} />
     <div className="gd-story-lockup">{browse ? (lead ? "Studio" : "Track") : gender + "’s"} <i>edit</i></div>
     <div className="gd-story-caption">
       <div><small>{collection}</small><strong>{line}</strong></div>

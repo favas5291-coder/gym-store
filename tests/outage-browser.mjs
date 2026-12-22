@@ -58,10 +58,13 @@ try {
     if (width === 375) {
       await page.evaluate(() => document.fonts.ready);
       const extra = page.locator(".gd-rail > .copper img");
+      const peek = page.locator(".gd-rail > .pine img");
+      assert.match(await peek.getAttribute("sizes"), /700px\) 9vw/);
       assert.equal(await extra.getAttribute("src"), null);
       await hero.focus();
       await hero.press("ArrowRight");
       await page.locator(".gd-rail > .copper img[src]").waitFor({state:"attached"});
+      await page.waitForFunction(() => document.querySelector(".gd-rail > .pine img").sizes.includes("91vw"));
       await page.locator(".gd-rail > a").nth(1).press("Home");
       await page.waitForFunction(() => document.querySelector(".gd-rail").scrollLeft < 2);
     }
