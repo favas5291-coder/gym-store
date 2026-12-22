@@ -1,6 +1,7 @@
 // Browser integration and visual checks against local fixtures only. No live payment is attempted.
 import assert from 'node:assert/strict';
 import { checkPromotions } from './promotion-storefront.mjs';
+import { checkPromotionEditor } from './promotion-admin.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {startStorefrontFixture,mockStorefront,fixtureProductId,fixtureOrderId} from './storefront-fixture.mjs';
@@ -27,6 +28,7 @@ async function capture(p,name){
 async function choose(p){await p.getByRole('button',{name:'Colour Black',exact:true}).first().click();await p.getByRole('button',{name:'Size M',exact:true}).first().click();}
 try{
  await checkPromotions({check, context, visit, products:f.products, output});
+ await checkPromotionEditor({check, context, visit, products:f.products, output});
  await check('Idle hints rotate once through purchasable categories without entering a query', async () => {
   const products = ['BAG', 'Compression T-shirt', 'Sneakers', 'Sold out'].map((category, index) => ({
     ...f.products[0], id: String(index + 1).padStart(24, '0'), _id: String(index + 1).padStart(24, '0'),
