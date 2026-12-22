@@ -162,11 +162,13 @@ function savedEntrance() {
     <header class="market-header market-saved">
       <div class="market-main">
         <a href="/" class="market-logo"><img width="720" height="134" src="/brand/gymdrobe-wordmark-green.webp" alt="GymDrobe"></a>
-        <nav class="market-links"><a href="/categories">Categories</a><a href="/brands">Brands</a><a href="/play">GymDrobe Play</a><a href="/help">Help</a></nav>
-        <a href="/shop" class="od-search">Search products and brands</a>
+        <nav class="market-links"><a href="/categories">Categories</a><a href="/brands">Brands</a><a href="/shop">Catalogue</a><a href="/shipping-and-returns.html">Shipping &amp; returns</a><a href="/help">Help</a></nav>
+        <a href="/shop" class="od-search" style="white-space:nowrap;overflow:hidden;font-size:13px">Search products and brands</a>
+        <a href="/categories" class="market-shop">Shop ⌄</a>
         <a href="/shop" class="market-open">All products</a>
       </div>
       <nav class="market-departments"><div><a href="/shop?search=leggings">Leggings</a><a href="/collections/compression-t-shirts">Compression T-shirts</a><a href="/collections/gym-joggers">Gym joggers</a><a href="/collections/gym-bags">Gym bags</a><a href="/shop">All products</a></div></nav>
+      <nav class="market-edits"><a href="/" aria-current="page">All</a><a href="/collections/compression-t-shirts">Compression</a><a href="/collections/gym-joggers">Joggers</a><a href="/collections/gym-bags">Gym bags</a></nav>
     </header>
     <section class="gd-editorial" aria-label="Workout collections">
       <div class="gd-ribbon">✧ THE WORKOUT EDIT ✧</div>

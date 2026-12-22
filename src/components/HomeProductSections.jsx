@@ -69,7 +69,11 @@ function ExtraShelf({ title, items, film = false }) {
       <Link to="/play">{near && <img src="/media/campaign/hero-desktop.webp" fetchPriority="low" loading="lazy" alt="" width="1920" height="1080" />}
         <span>GymDrobe Play</span><strong>Watch the training edit →</strong>
       </Link>
-    </section> : <ProductRow title={title} products={items.slice(0, 8)} loadPhotos={near} />}
+    </section> : near ? <ProductRow title={title} products={items.slice(0, 8)} /> : (
+      <section className="gm-section" style={{ minHeight: "clamp(350px, 46vw, 520px)" }} aria-busy="true">
+        <div className="gm-section-head"><h2>{title}</h2></div>
+      </section>
+    )}
   </>;
 }
 

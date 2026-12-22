@@ -15,7 +15,7 @@ async function readJson(url, signal) {
 
 export default function OutageGate({ onRecovered, saved }) {
   const items = saved?.navigationOnly === true && Array.isArray(saved.items) ? saved.items : [];
-  const [checking, setChecking] = useState(false);
+  const [checking, setChecking] = useState(true);
   const active = useRef(null);
   const check = useCallback(async () => {
     if (active.current) return;

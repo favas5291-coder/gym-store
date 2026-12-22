@@ -27,6 +27,8 @@ try {
     page.setDefaultTimeout(6500);
     const errors = [], unexpected = [];
     let mode = "suspended";
+    let completeProbe;
+    const hold = new Promise(resolve => { completeProbe = resolve; });
     page.on("pageerror", error => {
       errors.push(error.message);
       console.error("Saved storefront crashed", error.message);
@@ -40,6 +42,7 @@ try {
           req.headers().authorization || req.headers().cookie)))) unexpected.push(req.method() + " " + url.pathname);
       if (url.pathname === "/api/products") {
         if (mode === "offline") return route.abort();
+        if (mode === "checking") await hold;
         return route.fulfill({
           status: mode === "suspended" ? 503 : 200,
           headers: { "Access-Control-Allow-Origin": "*" },
@@ -60,6 +63,14 @@ try {
       assert.equal(await page.locator('form, a[href="/checkout"], a[href="/cart"]').count(), 0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, path);
     }
+    mode = "checking";
+    await page.goto(origin + "/", { waitUntil: "domcontentloaded" });
+    await page.locator("[data-outage-directory] .od-banner button:disabled").waitFor();
+    assert.match(await page.locator(".od-banner").innerText(), /Ordering is temporarily paused/i);
+    await page.locator(".gd-rail .berry").waitFor();
+    mode = "suspended";
+    completeProbe();
+    await page.locator(".od-banner button:enabled").waitFor();
     await visit("/");
     await page.locator(".gd-rail").waitFor();
     assert.equal(await page.locator(".od-intro h1").count(), 0);

@@ -1,9 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { TextLink, IconButton } from "./PremiumControls.jsx";
 
 import ProductCard from "./ProductCard.jsx";
 import "./HomeFeaturedGear.css";
+
+const RowCard = memo(ProductCard);
 
 
 export default function ProductRow({
@@ -131,7 +133,7 @@ export default function ProductRow({
         onKeyDown={handleKeyDown}
       >
         {rows.map((product, index) => (
-          <ProductCard
+          <RowCard
             key={product.id}
             loadPhoto={loadPhotos && (!featured || index < 4 + visibleExtras)}
             featured={featured}

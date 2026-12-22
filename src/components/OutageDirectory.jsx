@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { productPhotoAttributes } from "../utils/responsiveProductImage.js";
+import { memo, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowUpRight, ImageOff, RefreshCw } from "lucide-react";
 import { helpContent } from "../pages/helpContent.js";
@@ -30,20 +31,25 @@ function leadWithVariety(items) {
   return [...lead, ...items.filter(row => !lead.has(row))];
 }
 
-function Photo({ item, large = false }) {
+const Photo = memo(function Photo({ item, large = false, priority = false }) {
+  const [fallback, setFallback] = useState(false);
   const [failed, setFailed] = useState(false);
+  const sizes = large ? "(max-width: 680px) min(92vw, 380px), 450px" :
+    "(max-width: 680px) 45vw, (max-width: 900px) 30vw, min(23vw, 340px)";
+  const photo = fallback || !item.image ? {src: item.image} : productPhotoAttributes(item.image, sizes);
   return (
     <div className="od-photo">
       {failed || !item.image ? (
         <span><ImageOff size={22} aria-hidden /> Photo unavailable</span>
       ) : (
-        <img src={item.image} alt={large ? item.name : ""}
-          loading={large ? "eager" : "lazy"} decoding="async" referrerPolicy="no-referrer"
-          onError={() => setFailed(true)} />
+        <img {...photo} key={fallback ? "original" : "responsive"} alt={large ? item.name : ""}
+          loading={large || priority ? "eager" : "lazy"} decoding="async" referrerPolicy="no-referrer"
+          fetchPriority={large || priority ? "high" : "auto"}
+          onError={() => photo.srcSet && !fallback ? setFallback(true) : setFailed(true)} />
       )}
     </div>
   );
-}
+});
 
 function Product({ item }) {
   const { state } = useLocation();
@@ -125,11 +131,11 @@ function Catalogue({ items, path, brands, historyPoint }) {
       </nav>
       <p role="status" className="od-count">{matches.length} saved {matches.length === 1 ? "product" : "products"} · Prices and availability temporarily unavailable</p>
       <div className="od-grid">
-        {results.slice(0, limit).map(item => (
+        {results.slice(0, limit).map((item, index) => (
           <Link key={item.id} to={"/product/" + item.id}
             onClick={() => { historyPoint.current = {path: path + suffix, top: window.scrollY, limit}; }}
             state={{ directoryPath: path + suffix, limit }}>
-            <Photo item={item} />
+            <Photo item={item} priority={index < 2} />
             <span className="od-brand">{item.brand}</span>
             <strong>{item.name}</strong>
           </Link>
@@ -229,9 +235,9 @@ export default function OutageDirectory({ items, onRetry, checking }) {
   return (
     <div className="od-root" data-outage-directory="">
       <div className="od-banner">
-        <span role="status">{checking ? "Checking the live store…" : "Browse only · Ordering is temporarily paused"}</span>
+        <span role="status">Browse only · Ordering is temporarily paused</span>
         <button type="button" onClick={onRetry} disabled={checking}>
-          <RefreshCw size={14} aria-hidden /> Retry
+          <RefreshCw size={14} aria-hidden /> {checking ? "Checking…" : "Retry"}
         </button>
       </div>
       <BrowseHeader products={items} query={query} onSearch={onSearch} />
