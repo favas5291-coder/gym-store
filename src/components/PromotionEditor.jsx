@@ -18,7 +18,7 @@ const productId = product => String(product._id || product.id);
 
 function Preview({ form, product }) {
   const [mobile, setMobile] = useState(false);
-  const visual = previewMedia(mobile && form.mobileImage) || previewMedia(form.image) ||
+  const visual = previewMedia(mobile && form.mobileImage) || previewMedia(form.image) || previewMedia(form.mobileImage) ||
     previewMedia(product?.image) || previewMedia(product?.images?.[0]);
   const logo = previewMedia(form.logo);
   const video = previewMedia(form.video);
@@ -37,10 +37,10 @@ function Preview({ form, product }) {
         <p>{form.description}</p>
         <span>{form.cta || "Shop collection"} →</span>
       </div>
-      {video ? <video controls playsInline preload="none" poster={visual} src={video} muted /> :
-        visual ? <img src={visual} alt="" referrerPolicy="no-referrer" /> :
+      {visual ? <img src={visual} alt="" referrerPolicy="no-referrer" /> :
         <div className="bp-fallback">Product artwork</div>}
     </div>
+    {video && <video aria-label="Collection film" style={{ width: "100%" }} controls playsInline preload="none" poster={visual} src={video} muted />}
     <p>Opens the campaign collection. The storefront checks availability again when displayed.</p>
   </aside>;
 }
