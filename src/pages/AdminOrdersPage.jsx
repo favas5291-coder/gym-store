@@ -1,3 +1,4 @@
+import CustomerOrder from "../components/CustomerOrder.jsx";
 import AdminKitFulfillment from "../components/AdminKitFulfillment.jsx";
 import PurchasedKitSummary from "../components/PurchasedKitSummary.jsx";
 import AdminItemSourcing from "../components/AdminItemSourcing.jsx";
@@ -1811,6 +1812,7 @@ function AdminOrdersWorkspace({ user, token }) {
         </Link>
       </div>
 
+      <CustomerOrder token={token}/>
       <p className="muted">
         Total results match your filters. Status counts below
         are for the current page only.
