@@ -31,6 +31,7 @@ function Editor({ brand, token, onSaved, onClose }) {
   }
   return <fieldset disabled={busy} className="gd-brand-editor">
     <legend>{brand.name}</legend>
+    <Link className="text-link" to={"/admin/marketing/brand-promotions?brand=" + encodeURIComponent(brand.name)}>Promote brand →</Link>
     {brand.toReview?.length > 0 && <details><summary>Check {brand.toReview.length} possible catalogue issues</summary>
       <ul>{brand.toReview.map(({name,reason},index) => <li key={index}>{reason} — {name}</li>)}</ul>
       <Link to="/admin/products">Review products</Link></details>}
