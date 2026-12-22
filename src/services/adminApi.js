@@ -190,3 +190,7 @@ export function setAdminCustomerStatus(
     },
   );
 }
+
+export function requestPromotions(token, suffix = "", options) {
+  return request("/promotions/admin" + suffix, token, options);
+}
